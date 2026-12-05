@@ -1,0 +1,38 @@
+# Build outputs
+/target/
+**/target/
+**/dist/
+**/node_modules/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/target/
+
+# Local TDLib binaries & runtime data
+/vendor/tdlib/
+*.dll
+*.dylib
+*.so
+*.so.*
+*.pdb
+*.lib
+!apps/desktop/src-tauri/icons/**
+
+# Secrets, environment & local state
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.db
+*.db-shm
+*.db-wal
+.homies-local/
+.birkin/ledger/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/
+.idea/

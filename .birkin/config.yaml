@@ -1,0 +1,134 @@
+# Birkin Project Specification (.birkin/config.yaml)
+version: 1
+
+project:
+  name: homies
+  languages:
+    - rust
+    - typescript
+  exclude_globs:
+    - ".git/**"
+    - "**/.git/**"
+    - "target/**"
+    - "**/target/**"
+    - "**/node_modules/**"
+    - "**/dist/**"
+    - "vendor/**"
+    - "**/.birkin/ledger/**"
+
+orientation:
+  entry_docs:
+    - AGENTS.md
+  max_entry_doc_lines: 100
+  verify_markdown_links: true
+  required_docs:
+    - README.md
+    - docs/requirements.md
+  require_committed_spec: false
+  max_review_age_days: 90
+
+architecture:
+  max_file_lines: 450
+  file_line_exemptions:
+    - "**/*_test.rs"
+    - "**/tests/**"
+    - "**/*.test.ts"
+    - "**/*.test.tsx"
+    - "docs/**"
+    - "plans/**"
+  layers:
+    - name: homies-foundation
+      paths:
+        - "crates/homies-security/**"
+      allowed_dependencies: []
+      remediation: "homies-security must not depend on higher-level protocol, core, or UI crates."
+    - name: homies-protocol
+      paths:
+        - "crates/homies-tdlib/**"
+        - "crates/homies-hermes/**"
+      allowed_dependencies:
+        - homies-foundation
+      remediation: "Protocol crates may depend only on homies-security, never on homies-core or desktop shell."
+    - name: homies-core
+      paths:
+        - "crates/homies-core/**"
+      allowed_dependencies:
+        - homies-foundation
+        - homies-protocol
+      remediation: "homies-core must stay UI-agnostic and depend only on foundation and protocol crates."
+    - name: homies-shell
+      paths:
+        - "apps/desktop/src-tauri/**"
+      allowed_dependencies:
+        - homies-foundation
+        - homies-protocol
+        - homies-core
+      remediation: "Desktop shell bridges UI IPC to homies-core without duplicating protocol logic."
+    - name: homies-ui
+      paths:
+        - "apps/desktop/ui/**"
+      allowed_dependencies: []
+      remediation: "Frontend UI communicates strictly via Tauri IPC bindings."
+
+verify:
+  commands:
+    - name: cargo-test-core
+      cmd: "cargo test -p homies-security -p homies-tdlib -p homies-hermes -p homies-core"
+      kind: test
+      timeout_seconds: 300
+    - name: ui-typecheck-and-test
+      cmd: "pnpm --dir apps/desktop/ui run check"
+      kind: test
+      timeout_seconds: 180
+
+invariants:
+  forbid_secrets: true
+  secret_exempt_globs:
+    - "**/tests/**"
+    - "**/*.test.ts"
+    - "**/*.test.tsx"
+  english_prose_only: true
+  prose_exempt_globs: []
+  forbid_debug_leftovers: true
+  custom_regex_rules:
+    - id: no-tdlib-telemetry-call
+      globs:
+        - "crates/**/*.rs"
+        - "apps/**/*.rs"
+        - "apps/**/*.ts"
+        - "apps/**/*.tsx"
+      pattern: "saveApplicationLogEvent"
+      severity: error
+      message: "TDLib saveApplicationLogEvent transmits telemetry to Telegram servers and is forbidden in Homies."
+      remediation: "Remove all references to saveApplicationLogEvent."
+      examples_pass:
+        - "// zero telemetry"
+      examples_fail:
+        - "client.send(\"saveApplicationLogEvent\")"
+    - id: no-rounded-full-status-dots
+      globs:
+        - "apps/desktop/ui/src/**/*.tsx"
+        - "apps/desktop/ui/src/**/*.css"
+      pattern: "status-dot|rounded-full[^\\n]{0,40}(?:w-2|h-2|w-2\\.5|h-2\\.5|w-1\\.5|h-1\\.5)"
+      severity: error
+      message: "Circular status dots violate Homies anti-slop UI standards."
+      remediation: "Use crisp typographic labels, subtle geometric bars, or hairline accents instead."
+      examples_pass:
+        - "<span className=\"agent-badge\">LIVE</span>"
+      examples_fail:
+        - "<span className=\"w-2 h-2 rounded-full bg-emerald-400\" />"
+    - id: no-hardcoded-user-paths
+      globs:
+        - "crates/**/*.rs"
+        - "apps/**/*.rs"
+        - "apps/**/*.ts"
+        - "apps/**/*.tsx"
+        - "scripts/**"
+      pattern: "(?i)(?:/mnt/c/Users/|C:[\\\\/]Users[\\\\/][^\\\\/\"'\\s]+|/Users/[^/\"'\\s]+)"
+      severity: error
+      message: "Hardcoded user profile paths break cross-platform portability."
+      remediation: "Use platform data directories (directories crate / Tauri PathResolver) or env vars."
+      examples_pass:
+        - "let dir = directories::ProjectDirs::from(\"fail\", \"haunted\", \"homies\");"
+      examples_fail:
+        - "let dir = \"C:/Users/kafka/ops/homies\";"

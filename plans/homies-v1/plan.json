@@ -1,0 +1,359 @@
+{
+  "version": 1,
+  "intent": "implement",
+  "outcome": "Deliver Homies v1: a verified, cross-platform lightweight unofficial Telegram desktop client and dual-plane Hermes Agent console with complete chat and Secret Chat coverage, native OS glass materials, zero-telemetry encrypted storage, and automated Windows + macOS GitHub Actions CI and release workflows.",
+  "non_goals": [
+    "Voice and video calls (VoIP / WebRTC / Group Calls / Livestreams)",
+    "Standalone Contacts manager and phonebook sync",
+    "Telegram Stories, Stars marketplace, and Gifts UI",
+    "Ghost mode, read-receipt spoofing, or unconsented automated account actions",
+    "Paid Apple Developer ID notarization or Windows Authenticode code signing certificates in v1"
+  ],
+  "constraints": [
+    "All repository prose, docs, comments, plans, and commits must be written in plain English.",
+    "Source files must stay under 450 lines per .birkin/config.yaml.",
+    "No circular status dots in UI; use bespoke blue-green (#0D9488 / #14B8A6) tokens and custom SVG logo.",
+    "Never invoke TDLib saveApplicationLogEvent; enforce pre-auth proxy support, ignore_inline_thumbnails=true, disable_network_statistics=true, disable_top_chats=true, use_pfs=true.",
+    "Display official Channel Sponsored Messages unmodified per Telegram API ToS 3.3.",
+    "All core crates must pass offline deterministic cargo test suites without live Telegram or Hermes servers.",
+    "Never commit secrets, API credentials, or hardcoded user-profile paths."
+  ],
+  "evidence": [
+    "docs/requirements.md",
+    "AGENTS.md",
+    ".birkin/config.yaml",
+    "https://core.telegram.org/api/terms",
+    "https://core.telegram.org/tdlib/options.md",
+    "https://github.com/tdlib/td/commit/d18edaa2992e9caf2968d44b5fb8bec52ebd1e66",
+    "https://github.com/NousResearch/hermes-agent/issues/164024",
+    "https://github.com/tauri-apps/tauri/releases"
+  ],
+  "questions": [],
+  "tasks": [
+    {
+      "id": "t1",
+      "title": "Bootstrap Rust workspace and crate skeletons",
+      "context": "Initialize the root Cargo workspace manifest, shared dependency pins, .env.example for TELEGRAM_API_ID/TELEGRAM_API_HASH, and minimal compiling lib stubs for homies-security, homies-tdlib, homies-hermes, and homies-core.",
+      "expected_behavior": "cargo check --workspace succeeds cleanly on the local Rust toolchain with strict workspace layering.",
+      "status": "done",
+      "depends_on": [],
+      "allowed_paths": [
+        "Cargo.toml",
+        ".env.example",
+        "crates/homies-security/",
+        "crates/homies-tdlib/",
+        "crates/homies-hermes/",
+        "crates/homies-core/"
+      ],
+      "forbidden_paths": [
+        ".birkin/",
+        "plans/",
+        "docs/"
+      ],
+      "acceptance": [
+        "Root Cargo.toml declares workspace members crates/homies-security, crates/homies-tdlib, crates/homies-hermes, crates/homies-core.",
+        ".env.example documents TELEGRAM_API_ID and TELEGRAM_API_HASH without real credentials.",
+        "cargo check --workspace exits 0 with zero warnings."
+      ],
+      "verification": [
+        {
+          "method": "PATH=\"$HOME/.cargo/bin:$PATH\" cargo check --workspace",
+          "expected": "Exit code 0 with all 4 crates compiled cleanly."
+        }
+      ],
+      "stop_conditions": [
+        "Local cargo toolchain fails to resolve crates.io dependencies or link."
+      ],
+      "owner": "implementation",
+      "role": "implement",
+      "weight": "S",
+      "completion_evidence": [
+        "cargo check --workspace exited 0 on stable-x86_64-pc-windows-gnu (279 locked crates including ring, rustls, tokio-tungstenite, reqwest, rusqlite bundled, keyring windows-native, argon2, chacha20poly1305, libloading)."
+      ]
+    },
+    {
+      "id": "t2",
+      "title": "Implement homies-security keystore, KDF, media vault, and zero-telemetry policy",
+      "context": "Build crates/homies-security providing OS keystore integration (KeyStore trait + OsKeyStore via keyring + MemoryKeyStore), Argon2id passcode KDF, ChaCha20-Poly1305 MediaVault with zero-overwrite secure deletion and purge-on-lock (mitigating TDLib plaintext media/Secret Chat files), and pre-auth ProxyConfig + NetworkPolicy.",
+      "expected_behavior": "Keys never leak in Debug output, Argon2id derives deterministic 32-byte keys with random salt, MediaVault seals/unseals arbitrary bytes with AAD and securely overwrites source plaintext files, and ProxyConfig validates SOCKS5/HTTP/MTProxy inputs cleanly.",
+      "status": "in_progress",
+      "depends_on": [
+        "t1"
+      ],
+      "allowed_paths": [
+        "crates/homies-security/"
+      ],
+      "forbidden_paths": [
+        "Cargo.toml",
+        "crates/homies-tdlib/",
+        "crates/homies-hermes/",
+        "crates/homies-core/",
+        ".birkin/"
+      ],
+      "acceptance": [
+        "SecretKey/MasterKey types zeroize on drop and redact Debug output.",
+        "Argon2id KDF rejects empty/short passcodes and verifies round-trip key wrapping.",
+        "MediaVault encrypts ingested files with ChaCha20-Poly1305 + AAD, securely overwrites and removes plaintext source files, rejects tampered ciphertext or mismatched AAD, and purges all entries on wipe_all.",
+        "ProxyConfig supports SOCKS5, HTTP, and MTProxy validation and kill-switch state."
+      ],
+      "verification": [
+        {
+          "method": "PATH=\"$HOME/.cargo/bin:$PATH\" cargo test -p homies-security",
+          "expected": "Exit code 0 with unit tests covering keystore, Argon2id, ChaCha20-Poly1305 AAD/tamper, secure wipe, and proxy validation."
+        }
+      ],
+      "stop_conditions": [
+        "Platform crate fails to build under local x86_64-pc-windows-gnu toolchain."
+      ],
+      "owner": "implementation",
+      "role": "implement",
+      "weight": "M",
+      "completion_evidence": []
+    },
+    {
+      "id": "t3",
+      "title": "Implement homies-tdlib direct tdjson 1.8.71 FFI and typed chat/secret-chat schema",
+      "context": "Build crates/homies-tdlib with libloading-based tdjson FFI (single receive thread, monotonic @extra request correlation), TdTransport trait + MockTdTransport, startup privacy option builder, and typed Rust representations of the td_api.tl 1.8.71 subset covering auth (QR/phone/code/2FA), DMs, Secret Chats, Groups/Supergroups, Forum Topics, Bot Threaded Mode, Channels + Sponsored Messages, all message/media/poll/reaction/inline-keyboard/draft/RichMessage types, and search.",
+      "expected_behavior": "Direct tdjson FFI loads dynamically when a tdjson library path is provided and cleanly errors when absent; MockTdTransport enables deterministic round-trip tests of every request/update type including Secret Chats, Bot Forums (including BOT_TOPIC_WRONG_HOME recovery), Sponsored Messages, live drafts, and RichMessage.",
+      "status": "in_progress",
+      "depends_on": [
+        "t1"
+      ],
+      "allowed_paths": [
+        "crates/homies-tdlib/"
+      ],
+      "forbidden_paths": [
+        "Cargo.toml",
+        "crates/homies-security/",
+        "crates/homies-hermes/",
+        "crates/homies-core/",
+        ".birkin/"
+      ],
+      "acceptance": [
+        "Privacy startup sequence sets disable_network_statistics, disable_persistent_network_statistics, disable_top_chats, ignore_inline_thumbnails, ignore_file_names, use_pfs, use_storage_optimizer and never references saveApplicationLogEvent.",
+        "Typed schema covers Auth (QR, phone, code, 2FA), Secret Chats (create, state, key_hash, TTL, screenshot, close), Forum Topics, Bot Threaded Mode (has_topics, allows_users_to_create_topics, has_topic_sidebar), Channels + Sponsored Messages, Messages/Entities/Media/Polls/Reactions/InlineKeyboards/Scheduled/Search, updatePendingTextMessage, and RichMessage.",
+        "Single-thread receive loop correlates concurrent @extra requests and dispatches incoming updates without deadlocks.",
+        "All source files stay under 450 lines."
+      ],
+      "verification": [
+        {
+          "method": "PATH=\"$HOME/.cargo/bin:$PATH\" cargo test -p homies-tdlib",
+          "expected": "Exit code 0 with tests covering FFI missing-library handling, @extra correlation, privacy option builder, Secret Chat serialization, Bot Forum + BOT_TOPIC_WRONG_HOME, Sponsored Messages, and live draft parsing."
+        }
+      ],
+      "stop_conditions": [
+        "Incompatible td_api.tl 1.8.71 field naming discovered against primary docs."
+      ],
+      "owner": "implementation",
+      "role": "implement",
+      "weight": "L",
+      "completion_evidence": []
+    },
+    {
+      "id": "t4",
+      "title": "Implement homies-hermes direct hermes-gateway-v1 WebSocket JSON-RPC client",
+      "context": "Build crates/homies-hermes implementing the Hermes Agent direct fleet plane: multi-agent endpoint registry, HTTP socket-ticket minter (POST /api/webapp/socket-ticket?socket=gateway with X-Hermes-Session-Token working around upstream #164024), NDJSON JSON-RPC 2.0 WebSocket client with hermes-gateway-v1 subprotocol, gateway.ready -> client.capabilities {server_requests: true} handshake, streaming message.delta/thinking.delta/tool.* events, interactive srq-<n> approval/clarify/sudo/secret prompts, request.cancel, profiles.list, session.transcript pagination, and subagent.{list,tail,steer,interrupt}.",
+      "expected_behavior": "Against an in-process mock HTTP+WebSocket server, the client mints a single-use ticket, negotiates subprotocols, sends capabilities, streams deltas and tool events, answers interactive server requests, handles heartbeat/reconnect, and surfaces auth/protocol errors cleanly.",
+      "status": "in_progress",
+      "depends_on": [
+        "t1"
+      ],
+      "allowed_paths": [
+        "crates/homies-hermes/"
+      ],
+      "forbidden_paths": [
+        "Cargo.toml",
+        "crates/homies-security/",
+        "crates/homies-tdlib/",
+        "crates/homies-core/",
+        ".birkin/"
+      ],
+      "acceptance": [
+        "HTTP ticket minter sends X-Hermes-Session-Token to /api/webapp/socket-ticket?socket=gateway and rejects non-2xx/malformed responses.",
+        "WebSocket client negotiates hermes-gateway-v1 + hermes-gateway-ticket.<ticket>, waits for gateway.ready, and registers client.capabilities with server_requests=true.",
+        "Streaming events (message.delta, thinking.delta, tool.call, tool.result) and interactive server requests (approval, clarify, sudo, secret, request.cancel) parse and respond deterministically.",
+        "Integration test spins up a real loopback TCP HTTP+WS mock server and verifies full round-trip lifecycle."
+      ],
+      "verification": [
+        {
+          "method": "PATH=\"$HOME/.cargo/bin:$PATH\" cargo test -p homies-hermes",
+          "expected": "Exit code 0 with real loopback mock HTTP+WS integration tests passing."
+        }
+      ],
+      "stop_conditions": [
+        "WebSocket or TLS crate fails to compile cleanly under local Rust toolchain."
+      ],
+      "owner": "implementation",
+      "role": "implement",
+      "weight": "L",
+      "completion_evidence": []
+    },
+    {
+      "id": "t5",
+      "title": "Implement homies-core UI-agnostic domain engine, reducer, encrypted index, and Dual-Plane Agent View",
+      "context": "Build crates/homies-core uniting homies-security, homies-tdlib, and homies-hermes into a clean UI-agnostic domain engine with single-reducer AppState, multi-account management, bounded 100-message chat windowing, full Secret Chat lifecycle + key-fingerprint generator + automatic MediaVault ingestion/shredding, Forum Topics + Bot Threaded Mode + BOT_TOPIC_WRONG_HOME recovery + updateDeleteMessages topic deletion inference, mandatory Channel Sponsored Messages state, flicker-free in-place draft & RichMessage (<tg-thinking>) coalescing, Dual-Plane Agent View with strict plane failure isolation, and encrypted SQLite local index (HMX1 ChaCha20-Poly1305 column sealing + PRAGMA secure_delete + PRAGMA quick_check salvage).",
+      "expected_behavior": "All user actions and protocol events flow through typed CoreCommand / CoreEvent DTOs (UniFFI-ready) with full offline test coverage proving Secret Chat security, flicker-free draft merging, Dual-Plane isolation, and SQLite corruption salvage.",
+      "status": "ready",
+      "depends_on": [
+        "t2",
+        "t3",
+        "t4"
+      ],
+      "allowed_paths": [
+        "crates/homies-core/"
+      ],
+      "forbidden_paths": [
+        "Cargo.toml",
+        "crates/homies-security/",
+        "crates/homies-tdlib/",
+        "crates/homies-hermes/",
+        ".birkin/"
+      ],
+      "acceptance": [
+        "Full chat feature commands & state: auth (QR/phone/code/2FA), multi-account, DMs, Secret Chats (create/accept/fingerprint/TTL/screenshot/close + encrypted media wipe), Groups/Supergroups, Forum Topics, Bot Threaded Mode, Channels + unmodified Sponsored Messages, folders, pin/archive/mute, send/reply/quote/forward/edit/delete/pin/schedule/react/poll/inline-callback/search.",
+        "Flicker-free draft reducer merges updatePendingTextMessage and RichMessage <tg-thinking> in place without collapsing or rolling back content.",
+        "Dual-Plane Agent View isolates Plane A (Telegram) and Plane B (Hermes WS) failures cleanly.",
+        "Encrypted SQLite store seals sensitive columns with HMX1 ChaCha20-Poly1305 + AAD, enables PRAGMA secure_delete, and recovers cleanly from corrupted index files via PRAGMA quick_check.",
+        "All source files stay under 450 lines."
+      ],
+      "verification": [
+        {
+          "method": "PATH=\"$HOME/.cargo/bin:$PATH\" cargo test --workspace",
+          "expected": "Exit code 0 with all workspace crates (security, tdlib, hermes, core) passing end-to-end offline tests."
+        }
+      ],
+      "stop_conditions": [
+        "Missing protocol field in homies-tdlib or homies-hermes that requires cross-crate contract revision."
+      ],
+      "owner": "implementation",
+      "role": "implement",
+      "weight": "L",
+      "completion_evidence": []
+    },
+    {
+      "id": "t6",
+      "title": "Build floating glass frontend UI with full chat, Secret Chat, and Dual-Plane Agent Console",
+      "context": "Build apps/desktop/ui using Vite + React + TypeScript + bespoke CSS floating-glass design system inspired by Swift-native macOS Telegram (blue-green #0D9488 / #14B8A6 palette, custom geometric SVG Homies mark, translucent floating surfaces over native OS LiquidGlass/Mica, zero circular status dots, zero remote fonts/CDNs). Implement login (QR/phone+2FA + pre-auth proxy + kill-switch + unofficial notice), multi-account & folder rail, chat/forum/bot-topic sidebar, full chat composer & timeline (Secret Chat E2EE banner/key-fingerprint modal/TTL control, Channel Sponsored Message card, rich text/code/spoiler/quote/polls/reactions/media/inline-keyboards, flicker-free drafts & collapsible <tg-thinking>), Dual-Plane Agent View (Hermes live deltas/thinking/tool timeline + interactive approval/clarify/sudo cards + subagent inspector), and keyboard-first overlays (Cmd/Ctrl+K palette, Ctrl+F 900ms debounced search, / command bar, IME-safe Enter handling).",
+      "expected_behavior": "Frontend typechecks, passes Vitest tests covering IME composition guard, Secret Chat UI, Channel Sponsored Messages, Dual-Plane Agent View approvals, and keyboard navigation, and builds a clean static bundle with zero external URLs.",
+      "status": "ready",
+      "depends_on": [
+        "t5"
+      ],
+      "allowed_paths": [
+        "apps/desktop/ui/"
+      ],
+      "forbidden_paths": [
+        "crates/",
+        "apps/desktop/src-tauri/",
+        ".birkin/"
+      ],
+      "acceptance": [
+        "Zero circular status dots (passes Birkin no-rounded-full-status-dots rule) and zero remote font/CDN URLs.",
+        "Composer enforces native IME composition guard (isComposing / keyCode 229) so Japanese kanji conversion Enter never prematurely sends messages.",
+        "Complete chat UI: auth (QR/phone+2FA/proxy/kill-switch), Secret Chat E2EE header + key fingerprint visualizer + TTL selector, Forum Topics & Bot Threaded Mode sidebar, Channel Sponsored Messages card, full message/media/poll/reaction/inline-keyboard/draft/<tg-thinking> rendering.",
+        "Dual-Plane Agent View renders live Hermes streams, collapsible thinking blocks, tool call cards, interactive approval/clarify/sudo/secret prompts, and subagent inspector.",
+        "pnpm --dir apps/desktop/ui run check and build both exit 0."
+      ],
+      "verification": [
+        {
+          "method": "pnpm --dir apps/desktop/ui install --frozen-lockfile || pnpm --dir apps/desktop/ui install",
+          "expected": "Dependencies install cleanly."
+        },
+        {
+          "method": "pnpm --dir apps/desktop/ui run check && pnpm --dir apps/desktop/ui run build",
+          "expected": "Exit code 0: TypeScript typecheck, Vitest suite, and Vite production build all pass."
+        }
+      ],
+      "stop_conditions": [
+        "IPC contract mismatch with homies-core DTOs."
+      ],
+      "owner": "implementation",
+      "role": "frontend",
+      "weight": "L",
+      "completion_evidence": []
+    },
+    {
+      "id": "t7",
+      "title": "Build hardened Tauri v2.13 desktop shell with macOS LiquidGlass and Windows 11 Mica",
+      "context": "Build apps/desktop/src-tauri integrating homies-core with Tauri >=2.13.0 and window-vibrancy 0.8.1 (applying LiquidGlass / NSVisualEffectView on macOS and Mica on Windows 11, explicitly avoiding Windows 11 Acrylic/Blur). Configure strict opt-in CSP, narrow assetProtocol scope, Tauri v2 capability ACLs, custom SVG-derived application icons, thin IPC command/event bridge, and compile-time/env TELEGRAM_API_ID + TELEGRAM_API_HASH wiring.",
+      "expected_behavior": "Tauri configuration passes all security invariants (Tauri >=2.13.0, strict CSP, frame-src none, narrow asset scope), icons are generated from the bespoke Homies SVG mark, and Rust unit tests verify shell configuration and IPC serialization.",
+      "status": "ready",
+      "depends_on": [
+        "t5",
+        "t6"
+      ],
+      "allowed_paths": [
+        "apps/desktop/src-tauri/",
+        "Cargo.toml"
+      ],
+      "forbidden_paths": [
+        "crates/",
+        "apps/desktop/ui/",
+        ".birkin/"
+      ],
+      "acceptance": [
+        "tauri >=2.13.0 and window-vibrancy >=0.8.1 declared; macOS uses LiquidGlass/NSVisualEffectView and Windows 11 uses Mica only.",
+        "tauri.conf.json sets strict CSP with default-src 'self', frame-src 'none', zero remote origins, and narrow assetProtocol scope.",
+        "Thin IPC command surface exposes all HomiesEngine CoreCommands and streams CoreEvents to the frontend without duplicating protocol logic.",
+        "Bespoke Homies app icons present in apps/desktop/src-tauri/icons/."
+      ],
+      "verification": [
+        {
+          "method": "PATH=\"$HOME/.cargo/bin:$PATH\" cargo test -p homies-security -p homies-tdlib -p homies-hermes -p homies-core && python3 -c \"import json, pathlib; c = json.loads(pathlib.Path('apps/desktop/src-tauri/tauri.conf.json').read_text()); assert 'frame-src' in c['app']['security']['csp']\"",
+          "expected": "Exit code 0; workspace core tests pass and Tauri security config invariants hold."
+        }
+      ],
+      "stop_conditions": [
+        "Tauri crate version conflict or missing icon asset prevents valid bundle configuration."
+      ],
+      "owner": "implementation",
+      "role": "implement",
+      "weight": "M",
+      "completion_evidence": []
+    },
+    {
+      "id": "t8",
+      "title": "Add pinned TDLib 1.8.71 build scripts, bundle audits, and GitHub Actions CI/Release workflows",
+      "context": "Author pinned TDLib 1.8.71 (d18edaa2992e9caf2968d44b5fb8bec52ebd1e66) LTO build scripts for macOS/Linux (scripts/build-tdlib.sh) and Windows (scripts/build-tdlib.ps1), binary dependency audit script (scripts/audit-bundle.sh), GitHub Actions CI (.github/workflows/ci.yml running Rust tests/clippy, UI check/build, and full Windows x64 + macOS arm64 Tauri compilation), and tag-driven draft release workflow (.github/workflows/release.yml producing Windows .msi/.zip + macOS .dmg/.app with bundled tdjson 1.8.71, space-free asset names, LF SHA256SUMS.txt, and unsigned trust-model notes).",
+      "expected_behavior": "All scripts and workflows pass syntax validation, Birkin verify/prove passes cleanly, and GitHub Actions CI passes on both windows-latest and macos-latest runners.",
+      "status": "ready",
+      "depends_on": [
+        "t7"
+      ],
+      "allowed_paths": [
+        "scripts/",
+        ".github/workflows/",
+        "README.md"
+      ],
+      "forbidden_paths": [
+        "crates/",
+        "apps/",
+        ".birkin/"
+      ],
+      "acceptance": [
+        "scripts/build-tdlib.sh and scripts/build-tdlib.ps1 pin TDLib commit d18edaa2992e9caf2968d44b5fb8bec52ebd1e66 (1.8.71) with LTO enabled.",
+        "scripts/audit-bundle.sh checks bundled Mach-O (@rpath) and PE DLL dependencies.",
+        ".github/workflows/ci.yml verifies Rust core, UI check/build, and full Windows x64 + macOS arm64 Tauri desktop builds.",
+        ".github/workflows/release.yml creates a draft GitHub Release with space-free asset names, LF SHA256SUMS.txt, and unsigned trust-model release notes.",
+        "birkin prove && birkin check --run-verify exits 0."
+      ],
+      "verification": [
+        {
+          "method": "python3 -c \"import yaml, pathlib; [yaml.safe_load(p.read_text()) for p in pathlib.Path('.github/workflows').glob('*.yml')]\" && bash -n scripts/build-tdlib.sh && bash -n scripts/audit-bundle.sh",
+          "expected": "Exit code 0 with valid workflow YAML and shell scripts."
+        },
+        {
+          "method": "PATH=\"$HOME/.cargo/bin:$PATH\" birkin prove && PATH=\"$HOME/.cargo/bin:$PATH\" birkin check --run-verify",
+          "expected": "Exit code 0 with zero Birkin errors."
+        }
+      ],
+      "stop_conditions": [
+        "GitHub Actions runner fails to build Tauri or TDLib due to missing system packages or workflow error."
+      ],
+      "owner": "implementation",
+      "role": "finalize",
+      "weight": "M",
+      "completion_evidence": []
+    }
+  ]
+}

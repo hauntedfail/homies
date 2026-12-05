@@ -76,7 +76,7 @@
       "title": "Implement homies-security keystore, KDF, media vault, and zero-telemetry policy",
       "context": "Build crates/homies-security providing OS keystore integration (KeyStore trait + OsKeyStore via keyring + MemoryKeyStore), Argon2id passcode KDF, ChaCha20-Poly1305 MediaVault with zero-overwrite secure deletion and purge-on-lock (mitigating TDLib plaintext media/Secret Chat files), and pre-auth ProxyConfig + NetworkPolicy.",
       "expected_behavior": "Keys never leak in Debug output, Argon2id derives deterministic 32-byte keys with random salt, MediaVault seals/unseals arbitrary bytes with AAD and securely overwrites source plaintext files, and ProxyConfig validates SOCKS5/HTTP/MTProxy inputs cleanly.",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "t1"
       ],
@@ -108,14 +108,16 @@
       "owner": "implementation",
       "role": "implement",
       "weight": "M",
-      "completion_evidence": []
+      "completion_evidence": [
+        "Parent verified cargo test --workspace (homies-security: 11 passed, 0 failed), cargo clippy --workspace --all-targets -- -D warnings (0 warnings), birkin prove PASS, birkin check --run-verify PASS (receipt 9156334a6c8d6cbc)."
+      ]
     },
     {
       "id": "t3",
       "title": "Implement homies-tdlib direct tdjson 1.8.71 FFI and typed chat/secret-chat schema",
       "context": "Build crates/homies-tdlib with libloading-based tdjson FFI (single receive thread, monotonic @extra request correlation), TdTransport trait + MockTdTransport, startup privacy option builder, and typed Rust representations of the td_api.tl 1.8.71 subset covering auth (QR/phone/code/2FA), DMs, Secret Chats, Groups/Supergroups, Forum Topics, Bot Threaded Mode, Channels + Sponsored Messages, all message/media/poll/reaction/inline-keyboard/draft/RichMessage types, and search.",
       "expected_behavior": "Direct tdjson FFI loads dynamically when a tdjson library path is provided and cleanly errors when absent; MockTdTransport enables deterministic round-trip tests of every request/update type including Secret Chats, Bot Forums (including BOT_TOPIC_WRONG_HOME recovery), Sponsored Messages, live drafts, and RichMessage.",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "t1"
       ],
@@ -147,14 +149,16 @@
       "owner": "implementation",
       "role": "implement",
       "weight": "L",
-      "completion_evidence": []
+      "completion_evidence": [
+        "Parent verified cargo test --workspace (homies-tdlib: 14 passed, 0 failed across transport_and_privacy, schema_and_client, updates_and_entities), cargo clippy --workspace --all-targets -- -D warnings (0 warnings), birkin check --run-verify PASS (receipt 9156334a6c8d6cbc)."
+      ]
     },
     {
       "id": "t4",
       "title": "Implement homies-hermes direct hermes-gateway-v1 WebSocket JSON-RPC client",
       "context": "Build crates/homies-hermes implementing the Hermes Agent direct fleet plane: multi-agent endpoint registry, HTTP socket-ticket minter (POST /api/webapp/socket-ticket?socket=gateway with X-Hermes-Session-Token working around upstream #164024), NDJSON JSON-RPC 2.0 WebSocket client with hermes-gateway-v1 subprotocol, gateway.ready -> client.capabilities {server_requests: true} handshake, streaming message.delta/thinking.delta/tool.* events, interactive srq-<n> approval/clarify/sudo/secret prompts, request.cancel, profiles.list, session.transcript pagination, and subagent.{list,tail,steer,interrupt}.",
       "expected_behavior": "Against an in-process mock HTTP+WebSocket server, the client mints a single-use ticket, negotiates subprotocols, sends capabilities, streams deltas and tool events, answers interactive server requests, handles heartbeat/reconnect, and surfaces auth/protocol errors cleanly.",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "t1"
       ],
@@ -186,14 +190,16 @@
       "owner": "implementation",
       "role": "implement",
       "weight": "L",
-      "completion_evidence": []
+      "completion_evidence": [
+        "Parent verified cargo test --workspace (homies-hermes: 9 passed, 0 failed including real loopback HTTP+WS gateway_integration), cargo clippy --workspace --all-targets -- -D warnings (0 warnings), birkin check --run-verify PASS (receipt 9156334a6c8d6cbc)."
+      ]
     },
     {
       "id": "t5",
       "title": "Implement homies-core UI-agnostic domain engine, reducer, encrypted index, and Dual-Plane Agent View",
       "context": "Build crates/homies-core uniting homies-security, homies-tdlib, and homies-hermes into a clean UI-agnostic domain engine with single-reducer AppState, multi-account management, bounded 100-message chat windowing, full Secret Chat lifecycle + key-fingerprint generator + automatic MediaVault ingestion/shredding, Forum Topics + Bot Threaded Mode + BOT_TOPIC_WRONG_HOME recovery + updateDeleteMessages topic deletion inference, mandatory Channel Sponsored Messages state, flicker-free in-place draft & RichMessage (<tg-thinking>) coalescing, Dual-Plane Agent View with strict plane failure isolation, and encrypted SQLite local index (HMX1 ChaCha20-Poly1305 column sealing + PRAGMA secure_delete + PRAGMA quick_check salvage).",
       "expected_behavior": "All user actions and protocol events flow through typed CoreCommand / CoreEvent DTOs (UniFFI-ready) with full offline test coverage proving Secret Chat security, flicker-free draft merging, Dual-Plane isolation, and SQLite corruption salvage.",
-      "status": "ready",
+      "status": "in_progress",
       "depends_on": [
         "t2",
         "t3",

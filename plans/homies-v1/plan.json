@@ -328,7 +328,7 @@
       "title": "Add pinned TDLib 1.8.71 build scripts, bundle audits, and GitHub Actions CI/Release workflows",
       "context": "Author pinned TDLib 1.8.71 (d18edaa2992e9caf2968d44b5fb8bec52ebd1e66) LTO build scripts for macOS/Linux (scripts/build-tdlib.sh) and Windows (scripts/build-tdlib.ps1), binary dependency audit script (scripts/audit-bundle.sh), GitHub Actions CI (.github/workflows/ci.yml running Rust tests/clippy, UI check/build, and full Windows x64 + macOS arm64 Tauri compilation), and tag-driven draft release workflow (.github/workflows/release.yml producing Windows .msi/.zip + macOS .dmg/.app with bundled tdjson 1.8.71, space-free asset names, LF SHA256SUMS.txt, and unsigned trust-model notes).",
       "expected_behavior": "All scripts and workflows pass syntax validation, Birkin verify/prove passes cleanly, and GitHub Actions CI passes on both windows-latest and macos-latest runners.",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "t7"
       ],
@@ -365,7 +365,11 @@
       "owner": "implementation",
       "role": "finalize",
       "weight": "M",
-      "completion_evidence": []
+      "completion_evidence": [
+        "Implemented pinned TDLib 1.8.71 (d18edaa2992e9caf2968d44b5fb8bec52ebd1e66) LTO build scripts (scripts/build-tdlib.sh, scripts/build-tdlib.ps1 with x64-windows-static), Mach-O/PE/HTML audit script (scripts/audit-bundle.sh), CI workflow (.github/workflows/ci.yml), tag-driven draft release workflow (.github/workflows/release.yml), and README unsigned trust-model documentation.",
+        "Remediated all independent security, IPC wire-contract, protocol, and CI/release review findings in signed commit 00aa95f47a1e87d4d3e5594074981e6aa9b5dc4a (cargo clippy 0 warnings, cargo test --workspace 52 passed / 0 failed, UI verify:ui 24 passed + Vite dist build, birkin prove/check/receipt verify PASS).",
+        "GitHub Actions CI run 47557445912 on 00aa95f47a1e87d4d3e5594074981e6aa9b5dc4a passed all 3 jobs: Core Crates, UI & Invariants (success), Desktop Build (Windows x64) (success), and Desktop Build (macOS arm64) (success)."
+      ]
     }
   ]
 }

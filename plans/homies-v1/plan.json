@@ -243,7 +243,7 @@
       "title": "Build floating glass frontend UI with full chat, Secret Chat, and Dual-Plane Agent Console",
       "context": "Build apps/desktop/ui using Vite + React + TypeScript + bespoke CSS floating-glass design system inspired by Swift-native macOS Telegram (blue-green #0D9488 / #14B8A6 palette, custom geometric SVG Homies mark, translucent floating surfaces over native OS LiquidGlass/Mica, zero circular status dots, zero remote fonts/CDNs). Implement login (QR/phone+2FA + pre-auth proxy + kill-switch + unofficial notice), multi-account & folder rail, chat/forum/bot-topic sidebar, full chat composer & timeline (Secret Chat E2EE banner/key-fingerprint modal/TTL control, Channel Sponsored Message card, rich text/code/spoiler/quote/polls/reactions/media/inline-keyboards, flicker-free drafts & collapsible <tg-thinking>), Dual-Plane Agent View (Hermes live deltas/thinking/tool timeline + interactive approval/clarify/sudo cards + subagent inspector), and keyboard-first overlays (Cmd/Ctrl+K palette, Ctrl+F 900ms debounced search, / command bar, IME-safe Enter handling).",
       "expected_behavior": "Frontend typechecks, passes Vitest tests covering IME composition guard, Secret Chat UI, Channel Sponsored Messages, Dual-Plane Agent View approvals, and keyboard navigation, and builds a clean static bundle with zero external URLs.",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "t5"
       ],
@@ -278,14 +278,16 @@
       "owner": "implementation",
       "role": "frontend",
       "weight": "L",
-      "completion_evidence": []
+      "completion_evidence": [
+        "Parent verified pnpm --dir apps/desktop/ui run check (4 files, 23 passed, 0 failed), pnpm --dir apps/desktop/ui run build (zero external URLs in dist/index.html), added docs/DESIGN_SYSTEM.md + verify:ui gate, and passed birkin prove + birkin check --run-verify + birkin receipt verify --require check,verify,prove (files=120, findings=0, receipt 53a91e0cc1942f19)."
+      ]
     },
     {
       "id": "t7",
       "title": "Build hardened Tauri v2.13 desktop shell with macOS LiquidGlass and Windows 11 Mica",
       "context": "Build apps/desktop/src-tauri integrating homies-core with Tauri >=2.13.0 and window-vibrancy 0.8.1 (applying LiquidGlass / NSVisualEffectView on macOS and Mica on Windows 11, explicitly avoiding Windows 11 Acrylic/Blur). Configure strict opt-in CSP, narrow assetProtocol scope, Tauri v2 capability ACLs, custom SVG-derived application icons, thin IPC command/event bridge, and compile-time/env TELEGRAM_API_ID + TELEGRAM_API_HASH wiring.",
       "expected_behavior": "Tauri configuration passes all security invariants (Tauri >=2.13.0, strict CSP, frame-src none, narrow asset scope), icons are generated from the bespoke Homies SVG mark, and Rust unit tests verify shell configuration and IPC serialization.",
-      "status": "ready",
+      "status": "in_progress",
       "depends_on": [
         "t5",
         "t6"

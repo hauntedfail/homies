@@ -24,6 +24,7 @@ orientation:
   required_docs:
     - README.md
     - docs/requirements.md
+    - docs/DESIGN_SYSTEM.md
   require_committed_spec: false
   max_review_age_days: 90
 
@@ -76,6 +77,10 @@ verify:
       cmd: "cargo test -p homies-security -p homies-tdlib -p homies-hermes -p homies-core"
       kind: test
       timeout_seconds: 300
+    - name: verify-ui
+      cmd: "pnpm --dir apps/desktop/ui run verify:ui"
+      kind: test
+      timeout_seconds: 180
 
 invariants:
   forbid_secrets: true

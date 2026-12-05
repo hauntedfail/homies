@@ -1,0 +1,236 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  TDLIB_VERSION: "1.8.71"
+  TDLIB_COMMIT: "d18edaa2992e9caf2968d44b5fb8bec52ebd1e66"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-artifacts:
+    name: Build Release (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: windows-x64
+            os: windows-latest
+            arch: x64
+            rust_target: x86_64-pc-windows-msvc
+          - label: macos-arm64
+            os: macos-latest
+            arch: arm64
+            rust_target: aarch64-apple-darwin
+          - label: macos-x64
+            os: macos-15-intel
+            arch: x86_64
+            rust_target: x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: version
+        shell: bash
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/ui/pnpm-lock.yaml
+
+      - name: Restore cached pinned TDLib 1.8.71 binary
+        id: tdlib-cache
+        uses: actions/cache@v4
+        with:
+          path: build/tdlib
+          key: tdlib-${{ env.TDLIB_VERSION }}-${{ env.TDLIB_COMMIT }}-${{ matrix.label }}
+
+      - name: Install macOS TDLib build dependencies
+        if: runner.os == 'macOS' && steps.tdlib-cache.outputs.cache-hit != 'true'
+        run: brew install gperf cmake openssl@3
+
+      - name: Build pinned TDLib 1.8.71 (macOS)
+        if: runner.os == 'macOS' && steps.tdlib-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash scripts/build-tdlib.sh --out-dir build/tdlib --arch "${{ matrix.arch }}"
+
+      - name: Build pinned TDLib 1.8.71 (Windows)
+        if: runner.os == 'Windows' && steps.tdlib-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: pwsh -File scripts/build-tdlib.ps1 -OutDir build\tdlib
+
+      - name: Audit built TDLib library (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash scripts/audit-bundle.sh --macho build/tdlib/libtdjson.dylib
+
+      - name: Audit built TDLib library (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash scripts/audit-bundle.sh --pe build/tdlib/tdjson.dll
+
+      - name: Install UI dependencies and build frontend
+        run: |
+          pnpm --dir apps/desktop/ui install --frozen-lockfile
+          pnpm --dir apps/desktop/ui run verify:ui
+
+      - name: Audit frontend HTML self-containment
+        shell: bash
+        run: bash scripts/audit-bundle.sh --html apps/desktop/ui/dist/index.html
+
+      - name: Build Tauri application bundle (macOS)
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop/src-tauri
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          pnpm dlx @tauri-apps/cli@2 build \
+            --target "${{ matrix.rust_target }}" \
+            --bundles app
+
+      - name: Stage macOS release artifacts with bundled libtdjson.dylib
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p dist-release
+          VERSION="${{ steps.version.outputs.version }}"
+          ARCH_LABEL="${{ matrix.label }}"
+          APP_DIR="target/${{ matrix.rust_target }}/release/bundle/macos/Homies.app"
+          mkdir -p "${APP_DIR}/Contents/Frameworks"
+          cp -f build/tdlib/libtdjson.dylib "${APP_DIR}/Contents/Frameworks/libtdjson.dylib"
+          bash scripts/audit-bundle.sh --macho "${APP_DIR}/Contents/Frameworks/libtdjson.dylib"
+          bash scripts/audit-bundle.sh --macho "${APP_DIR}/Contents/MacOS/homies-desktop"
+          tar -C "$(dirname "$APP_DIR")" -czf "dist-release/Homies-${VERSION}-${ARCH_LABEL}.app.tar.gz" "Homies.app"
+          hdiutil create -volname "Homies" -srcfolder "$APP_DIR" -ov -format UDZO \
+            "dist-release/Homies-${VERSION}-${ARCH_LABEL}.dmg"
+
+      - name: Build Tauri application bundle (Windows)
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop/src-tauri
+        shell: pwsh
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          $Overlay = '{"bundle":{"resources":{"../../../build/tdlib/tdjson.dll":"tdjson.dll"}}}'
+          pnpm dlx @tauri-apps/cli@2 build `
+            --config $Overlay `
+            --target "${{ matrix.rust_target }}" `
+            --bundles msi
+
+      - name: Stage Windows release artifacts with bundled tdjson.dll
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+          $Version = "${{ steps.version.outputs.version }}"
+          $Msi = Get-ChildItem -Path "target\${{ matrix.rust_target }}\release\bundle\msi" -Filter "*.msi" | Select-Object -First 1
+          if (-not $Msi) { throw "MSI installer not found" }
+          Copy-Item -Force $Msi.FullName "dist-release\Homies-$Version-windows-x64.msi"
+
+          $PortableDir = "dist-release\portable-stage"
+          New-Item -ItemType Directory -Force -Path $PortableDir | Out-Null
+          Copy-Item -Force "target\${{ matrix.rust_target }}\release\homies-desktop.exe" "$PortableDir\homies.exe"
+          Copy-Item -Force "build\tdlib\*.dll" "$PortableDir\"
+          Compress-Archive -Force -Path "$PortableDir\*" -DestinationPath "dist-release\Homies-$Version-windows-x64-portable.zip"
+          Remove-Item -Recurse -Force $PortableDir
+
+      - name: Upload platform release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.label }}
+          path: dist-release/*
+          if-no-files-found: error
+
+  publish-draft-release:
+    name: Publish Draft GitHub Release
+    needs: build-artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: version
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-artifacts
+          merge-multiple: true
+
+      - name: Generate strict LF SHA256SUMS.txt
+        run: bash scripts/audit-bundle.sh --checksums all-artifacts
+
+      - name: Write release notes with unsigned binary trust model
+        run: |
+          cat <<'EOF' > release-notes.md
+          ## Homies ${{ steps.version.outputs.tag }}
+
+          Lightweight, privacy-first unofficial Telegram desktop client and dual-plane Hermes Agent console.
+
+          - **Pinned TDLib:** `1.8.71` (`d18edaa2992e9caf2968d44b5fb8bec52ebd1e66`, built with LTO)
+          - **Shell:** Tauri `2.13.0` + `window-vibrancy` `0.8.1` (macOS LiquidGlass / `NSVisualEffectView`, Windows 11 Mica)
+
+          ### Unofficial Client Disclosure (Telegram API ToS 2.2)
+
+          Homies is an independent, unofficial client using the Telegram API via TDLib and is not affiliated with or endorsed by Telegram Messenger LLP. Supply your own `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` from `https://my.telegram.org` if not embedded at build time.
+
+          ### Unsigned Binary Trust Model (v1)
+
+          v1 release artifacts are **not signed** with paid Apple Developer ID or Windows Authenticode certificates. Verify artifact integrity against `SHA256SUMS.txt` before launch:
+
+          - **SHA-256 verification:** `sha256sum -c SHA256SUMS.txt` (Linux/Git Bash) or `shasum -a 256 -c SHA256SUMS.txt` (macOS)
+          - **macOS Gatekeeper:** After verifying checksums, clear the quarantine attribute if prompted: `xattr -dr com.apple.quarantine /Applications/Homies.app`
+          - **Windows SmartScreen:** After verifying checksums, choose **More info -> Run anyway** when launching the installer or portable executable.
+          EOF
+
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          gh release create "$TAG" \
+            --draft \
+            --title "Homies ${TAG}" \
+            --notes-file release-notes.md \
+            all-artifacts/*

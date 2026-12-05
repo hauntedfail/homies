@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  core-and-ui:
+    name: Core Crates, UI & Invariants
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/ui/pnpm-lock.yaml
+
+      - name: Run Clippy on core crates
+        run: >
+          cargo clippy
+          -p homies-security
+          -p homies-tdlib
+          -p homies-hermes
+          -p homies-core
+          --all-targets -- -D warnings
+
+      - name: Run unit and integration tests on core crates
+        run: >
+          cargo test
+          -p homies-security
+          -p homies-tdlib
+          -p homies-hermes
+          -p homies-core
+
+      - name: Install UI dependencies
+        run: pnpm --dir apps/desktop/ui install --frozen-lockfile
+
+      - name: Typecheck, test, and build UI
+        run: pnpm --dir apps/desktop/ui run verify:ui
+
+      - name: Audit HTML self-containment and shell scripts
+        run: |
+          bash -n scripts/build-tdlib.sh
+          bash -n scripts/audit-bundle.sh
+          bash scripts/audit-bundle.sh --html apps/desktop/ui/dist/index.html
+
+      - name: Verify Tauri security invariants
+        run: |
+          python3 -c "
+          import json, pathlib
+          conf = json.loads(pathlib.Path('apps/desktop/src-tauri/tauri.conf.json').read_text(encoding='utf-8'))
+          csp = conf['app']['security']['csp']
+          assert \"default-src 'self'\" in csp
+          assert \"frame-src 'none'\" in csp
+          assert \"object-src 'none'\" in csp
+          assert conf['app']['macOSPrivateApi'] is True
+          assert conf['app']['security']['assetProtocol']['enable'] is True
+          assert conf['app']['security']['assetProtocol']['scope'] == ['\$APPDATA/media-cache/**']
+          print('TAURI_SECURITY_INVARIANTS_OK')
+          "
+
+  desktop-build:
+    name: Desktop Build (${{ matrix.label }})
+    needs: core-and-ui
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS arm64
+            os: macos-latest
+          - label: Windows x64
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/ui/pnpm-lock.yaml
+
+      - name: Build frontend dist for Tauri context
+        run: |
+          pnpm --dir apps/desktop/ui install --frozen-lockfile
+          pnpm --dir apps/desktop/ui run build
+
+      - name: Run Clippy across full workspace including Tauri shell
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run full workspace tests including Tauri shell invariants
+        run: cargo test --workspace
+
+      - name: Compile release desktop shell binary
+        run: cargo build --release -p homies-desktop

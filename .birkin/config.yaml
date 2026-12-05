@@ -73,6 +73,14 @@ architecture:
 
 verify:
   commands:
+    - name: cargo-clippy-core
+      cmd: "cargo clippy -p homies-security -p homies-tdlib -p homies-hermes -p homies-core --all-targets -- -D warnings"
+      kind: lint
+      timeout_seconds: 300
+    - name: cargo-clippy-workspace
+      cmd: "cargo clippy --workspace --all-targets -- -D warnings"
+      kind: lint
+      timeout_seconds: 300
     - name: cargo-test-core
       cmd: "cargo test -p homies-security -p homies-tdlib -p homies-hermes -p homies-core"
       kind: test

@@ -23,15 +23,40 @@ Homies is a lightweight, privacy-first, cross-platform unofficial desktop client
 - `crates/homies-security` — OS keystore wrapper, Argon2id KDF, ChaCha20-Poly1305 encrypted cache/media vault with secure wipe, and zero-telemetry network guard.
 - `crates/homies-hermes` — Direct `hermes-gateway-v1` NDJSON JSON-RPC 2.0 WebSocket client with HTTP socket-ticket auth flow and multi-agent fleet registry.
 - `crates/homies-core` — UI-agnostic domain engine, reducer, SQLite encrypted local index, and UniFFI-ready boundary (enabling a future native macOS SwiftUI shell without modifying protocol code).
-- `apps/desktop/src-tauri` — Thin Tauri v2.13 shell (`window-vibrancy` v0.8.1, strict CSP, narrow `assetProtocol` scope, IPC bridge).
-- `apps/desktop/ui` — TypeScript + SolidJS/React floating-glass frontend with bespoke blue-green design tokens and custom SVG brand mark.
+- `apps/desktop/src-tauri` — Hardened Tauri `2.13.0` shell (`window-vibrancy` `0.8.1`, strict CSP, narrow `$APPDATA/media-cache/**` `assetProtocol` scope, custom icons, thin IPC bridge).
+- `apps/desktop/ui` — React 19 + TypeScript + Vite floating-glass frontend with bespoke blue-green design tokens and custom SVG brand mark.
 
-## Requirements & Plans
+## Documentation & Plans
 
 - Technical specification & requirements: [docs/requirements.md](docs/requirements.md)
+- Design system & visual invariants: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)
 - Active execution plan: [plans/homies-v1/plan.md](plans/homies-v1/plan.md)
 - Agent orientation: [AGENTS.md](AGENTS.md)
 
-## Credentials & Login
+## Development & Verification
 
-Homies requires your own Telegram API credentials (`TELEGRAM_API_ID` and `TELEGRAM_API_HASH`) obtained from `https://my.telegram.org`, injected at build time or via `.env` during local development. Third-party clients cannot trigger SMS account registration under modern mobile attestation; Homies supports QR code login and phone code + 2FA login for existing Telegram accounts.
+### Credentials & Login
+
+Homies requires your own Telegram API credentials (`TELEGRAM_API_ID` and `TELEGRAM_API_HASH`) obtained from `https://my.telegram.org`. Copy `.env.example` to `.env` (never commit `.env`) or inject them at build time. Third-party clients cannot trigger SMS account registration under modern mobile attestation; Homies supports QR code login and phone code + 2FA login for existing accounts.
+
+### Running Tests & Local Builds
+
+```bash
+# Rust workspace lint and offline test suite (security, tdlib, hermes, core, desktop shell)
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+
+# Frontend typecheck, Vitest suite, and self-contained Vite production build
+pnpm --dir apps/desktop/ui install --frozen-lockfile
+pnpm --dir apps/desktop/ui run verify:ui
+
+# Build pinned TDLib 1.8.71 (LTO enabled) for live Telegram transport
+bash scripts/build-tdlib.sh --out-dir build/tdlib        # macOS / Linux
+pwsh -File scripts/build-tdlib.ps1 -OutDir build/tdlib   # Windows x64 (requires vcpkg)
+```
+
+## Releases & Unsigned Trust Model (v1)
+
+Tag pushes (`v*`) trigger `.github/workflows/release.yml`, which builds pinned TDLib `1.8.71` (`d18edaa2992e9caf2968d44b5fb8bec52ebd1e66`) with LTO, audits Mach-O/PE library dependencies via `scripts/audit-bundle.sh`, packages space-free Windows (`.msi`, portable `.zip`) and macOS (`.dmg`, `.app.tar.gz`) assets with LF `SHA256SUMS.txt`, and creates a draft GitHub Release.
+
+v1 builds are distributed **unsigned** (no paid Apple Developer ID or Windows Authenticode certificate). Always verify downloaded assets against `SHA256SUMS.txt` before bypassing macOS Gatekeeper (`xattr -dr com.apple.quarantine /Applications/Homies.app`) or Windows SmartScreen.

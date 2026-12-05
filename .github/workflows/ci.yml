@@ -24,6 +24,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install Linux D-Bus headers for keyring Secret Service
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:

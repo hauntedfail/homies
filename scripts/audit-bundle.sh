@@ -139,7 +139,9 @@ generate_checksums() {
     exit 1
   fi
 
-  local out_file="$dir/SHA256SUMS.txt"
+  local abs_dir
+  abs_dir="$(cd "$dir" && pwd)"
+  local out_file="$abs_dir/SHA256SUMS.txt"
   rm -f "$out_file"
 
   local hash_cmd=""

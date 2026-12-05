@@ -357,7 +357,9 @@ fn pending_text_message_rich_message_and_update_parsing() {
     }));
     assert_eq!(
         conn,
-        TdUpdate::ConnectionState(ConnectionState::ConnectingToProxy)
+        TdUpdate::ConnectionState {
+            state: ConnectionState::ConnectingToProxy,
+        }
     );
 
     let unknown = TdUpdate::from_json(json!({ "@type": "updateFutureFeature", "x": 1 }));
@@ -433,7 +435,7 @@ async fn messaging_chat_ops_search_and_file_methods_work_end_to_end() {
         .await
         .expect("draft");
     client
-        .toggle_chat_is_pinned(ChatList::Folder(3), 42, true)
+        .toggle_chat_is_pinned(ChatList::Folder { folder_id: 3 }, 42, true)
         .await
         .expect("pin chat");
     client
@@ -531,4 +533,36 @@ async fn messaging_chat_ops_search_and_file_methods_work_end_to_end() {
     client.delete_file(15).await.expect("delete file");
     client.delete_messages(42, &[900], true).await.expect("del");
     client.close_chat(42).await.expect("close");
+}
+
+#[test]
+fn internally_tagged_enums_roundtrip_serde_json_and_proxy_debug_redacts_secrets() {
+    use homies_tdlib::TdProxyType;
+
+    let folder = ChatList::Folder { folder_id: 7 };
+    let encoded_folder = serde_json::to_string(&folder).expect("serialize ChatList::Folder");
+    assert_eq!(encoded_folder, r#"{"kind":"folder","folder_id":7}"#);
+    let decoded_folder: ChatList =
+        serde_json::from_str(&encoded_folder).expect("deserialize ChatList::Folder");
+    assert_eq!(decoded_folder, folder);
+
+    let conn = TdUpdate::ConnectionState {
+        state: ConnectionState::Ready,
+    };
+    let encoded_conn = serde_json::to_string(&conn).expect("serialize TdUpdate::ConnectionState");
+    let decoded_conn: TdUpdate =
+        serde_json::from_str(&encoded_conn).expect("deserialize TdUpdate::ConnectionState");
+    assert_eq!(decoded_conn, conn);
+
+    let socks = TdProxyType::Socks5 {
+        username: "alice".to_string(),
+        password: "proxy-password-secret".to_string(),
+    };
+    let mtproto = TdProxyType::Mtproto {
+        secret: "ee00112233445566778899aabbccddeeff".to_string(),
+    };
+    let socks_dbg = format!("{socks:?}");
+    let mt_dbg = format!("{mtproto:?}");
+    assert!(socks_dbg.contains("[REDACTED]") && !socks_dbg.contains("proxy-password-secret"));
+    assert!(mt_dbg.contains("[REDACTED]") && !mt_dbg.contains("ee00112233445566778899aabbccddeeff"));
 }

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use homies_security::{
-    ensure_account_db_key, unwrap_master_key, PasscodeKdf, PrivacyAudit, ProxyConfig, ProxyKind,
+    ensure_account_db_key, unwrap_master_key, PrivacyAudit, ProxyConfig, ProxyKind,
 };
 use homies_tdlib::{
     ChatList, ChatNotificationSettings, ChatPosition, DraftMessage, FormattedText,
@@ -61,15 +61,18 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
                 .map_err(|_| CoreError::InvalidCommand("local index mutex poisoned".into()))?;
             store.load_chats(&account_id)?
         };
-        let ev = {
+        let (ev, snapshot) = {
             let mut state = self.state.write().await;
             let ev = state.switch_account(&account_id)?;
             for chat in cached_chats {
                 state.hydrate_chat_summary(chat);
             }
-            ev
+            (ev, state.snapshot())
         };
         self.emit(ev.clone());
+        self.emit(CoreEvent::StateUpdated {
+            snapshot: Box::new(snapshot),
+        });
         Ok(ev)
     }
 
@@ -79,12 +82,12 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
             .lock()
             .map_err(|_| CoreError::InvalidCommand("passcode wrap mutex poisoned".into()))?
             .clone();
-        if let Some(wrap) = maybe_wrap {
-            let _ = unwrap_master_key(&wrap, passcode)?;
-        } else {
-            PasscodeKdf::validate_passcode(passcode)?;
-            self.set_passcode(passcode)?;
-        }
+        let wrap = maybe_wrap.ok_or_else(|| {
+            CoreError::InvalidCommand(
+                "no passcode configured; enroll a passcode before unlocking".into(),
+            )
+        })?;
+        let _ = unwrap_master_key(&wrap, passcode)?;
         let snapshot = {
             let mut state = self.state.write().await;
             state.locked = false;
@@ -100,10 +103,10 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
     pub(crate) async fn handle_add_proxy(&self, proxy: ProxyConfig) -> CoreResult<CoreEvent> {
         proxy.validate()?;
         let td_proxy = to_td_proxy(&proxy);
-        let kill_switch = {
+        let (kill_switch, snapshot) = {
             let mut state = self.state.write().await;
             state.network_policy.set_proxy(Some(proxy))?;
-            state.network_policy.kill_switch_enabled
+            (state.network_policy.kill_switch_enabled, state.snapshot())
         };
         if let Err(err) = self
             .td_client
@@ -112,6 +115,9 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
         {
             return Err(self.fail_telegram(None, err).await);
         }
+        self.emit(CoreEvent::StateUpdated {
+            snapshot: Box::new(snapshot),
+        });
         Ok(self.emit_ack("add_proxy", json!({ "enabled": td_proxy.enable })))
     }
 
@@ -188,10 +194,14 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
             Ok(msgs) => msgs,
             Err(err) => return Err(self.fail_telegram(Some(chat_id), err).await),
         };
-        let ev = {
+        let (ev, snapshot) = {
             let mut state = self.state.write().await;
-            state.set_open_chat_window(chat_id, history, false)
+            let ev = state.set_open_chat_window(chat_id, history, false);
+            (ev, state.snapshot())
         };
+        self.emit(CoreEvent::StateUpdated {
+            snapshot: Box::new(snapshot),
+        });
         self.emit(ev.clone());
         Ok(ev)
     }

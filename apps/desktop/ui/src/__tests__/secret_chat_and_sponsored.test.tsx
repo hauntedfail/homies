@@ -139,4 +139,39 @@ describe("Channel Sponsored Messages", () => {
     expect(await within(card).findByRole("button", { name: "Viewed" })).toBeInTheDocument();
     expect(within(card).getByText(body)).toBeInTheDocument();
   });
+
+  it("blocks unsafe javascript: text_url links and surfaces post-login About ToS 2.2 disclosure", async () => {
+    const user = userEvent.setup();
+    const { render } = await import("@testing-library/react");
+    const { FormattedTextView } = await import("../components/FormattedTextView");
+
+    const { container } = render(
+      <FormattedTextView
+        value={{
+          text: "click safe and bad",
+          entities: [
+            {
+              offset: 6,
+              length: 4,
+              entity_type: { kind: "text_url", url: "https://example.com/docs" },
+            },
+            {
+              offset: 15,
+              length: 3,
+              entity_type: { kind: "text_url", url: "javascript:alert(1)" },
+            },
+          ],
+        }}
+      />,
+    );
+    const anchors = container.querySelectorAll("a");
+    expect(anchors.length).toBe(1);
+    expect(anchors[0].getAttribute("href")).toBe("https://example.com/docs");
+    expect(container.textContent).toContain("bad");
+
+    await renderApp();
+    await user.click(screen.getByRole("button", { name: "About" }));
+    const dialog = await screen.findByRole("dialog", { name: "About Homies" });
+    expect(within(dialog).getByText(/Telegram API ToS 2\.2/)).toBeInTheDocument();
+  });
 });

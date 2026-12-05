@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use directories::ProjectDirs;
 use homies_hermes::AgentEndpoint;
-use homies_security::{open_column, seal_column, MasterKey};
+use homies_security::{open_column, seal_column, DerivedWrap, MasterKey};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
@@ -37,6 +37,11 @@ CREATE TABLE IF NOT EXISTS draft_cache (
 );
 CREATE TABLE IF NOT EXISTS agent_endpoints (
     agent_id TEXT PRIMARY KEY,
+    payload_hmx1 BLOB NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS app_meta (
+    meta_key TEXT PRIMARY KEY,
     payload_hmx1 BLOB NOT NULL,
     updated_at INTEGER NOT NULL
 );
@@ -341,6 +346,26 @@ impl LocalIndexStore {
             params![agent_id],
         )?;
         Ok(())
+    }
+
+    /// Persists the Argon2id passcode wrap envelope sealed with HMX1 + AAD.
+    pub fn save_passcode_wrap(&self, wrap: &DerivedWrap) -> CoreResult<()> {
+        let sealed = self.seal_json(b"homies:index:v1:app_meta:passcode_wrap", wrap)?;
+        self.conn.execute(
+            "INSERT INTO app_meta (meta_key, payload_hmx1, updated_at) VALUES ('passcode_wrap', ?1, ?2)
+             ON CONFLICT(meta_key) DO UPDATE SET payload_hmx1 = excluded.payload_hmx1, updated_at = excluded.updated_at",
+            params![sealed, now_unix_secs()],
+        )?;
+        Ok(())
+    }
+
+    /// Loads the persisted Argon2id passcode wrap envelope, if enrolled.
+    pub fn load_passcode_wrap(&self) -> CoreResult<Option<DerivedWrap>> {
+        let blob: Option<Vec<u8>> = self
+            .conn
+            .query_row("SELECT payload_hmx1 FROM app_meta WHERE meta_key = 'passcode_wrap'", [], |r| r.get(0))
+            .optional()?;
+        blob.map(|b| self.open_json(b"homies:index:v1:app_meta:passcode_wrap", &b)).transpose()
     }
 
     fn seal_json<T: Serialize>(&self, aad: &[u8], value: &T) -> CoreResult<Vec<u8>> {

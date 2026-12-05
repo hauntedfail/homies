@@ -1,7 +1,8 @@
 //! End-to-End Encrypted Secret Chat key-fingerprint derivation and `MediaVault` shredding guard.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
@@ -85,15 +86,33 @@ fn decode_key_hash_string(input: &str) -> Result<Vec<u8>, ()> {
 pub struct SecretMediaGuard {
     vault: MediaVault,
     chat_entries: Mutex<BTreeMap<i64, Vec<VaultEntry>>>,
+    allowed_ingest_roots: Mutex<Vec<PathBuf>>,
 }
 
 impl SecretMediaGuard {
-    /// Creates a new guard backed by `vault`.
+    /// Creates a new guard backed by `vault`, defaulting allowed plaintext ingest roots
+    /// fail-closed to the parent directory of `vault` (or `vault` itself if rootless).
     pub fn new(vault: MediaVault) -> Self {
+        let default_root = vault
+            .root_dir()
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| vault.root_dir().to_path_buf());
         Self {
             vault,
             chat_entries: Mutex::new(BTreeMap::new()),
+            allowed_ingest_roots: Mutex::new(vec![default_root]),
         }
+    }
+
+    /// Replaces the allowed filesystem roots from which plaintext Secret Chat media may be
+    /// ingested and shredded (e.g., TDLib's managed `files_directory`).
+    pub fn set_allowed_ingest_roots(&self, roots: Vec<PathBuf>) -> CoreResult<()> {
+        let mut guard = self.allowed_ingest_roots.lock().map_err(|_| {
+            CoreError::InvalidCommand("secret media roots mutex poisoned".into())
+        })?;
+        *guard = roots;
+        Ok(())
     }
 
     /// Returns a reference to the underlying [`MediaVault`].
@@ -103,6 +122,9 @@ impl SecretMediaGuard {
 
     /// Encrypts `plaintext_path` into [`MediaVault`] under `(chat_id, media_id, mime_type)`
     /// and immediately zero-overwrites and deletes the plaintext source file.
+    ///
+    /// Rejects any path that does not canonicalize inside an allowed ingest root,
+    /// preventing arbitrary file reads or destructive overwrites over WebView IPC.
     pub fn ingest_secret_file(
         &self,
         chat_id: i64,
@@ -110,9 +132,32 @@ impl SecretMediaGuard {
         mime_type: &str,
         plaintext_path: &Path,
     ) -> CoreResult<VaultEntry> {
+        let canonical_target = fs::canonicalize(plaintext_path).map_err(|err| {
+            CoreError::InvalidCommand(format!(
+                "secret media source path cannot be resolved: {err}"
+            ))
+        })?;
+        let roots = self
+            .allowed_ingest_roots
+            .lock()
+            .map_err(|_| CoreError::InvalidCommand("secret media roots mutex poisoned".into()))?
+            .clone();
+        let permitted = !roots.is_empty()
+            && roots.iter().any(|root| {
+                fs::canonicalize(root)
+                    .map(|canon_root| canonical_target.starts_with(&canon_root))
+                    .unwrap_or(false)
+            });
+        if !permitted {
+            return Err(CoreError::InvalidCommand(
+                "secret media source path must reside inside an allowed TDLib files directory"
+                    .to_string(),
+            ));
+        }
+
         let entry = self
             .vault
-            .ingest_and_shred_plaintext(media_id, mime_type, plaintext_path)?;
+            .ingest_and_shred_plaintext(media_id, mime_type, &canonical_target)?;
 
         let mut guard = self
             .chat_entries

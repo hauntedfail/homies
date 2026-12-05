@@ -51,6 +51,10 @@ function applyCoreEvent(prev: AppStateSnapshot | null, ev: CoreEvent): AppStateS
       return {
         ...prev,
         active_account_id: ev.account_id,
+        open_chat_id: null,
+        open_chat_messages: [],
+        open_chat_has_more: false,
+        open_chat_oldest_message_id: null,
         accounts: prev.accounts.map((a) => ({ ...a, is_active: a.id === ev.account_id })),
       };
     case "auth_state_changed":

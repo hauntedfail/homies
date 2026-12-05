@@ -147,11 +147,17 @@ jobs:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: |
-          $Overlay = '{"bundle":{"resources":{"../../../build/tdlib/tdjson.dll":"tdjson.dll"}}}'
+          $OverlayPath = "../../../build/tauri-windows-overlay.json"
+          '{"bundle":{"resources":{"../../../build/tdlib/tdjson.dll":"tdjson.dll"}}}' | Set-Content -Encoding utf8 $OverlayPath
           pnpm dlx @tauri-apps/cli@2 build `
-            --config $Overlay `
+            --config $OverlayPath `
             --target "${{ matrix.rust_target }}" `
             --bundles msi
+
+      - name: Audit built Windows desktop executable
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash scripts/audit-bundle.sh --pe "target/${{ matrix.rust_target }}/release/homies-desktop.exe"
 
       - name: Stage Windows release artifacts with bundled tdjson.dll
         if: runner.os == 'Windows'

@@ -5,6 +5,7 @@
 //! `NousResearch/hermes-agent#164024` where `hermes gateway attach --json`
 //! mints tickets into a mismatched store.
 
+use std::fmt;
 use std::sync::Once;
 use std::time::Duration;
 
@@ -23,11 +24,20 @@ const MAX_ERROR_BODY_BYTES: usize = 4096;
 static RUSTLS_INIT: Once = Once::new();
 
 /// Response payload returned by `POST /api/webapp/socket-ticket?socket=gateway`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TicketResponse {
     pub ticket: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_in: Option<u64>,
+}
+
+impl fmt::Debug for TicketResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TicketResponse")
+            .field("ticket", &"[REDACTED]")
+            .field("expires_in", &self.expires_in)
+            .finish()
+    }
 }
 
 /// Idempotently install the `ring` crypto provider for `rustls` before any TLS call.

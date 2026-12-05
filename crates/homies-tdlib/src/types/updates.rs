@@ -114,7 +114,10 @@ pub enum TdUpdate {
         main_chat_list_position: i32,
     },
     /// TDLib connection state changed (`updateConnectionState`).
-    ConnectionState(ConnectionState),
+    ConnectionState {
+        /// Updated TDLib network connection state.
+        state: ConnectionState,
+    },
     /// Unhandled or future TDLib JSON update preserved verbatim.
     Unknown(Value),
 }
@@ -288,7 +291,7 @@ impl TdUpdate {
             "updateConnectionState" => value
                 .get("state")
                 .and_then(ConnectionState::from_json)
-                .map(Self::ConnectionState)
+                .map(|state| Self::ConnectionState { state })
                 .unwrap_or(Self::Unknown(value)),
 
             _ => Self::Unknown(value),

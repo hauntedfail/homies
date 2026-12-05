@@ -4,7 +4,7 @@ param(
     [string]$OutDir = "build\tdlib",
     [string]$WorkDir = "build\tdlib-src",
     [string]$VcpkgRoot = $env:VCPKG_INSTALLATION_ROOT,
-    [string]$Triplet = "x64-windows-static-md",
+    [string]$Triplet = "x64-windows-static",
     [int]$Jobs = [Environment]::ProcessorCount
 )
 

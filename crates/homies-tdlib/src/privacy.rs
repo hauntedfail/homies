@@ -1,10 +1,12 @@
 //! Pre-authentication privacy hardening and proxy configuration builders for TDLib.
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 /// Proxy protocol variants supported by TDLib's `addProxy` request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum TdProxyType {
     /// SOCKS5 proxy with optional username and password credentials.
@@ -33,6 +35,32 @@ pub enum TdProxyType {
         /// MTProto proxy secret string.
         secret: String,
     },
+}
+
+impl fmt::Debug for TdProxyType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Socks5 { username, password } => f
+                .debug_struct("Socks5")
+                .field("username", username)
+                .field("password", &if password.is_empty() { "" } else { "[REDACTED]" })
+                .finish(),
+            Self::Http {
+                username,
+                password,
+                http_only,
+            } => f
+                .debug_struct("Http")
+                .field("username", username)
+                .field("password", &if password.is_empty() { "" } else { "[REDACTED]" })
+                .field("http_only", http_only)
+                .finish(),
+            Self::Mtproto { .. } => f
+                .debug_struct("Mtproto")
+                .field("secret", &"[REDACTED]")
+                .finish(),
+        }
+    }
 }
 
 /// Request parameters for registering a TDLib proxy before authentication.

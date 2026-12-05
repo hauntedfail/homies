@@ -68,7 +68,7 @@ async fn correlator_matches_concurrent_extra_requests_out_of_order_and_routes_up
 
     assert_eq!(correlator.pending_count(), 0);
     let update = updates_rx.recv().await.expect("broadcast update");
-    assert!(matches!(update, TdUpdate::ConnectionState(_)));
+    assert!(matches!(update, TdUpdate::ConnectionState { .. }));
 }
 
 #[tokio::test]

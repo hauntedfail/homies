@@ -112,12 +112,14 @@ pub struct ShellConfig {
     pub credentials: Option<TelegramCredentials>,
     /// Root application data directory for Homies.
     pub data_dir: PathBuf,
-    /// Directory storing encrypted media vault blobs (`$APPDATA/media-cache`).
+    /// Directory storing encrypted media vault blobs (`$APPLOCALDATA/media-cache`).
     pub media_cache_dir: PathBuf,
     /// Encrypted SQLite local index file path.
     pub index_db_path: PathBuf,
     /// Isolated directory for TDLib database files.
     pub tdlib_db_dir: PathBuf,
+    /// Managed directory for TDLib temporary downloaded media files.
+    pub tdlib_files_dir: PathBuf,
     /// Resolved path to the `tdjson` shared library, if discovered on disk.
     pub tdjson_path: Option<PathBuf>,
 }
@@ -127,21 +129,28 @@ impl ShellConfig {
     pub fn load_default() -> Result<Self, ConfigError> {
         let proj = ProjectDirs::from(APP_QUALIFIER, APP_ORGANIZATION, APP_NAME)
             .ok_or(ConfigError::DataDirUnavailable)?;
-        let data_dir = proj.data_local_dir().to_path_buf();
+        Ok(Self::load_for_data_dir(proj.data_local_dir().to_path_buf()))
+    }
+
+    /// Resolves shell configuration rooted at an explicit `data_dir` (e.g., Tauri's
+    /// `app_local_data_dir()`) while loading credentials and `tdjson` discovery normally.
+    pub fn load_for_data_dir(data_dir: impl Into<PathBuf>) -> Self {
+        let data_dir = data_dir.into();
         let env_tdjson = std::env::var_os(ENV_TDJSON_PATH).map(PathBuf::from);
         let exe_dir = std::env::current_exe()
             .ok()
             .and_then(|exe| exe.parent().map(Path::to_path_buf));
 
         let tdjson_path = Self::resolve_tdjson_path(env_tdjson.as_deref(), exe_dir.as_deref());
-        Ok(Self {
+        Self {
             credentials: TelegramCredentials::from_env_or_compile_time(),
             media_cache_dir: data_dir.join("media-cache"),
             index_db_path: data_dir.join("index.sqlite3"),
             tdlib_db_dir: data_dir.join("tdlib"),
+            tdlib_files_dir: data_dir.join("tdlib-files"),
             data_dir,
             tdjson_path,
-        })
+        }
     }
 
     /// Constructs an isolated [`ShellConfig`] rooted at `base_dir` for offline tests.
@@ -152,6 +161,7 @@ impl ShellConfig {
             media_cache_dir: data_dir.join("media-cache"),
             index_db_path: data_dir.join("index.sqlite3"),
             tdlib_db_dir: data_dir.join("tdlib"),
+            tdlib_files_dir: data_dir.join("tdlib-files"),
             data_dir,
             tdjson_path: None,
         }
@@ -162,6 +172,7 @@ impl ShellConfig {
         fs::create_dir_all(&self.data_dir)?;
         fs::create_dir_all(&self.media_cache_dir)?;
         fs::create_dir_all(&self.tdlib_db_dir)?;
+        fs::create_dir_all(&self.tdlib_files_dir)?;
         Ok(())
     }
 

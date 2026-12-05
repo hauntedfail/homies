@@ -74,7 +74,11 @@ pub enum ChatList {
     /// Archived chats list.
     Archive,
     /// Custom user folder by folder identifier.
-    Folder(i32),
+    Folder {
+        /// Numeric TDLib chat folder identifier.
+        #[serde(alias = "chat_folder_id")]
+        folder_id: i32,
+    },
 }
 
 impl ChatList {
@@ -83,9 +87,9 @@ impl ChatList {
         match value.get("@type").and_then(Value::as_str)? {
             "chatListMain" => Some(Self::Main),
             "chatListArchive" => Some(Self::Archive),
-            "chatListFolder" => Some(Self::Folder(
-                json_i32(value.get("chat_folder_id")).unwrap_or(0),
-            )),
+            "chatListFolder" => Some(Self::Folder {
+                folder_id: json_i32(value.get("chat_folder_id")).unwrap_or(0),
+            }),
             _ => None,
         }
     }
@@ -95,9 +99,9 @@ impl ChatList {
         match self {
             Self::Main => json!({ "@type": "chatListMain" }),
             Self::Archive => json!({ "@type": "chatListArchive" }),
-            Self::Folder(chat_folder_id) => json!({
+            Self::Folder { folder_id } => json!({
                 "@type": "chatListFolder",
-                "chat_folder_id": chat_folder_id,
+                "chat_folder_id": folder_id,
             }),
         }
     }

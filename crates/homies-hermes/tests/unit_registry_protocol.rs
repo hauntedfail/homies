@@ -187,3 +187,16 @@ fn ndjson_parser_rejects_malformed_and_invalid_version_frames() {
         }
     );
 }
+
+#[test]
+fn ticket_response_debug_redacts_ticket_value() {
+    use homies_hermes::TicketResponse;
+
+    let resp = TicketResponse {
+        ticket: "single-use-secret-ticket-98765".to_string(),
+        expires_in: Some(60),
+    };
+    let dbg = format!("{resp:?}");
+    assert!(dbg.contains("[REDACTED]"));
+    assert!(!dbg.contains("single-use-secret-ticket-98765"));
+}

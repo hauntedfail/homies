@@ -229,6 +229,8 @@ async fn all_td_update_variants_parse_and_broadcast_via_mock_transport() {
     assert!(matches!(rx.recv().await.unwrap(), TdUpdate::ChatFolders { chat_folders, .. } if chat_folders.len() == 1 && chat_folders[0].name == "Agents"));
     assert_eq!(
         rx.recv().await.unwrap(),
-        TdUpdate::ConnectionState(ConnectionState::WaitingForNetwork)
+        TdUpdate::ConnectionState {
+            state: ConnectionState::WaitingForNetwork,
+        }
     );
 }

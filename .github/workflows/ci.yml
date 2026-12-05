@@ -87,7 +87,7 @@ jobs:
           assert \"object-src 'none'\" in csp
           assert conf['app']['macOSPrivateApi'] is True
           assert conf['app']['security']['assetProtocol']['enable'] is True
-          assert conf['app']['security']['assetProtocol']['scope'] == ['\$APPDATA/media-cache/**']
+          assert conf['app']['security']['assetProtocol']['scope'] == ['\$APPLOCALDATA/media-cache/**']
           print('TAURI_SECURITY_INVARIANTS_OK')
           "
 

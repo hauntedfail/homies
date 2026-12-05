@@ -17,30 +17,29 @@ use crate::vibrancy::apply_window_vibrancy;
 
 /// Builds and launches the hardened Homies Tauri v2 desktop application.
 pub fn run() {
-    let config = match ShellConfig::load_default() {
-        Ok(cfg) => cfg,
-        Err(err) => {
-            error!(error = %err, "failed to load Homies desktop shell configuration");
-            return;
-        }
-    };
-
-    let runtime = match EngineRuntime::bootstrap(&config) {
-        Ok(rt) => Arc::new(rt),
-        Err(err) => {
-            error!(error = %err, "failed to initialize Homies desktop engine runtime");
-            return;
-        }
-    };
-
-    let exit_runtime = Arc::clone(&runtime);
-    let setup_runtime = Arc::clone(&runtime);
-    let state = ShellState::new(runtime, config);
-
     let app = match tauri::Builder::default()
-        .manage(state)
         .invoke_handler(tauri::generate_handler![homies_snapshot, homies_dispatch])
         .setup(move |app| {
+            let config = match app.path().app_local_data_dir() {
+                Ok(dir) => ShellConfig::load_for_data_dir(dir),
+                Err(err) => {
+                    warn!(
+                        error = %err,
+                        "Tauri app_local_data_dir unavailable; falling back to ProjectDirs"
+                    );
+                    ShellConfig::load_default()?
+                }
+            };
+
+            let runtime = tauri::async_runtime::block_on(async {
+                let rt = Arc::new(EngineRuntime::bootstrap(&config)?);
+                rt.start_live_services(&config).await;
+                Ok::<Arc<EngineRuntime>, crate::runtime::RuntimeError>(rt)
+            })?;
+
+            let setup_runtime = Arc::clone(&runtime);
+            app.manage(ShellState::new(runtime, config));
+
             if let Some(main_window) = app.get_webview_window("main") {
                 apply_window_vibrancy(&main_window);
             } else {
@@ -59,19 +58,21 @@ pub fn run() {
         }
     };
 
-    app.run(move |_app_handle, event| {
+    app.run(move |app_handle, event| {
         if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
-            let rt = Arc::clone(&exit_runtime);
-            tauri::async_runtime::block_on(async move {
-                match rt.lock_and_purge_on_exit().await {
-                    Ok(purged) => {
-                        info!(purged, "locked Homies engine and purged encrypted media vault on exit");
+            if let Some(state) = app_handle.try_state::<ShellState>() {
+                let rt = state.runtime();
+                tauri::async_runtime::block_on(async move {
+                    match rt.lock_and_purge_on_exit().await {
+                        Ok(purged) => {
+                            info!(purged, "locked Homies engine and purged encrypted media vault on exit");
+                        }
+                        Err(err) => {
+                            warn!(error = %err, "failed to purge media vault during application exit");
+                        }
                     }
-                    Err(err) => {
-                        warn!(error = %err, "failed to purge media vault during application exit");
-                    }
-                }
-            });
+                });
+            }
         }
     });
 }

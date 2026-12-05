@@ -355,7 +355,9 @@ async fn full_chat_operations_multi_account_and_bounded_viewport_window() {
         .process_td_update(TdUpdate::AuthorizationState(AuthorizationState::Ready))
         .await;
     engine
-        .process_td_update(TdUpdate::ConnectionState(ConnectionState::Ready))
+        .process_td_update(TdUpdate::ConnectionState {
+            state: ConnectionState::Ready,
+        })
         .await;
 
     // Folders + chat list operations
@@ -372,7 +374,7 @@ async fn full_chat_operations_multi_account_and_bounded_viewport_window() {
         .await;
     engine
         .dispatch(CoreCommand::SelectFolder {
-            chat_list: ChatList::Folder(7),
+            chat_list: ChatList::Folder { folder_id: 7 },
         })
         .await
         .expect("select folder");
@@ -856,7 +858,9 @@ async fn dual_plane_agent_view_live_loopback_and_strict_plane_isolation() {
     // Seed Plane A Telegram chat
     let tg_chat_id = 3001;
     engine
-        .process_td_update(TdUpdate::ConnectionState(ConnectionState::Ready))
+        .process_td_update(TdUpdate::ConnectionState {
+            state: ConnectionState::Ready,
+        })
         .await;
     engine
         .process_td_update(TdUpdate::NewChat(Chat {

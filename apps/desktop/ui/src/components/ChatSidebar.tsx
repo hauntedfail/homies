@@ -16,11 +16,11 @@ interface ChatSidebarProps {
 function matchesFolder(chat: ChatSummary, list: ChatList): boolean {
   if (list.kind === "archive") return chat.is_archived;
   if (list.kind === "main") return !chat.is_archived;
-  const targetId = list.folder_id ?? list.chat_folder_id;
+  const targetId = list.folder_id;
   return chat.positions.some(
     (p) =>
       p.list.kind === "folder" &&
-      (p.list.folder_id ?? p.list.chat_folder_id) === targetId,
+      p.list.folder_id === targetId,
   );
 }
 

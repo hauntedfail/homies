@@ -56,7 +56,7 @@ fn tauri_conf_enforces_strict_csp_narrow_asset_scope_and_valid_icons() {
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    assert_eq!(scope, vec!["$APPDATA/media-cache/**"]);
+    assert_eq!(scope, vec!["$APPLOCALDATA/media-cache/**"]);
 
     let icons = conf["bundle"]["icon"]
         .as_array()

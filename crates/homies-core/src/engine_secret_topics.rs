@@ -351,10 +351,19 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
         {
             return Err(self.fail_telegram(Some(chat_id), err).await);
         }
-        {
+        let updated_views = {
             let mut state = self.state.write().await;
             state.mark_sponsored_viewed(chat_id, message_id);
-        }
+            state
+                .sponsored_messages
+                .get(&chat_id)
+                .cloned()
+                .unwrap_or_default()
+        };
+        self.emit(CoreEvent::SponsoredMessagesLoaded {
+            chat_id,
+            messages: updated_views,
+        });
         Ok(self.emit_ack(
             "view_sponsored_message",
             json!({ "chat_id": chat_id, "message_id": message_id, "viewed": true }),

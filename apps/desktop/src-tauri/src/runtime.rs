@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use homies_core::{AppStateSnapshot, CoreCommand, CoreError, CoreEvent, CoreResult, HomiesEngine, LocalIndexStore};
-use homies_security::{ensure_account_db_key, KeyStore, MediaVault, MemoryKeyStore, OsKeyStore, SecurityError};
-use homies_tdlib::{MockTdTransport, TdClient, TdJsonLibrary, TdJsonTransport};
+use homies_security::{ensure_account_db_key, KeyStore, MasterKey, MediaVault, MemoryKeyStore, OsKeyStore, SecurityError};
+use homies_tdlib::{MockTdTransport, TdClient, TdJsonLibrary, TdJsonTransport, TdlibParameters};
 use thiserror::Error;
 use tokio::sync::broadcast;
 use tracing::{info, warn};
@@ -13,6 +13,7 @@ use tracing::{info, warn};
 use crate::config::{ConfigError, ShellConfig};
 
 const SHELL_INDEX_KEY_ACCOUNT: &str = "homies-shell-index";
+const SHELL_TDLIB_KEY_ACCOUNT: &str = "homies-tdlib-default";
 
 /// Errors raised while bootstrapping the desktop engine runtime.
 #[derive(Debug, Error)]
@@ -33,6 +34,7 @@ pub enum EngineRuntime {
     /// Production runtime backed by a dynamically loaded `tdjson` shared library.
     Live {
         engine: Arc<HomiesEngine<TdJsonTransport>>,
+        tdlib_db_key: MasterKey,
     },
     /// Offline fallback runtime used when `tdjson` is unavailable in dev or test environments.
     Offline {
@@ -68,11 +70,17 @@ impl EngineRuntime {
             match TdJsonLibrary::load(tdjson_path) {
                 Ok(library) => {
                     info!(path = %tdjson_path.display(), "loaded live tdjson shared library");
+                    let tdlib_db_key =
+                        ensure_account_db_key(keystore.as_ref(), SHELL_TDLIB_KEY_ACCOUNT)?;
                     let transport = TdJsonTransport::new(library);
                     let td_client = TdClient::new(transport);
                     let engine = HomiesEngine::new(td_client, keystore, vault, store, master_key)?;
+                    engine
+                        .media_guard()
+                        .set_allowed_ingest_roots(vec![config.tdlib_files_dir.clone()])?;
                     return Ok(Self::Live {
                         engine: Arc::new(engine),
+                        tdlib_db_key,
                     });
                 }
                 Err(err) => {
@@ -83,6 +91,9 @@ impl EngineRuntime {
                     warn!("{reason}");
                     let td_client = TdClient::new(MockTdTransport::new());
                     let engine = HomiesEngine::new(td_client, keystore, vault, store, master_key)?;
+                    engine
+                        .media_guard()
+                        .set_allowed_ingest_roots(vec![config.tdlib_files_dir.clone()])?;
                     return Ok(Self::Offline {
                         engine: Arc::new(engine),
                         reason,
@@ -98,6 +109,9 @@ impl EngineRuntime {
         info!("{reason}");
         let td_client = TdClient::new(MockTdTransport::new());
         let engine = HomiesEngine::new(td_client, keystore, vault, store, master_key)?;
+        engine
+            .media_guard()
+            .set_allowed_ingest_roots(vec![config.tdlib_files_dir.clone()])?;
         Ok(Self::Offline {
             engine: Arc::new(engine),
             reason,
@@ -113,11 +127,60 @@ impl EngineRuntime {
         let vault = MediaVault::open(&config.media_cache_dir, master_key.clone())?;
         let td_client = TdClient::new(MockTdTransport::new());
         let engine = HomiesEngine::new(td_client, keystore, vault, store, master_key)?;
+        engine
+            .media_guard()
+            .set_allowed_ingest_roots(vec![config.tdlib_files_dir.clone()])?;
 
         Ok(Self::Offline {
             engine: Arc::new(engine),
             reason: "explicit offline runtime bootstrap".to_string(),
         })
+    }
+
+    /// Starts background TDLib update pumping on the active Tokio runtime and, in live mode,
+    /// applies zero-telemetry privacy options and `setTdlibParameters` before authentication.
+    pub async fn start_live_services(&self, config: &ShellConfig) {
+        match self {
+            Self::Live {
+                engine,
+                tdlib_db_key,
+            } => {
+                let pump_active = engine.ensure_td_update_pump();
+                info!(pump_active, "ensured live TDLib update pump");
+                if let Err(err) = engine.td_client().apply_privacy_startup(None, false).await {
+                    warn!(error = %err, "failed to apply TDLib zero-telemetry startup options");
+                }
+                if let Some(creds) = &config.credentials {
+                    let key_b64 = tdlib_db_key.to_base64_zeroizing();
+                    let params = TdlibParameters {
+                        database_directory: config.tdlib_db_dir.to_string_lossy().into_owned(),
+                        files_directory: config.tdlib_files_dir.to_string_lossy().into_owned(),
+                        database_encryption_key: key_b64.to_string(),
+                        use_file_database: true,
+                        use_chat_info_database: true,
+                        use_message_database: true,
+                        use_secret_chats: true,
+                        api_id: creds.api_id(),
+                        api_hash: creds.api_hash().to_string(),
+                        system_language_code: "en".to_string(),
+                        device_model: format!("Homies Desktop ({})", std::env::consts::OS),
+                        application_version: env!("CARGO_PKG_VERSION").to_string(),
+                    };
+                    if let Err(err) = engine.td_client().set_tdlib_parameters(&params).await {
+                        warn!(error = %err, "failed to submit setTdlibParameters on startup");
+                    } else {
+                        info!("submitted encrypted setTdlibParameters to live TDLib");
+                    }
+                } else {
+                    warn!(
+                        "TELEGRAM_API_ID / TELEGRAM_API_HASH not configured; live TDLib remains waiting for parameters"
+                    );
+                }
+            }
+            Self::Offline { engine, .. } => {
+                let _ = engine.ensure_td_update_pump();
+            }
+        }
     }
 
     /// Returns `true` when backed by a live `tdjson` shared library.
@@ -145,7 +208,7 @@ impl EngineRuntime {
     /// Returns a point-in-time immutable [`AppStateSnapshot`] from the underlying engine.
     pub async fn snapshot(&self) -> AppStateSnapshot {
         match self {
-            Self::Live { engine } => engine.snapshot().await,
+            Self::Live { engine, .. } => engine.snapshot().await,
             Self::Offline { engine, .. } => engine.snapshot().await,
         }
     }
@@ -153,7 +216,7 @@ impl EngineRuntime {
     /// Dispatches a typed [`CoreCommand`] into the underlying [`HomiesEngine`].
     pub async fn dispatch(&self, command: CoreCommand) -> CoreResult<CoreEvent> {
         match self {
-            Self::Live { engine } => engine.dispatch(command).await,
+            Self::Live { engine, .. } => engine.dispatch(command).await,
             Self::Offline { engine, .. } => engine.dispatch(command).await,
         }
     }
@@ -161,7 +224,7 @@ impl EngineRuntime {
     /// Subscribes to the broadcast stream of typed [`CoreEvent`] updates.
     pub fn subscribe(&self) -> broadcast::Receiver<CoreEvent> {
         match self {
-            Self::Live { engine } => engine.subscribe(),
+            Self::Live { engine, .. } => engine.subscribe(),
             Self::Offline { engine, .. } => engine.subscribe(),
         }
     }
@@ -169,7 +232,7 @@ impl EngineRuntime {
     /// Securely purges all vaulted Secret Chat media blobs and locks the application on exit.
     pub async fn lock_and_purge_on_exit(&self) -> CoreResult<usize> {
         let purged = match self {
-            Self::Live { engine } => engine.media_guard().vault().purge_all()?,
+            Self::Live { engine, .. } => engine.media_guard().vault().purge_all()?,
             Self::Offline { engine, .. } => engine.media_guard().vault().purge_all()?,
         };
 

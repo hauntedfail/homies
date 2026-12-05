@@ -27,7 +27,7 @@ export type ChatType =
 export type ChatList =
   | { kind: "main" }
   | { kind: "archive" }
-  | { kind: "folder"; folder_id?: number; chat_folder_id?: number };
+  | { kind: "folder"; folder_id: number };
 
 export interface ChatFolderInfo {
   id: number;
@@ -356,10 +356,12 @@ export type CoreCommand =
   | { command: "submit_auth_code"; code: string }
   | { command: "submit_auth_password"; password: string }
   | { command: "logout" }
+  | { command: "set_passcode"; passcode: string }
   | { command: "lock_app" }
   | { command: "unlock_with_passcode"; passcode: string }
   | { command: "add_proxy"; proxy: ProxyConfig }
   | { command: "set_kill_switch"; enabled: boolean }
+  | { command: "configure_privacy"; config: Record<string, unknown> }
   | { command: "load_chats"; chat_list: ChatList; limit: number }
   | { command: "open_chat"; chat_id: number }
   | { command: "load_more_history"; chat_id: number; from_message_id?: number; limit: number }

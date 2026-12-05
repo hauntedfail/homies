@@ -39,6 +39,7 @@ pub struct HomiesEngine<T: TdTransport + 'static> {
 
 impl<T: TdTransport + 'static> Drop for HomiesEngine<T> {
     fn drop(&mut self) {
+        let _ = self.media_guard.wipe_all();
         if let Ok(mut guard) = self.td_update_task.lock() {
             if let Some(handle) = guard.take() {
                 handle.abort();
@@ -92,6 +93,7 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
             None
         };
 
+        let persisted_passcode_wrap = store.load_passcode_wrap()?;
         let state = Arc::new(RwLock::new(initial_state));
         let td_task = spawn_td_update_pump(&td_client, Arc::clone(&state), events_tx.clone());
 
@@ -106,7 +108,7 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
             store: Mutex::new(store),
             state,
             events_tx,
-            passcode_wrap: Mutex::new(None),
+            passcode_wrap: Mutex::new(persisted_passcode_wrap),
             master_key,
             td_update_task: Mutex::new(td_task),
         };
@@ -117,9 +119,32 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
         Ok(engine)
     }
 
-    /// Configures an Argon2id passcode wrap used by `LockApp` and `UnlockWithPasscode`.
+    /// Ensures the background TDLib update pump task is running on the active Tokio runtime.
+    pub fn ensure_td_update_pump(&self) -> bool {
+        let Ok(mut guard) = self.td_update_task.lock() else {
+            return false;
+        };
+        if guard.is_some() {
+            return true;
+        }
+        *guard = spawn_td_update_pump(
+            &self.td_client,
+            Arc::clone(&self.state),
+            self.events_tx.clone(),
+        );
+        guard.is_some()
+    }
+
+    /// Configures and persists an Argon2id passcode wrap used by `LockApp` and `UnlockWithPasscode`.
     pub fn set_passcode(&self, passcode: &str) -> CoreResult<()> {
         let wrap = wrap_master_key(&self.master_key, passcode)?;
+        {
+            let store = self
+                .store
+                .lock()
+                .map_err(|_| CoreError::InvalidCommand("local index mutex poisoned".into()))?;
+            store.save_passcode_wrap(&wrap)?;
+        }
         let mut guard = self
             .passcode_wrap
             .lock()
@@ -201,6 +226,10 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
                     return Err(self.fail_telegram(None, err).await);
                 }
                 Ok(self.emit_ack("logout", json!({ "status": "logged_out" })))
+            }
+            CoreCommand::SetPasscode { passcode } => {
+                self.set_passcode(&passcode)?;
+                Ok(self.emit_ack("set_passcode", json!({ "configured": true })))
             }
             CoreCommand::LockApp => {
                 let _ = self.media_guard.wipe_all()?;

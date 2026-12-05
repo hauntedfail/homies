@@ -425,3 +425,96 @@ fn topic_manager_enforces_general_invariant_deletion_inference_and_bot_degradati
     assert!(!mgr.can_create_topic(bot_chat, false));
     assert!(!mgr.has_topic_sidebar(bot_chat, false));
 }
+
+#[test]
+fn review_security_invariants_redacted_debug_root_confinement_and_passcode_persistence() {
+    use homies_core::CoreCommand;
+    use homies_security::wrap_master_key;
+    use serde_json::json;
+
+    // 1. CoreCommand Debug must redact all secrets/passcodes/tokens/prompt values.
+    let secret_cmds = [
+        CoreCommand::SubmitAuthCode {
+            code: "991122".to_string(),
+        },
+        CoreCommand::SubmitAuthPassword {
+            password: "ultra-secret-2fa-password".to_string(),
+        },
+        CoreCommand::SetPasscode {
+            passcode: "enroll-passcode-1234".to_string(),
+        },
+        CoreCommand::UnlockWithPasscode {
+            passcode: "unlock-passcode-5678".to_string(),
+        },
+        CoreCommand::ConnectAgent {
+            agent_id: "meari".to_string(),
+            session_token: Some("hermes-session-secret-xyz".to_string()),
+        },
+        CoreCommand::RespondAgentPrompt {
+            agent_id: "meari".to_string(),
+            request_id: "srq-9".to_string(),
+            result: json!({ "password": "sudo-secret-value" }),
+        },
+    ];
+    for cmd in &secret_cmds {
+        let dbg = format!("{cmd:?}");
+        assert!(dbg.contains("[REDACTED]"), "expected redaction in {dbg}");
+        for forbidden in [
+            "991122",
+            "ultra-secret-2fa-password",
+            "enroll-passcode-1234",
+            "unlock-passcode-5678",
+            "hermes-session-secret-xyz",
+            "sudo-secret-value",
+        ] {
+            assert!(!dbg.contains(forbidden), "secret leaked in Debug: {dbg}");
+        }
+    }
+
+    // 2. SecretMediaGuard rejects files outside allowed TDLib roots without deleting them.
+    let allowed_dir = tempdir().expect("allowed dir");
+    let external_dir = tempdir().expect("external dir");
+    let vault =
+        MediaVault::open(allowed_dir.path().join("vault"), MasterKey::generate()).expect("vault");
+    let guard = SecretMediaGuard::new(vault);
+    guard
+        .set_allowed_ingest_roots(vec![allowed_dir.path().join("tdlib-files")])
+        .expect("set roots");
+    fs::create_dir_all(allowed_dir.path().join("tdlib-files")).expect("mkdir");
+
+    let external_file = external_dir.path().join("do_not_shred.txt");
+    fs::write(&external_file, b"PRECIOUS-USER-FILE").expect("write external");
+    assert!(
+        guard
+            .ingest_secret_file(77, "bad-media", "text/plain", &external_file)
+            .is_err(),
+        "must reject plaintext file outside allowed TDLib files directory"
+    );
+    assert!(
+        external_file.exists(),
+        "rejected external file must remain intact on disk"
+    );
+    assert_eq!(
+        fs::read(&external_file).expect("read external"),
+        b"PRECIOUS-USER-FILE"
+    );
+
+    // 3. LocalIndexStore persists passcode wrap across restarts with HMX1+AAD sealing.
+    let db_dir = tempdir().expect("db dir");
+    let db_path = db_dir.path().join("index.sqlite3");
+    let key = MasterKey::generate();
+    let wrap = wrap_master_key(&key, "correct-horse-battery").expect("wrap");
+    {
+        let store = LocalIndexStore::open_at(&db_path, key.clone()).expect("open 1");
+        assert!(store.load_passcode_wrap().expect("empty").is_none());
+        store.save_passcode_wrap(&wrap).expect("save wrap");
+    }
+    {
+        let reopened = LocalIndexStore::open_at(&db_path, key).expect("open 2");
+        let loaded = reopened
+            .load_passcode_wrap()
+            .expect("load wrap")
+            .expect("persisted wrap present");
+        assert_eq!(loaded, wrap);
+    }
+}

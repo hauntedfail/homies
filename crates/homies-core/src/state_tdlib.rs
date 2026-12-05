@@ -197,7 +197,7 @@ impl AppState {
                     snapshot: Box::new(self.snapshot()),
                 }]
             }
-            TdUpdate::ConnectionState(conn_state) => {
+            TdUpdate::ConnectionState { state: conn_state } => {
                 if let Some(active_id) = &self.active_account_id {
                     if let Some(acc) = self.accounts.get_mut(active_id) {
                         acc.connection_state = conn_state;

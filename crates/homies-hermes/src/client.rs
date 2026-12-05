@@ -130,15 +130,21 @@ impl GatewayClient {
             .map_err(|_| HermesError::Timeout)?
             .map_err(|err| HermesError::WebSocket(err.to_string()))?;
 
-        if let Some(selected) = http_response.headers().get(SEC_WEBSOCKET_PROTOCOL_HEADER) {
-            let negotiated = selected.to_str().map_err(|err| {
-                HermesError::Protocol(format!("invalid negotiated subprotocol header: {err}"))
+        let selected = http_response
+            .headers()
+            .get(SEC_WEBSOCKET_PROTOCOL_HEADER)
+            .ok_or_else(|| {
+                HermesError::Protocol(format!(
+                    "missing negotiated '{SEC_WEBSOCKET_PROTOCOL_HEADER}' header; expected '{GATEWAY_SUBPROTOCOL}'"
+                ))
             })?;
-            if negotiated != GATEWAY_SUBPROTOCOL {
-                return Err(HermesError::Protocol(format!(
-                    "unexpected negotiated subprotocol '{negotiated}'; expected '{GATEWAY_SUBPROTOCOL}'"
-                )));
-            }
+        let negotiated = selected.to_str().map_err(|err| {
+            HermesError::Protocol(format!("invalid negotiated subprotocol header: {err}"))
+        })?;
+        if negotiated != GATEWAY_SUBPROTOCOL {
+            return Err(HermesError::Protocol(format!(
+                "unexpected negotiated subprotocol '{negotiated}'; expected '{GATEWAY_SUBPROTOCOL}'"
+            )));
         }
 
         let (mut ws_sink, mut ws_reader) = ws_stream.split();

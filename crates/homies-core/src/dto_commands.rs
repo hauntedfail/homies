@@ -1,5 +1,7 @@
 //! UniFFI-ready command DTOs dispatched into [`crate::HomiesEngine`].
 
+use std::fmt;
+
 use homies_hermes::AgentEndpoint;
 use homies_security::ProxyConfig;
 use homies_tdlib::{ChatList, FormattedText, PrivacyStartupConfig, TextEntity};
@@ -7,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Typed commands dispatched from any UI shell into [`crate::HomiesEngine`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum CoreCommand {
     // --- Auth & Multi-Account ---
@@ -34,6 +36,8 @@ pub enum CoreCommand {
     SubmitAuthPassword { password: String },
     /// Terminates the active Telegram session and wipes vaulted secret media.
     Logout,
+    /// Enrolls or rotates the persisted Argon2id passcode wrap used by lock/unlock.
+    SetPasscode { passcode: String },
     /// Locks the application and securely wipes all vaulted Secret Chat media.
     LockApp,
     /// Unlocks the application after verifying the Argon2id-wrapped passcode.
@@ -312,4 +316,67 @@ pub enum CoreCommand {
     // --- Snapshot ---
     /// Requests a full immutable `AppStateSnapshot`.
     GetSnapshot,
+}
+
+impl fmt::Debug for CoreCommand {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::SubmitAuthCode { .. } => f
+                .debug_struct("SubmitAuthCode")
+                .field("code", &"[REDACTED]")
+                .finish(),
+            Self::SubmitAuthPassword { .. } => f
+                .debug_struct("SubmitAuthPassword")
+                .field("password", &"[REDACTED]")
+                .finish(),
+            Self::SetPasscode { .. } => f
+                .debug_struct("SetPasscode")
+                .field("passcode", &"[REDACTED]")
+                .finish(),
+            Self::UnlockWithPasscode { .. } => f
+                .debug_struct("UnlockWithPasscode")
+                .field("passcode", &"[REDACTED]")
+                .finish(),
+            Self::RegisterAgent {
+                endpoint,
+                session_token,
+            } => f
+                .debug_struct("RegisterAgent")
+                .field("endpoint", endpoint)
+                .field(
+                    "session_token",
+                    &session_token.as_ref().map(|_| "[REDACTED]"),
+                )
+                .finish(),
+            Self::ConnectAgent {
+                agent_id,
+                session_token,
+            } => f
+                .debug_struct("ConnectAgent")
+                .field("agent_id", agent_id)
+                .field(
+                    "session_token",
+                    &session_token.as_ref().map(|_| "[REDACTED]"),
+                )
+                .finish(),
+            Self::RespondAgentPrompt {
+                agent_id,
+                request_id,
+                ..
+            } => f
+                .debug_struct("RespondAgentPrompt")
+                .field("agent_id", agent_id)
+                .field("request_id", request_id)
+                .field("result", &"[REDACTED]")
+                .finish(),
+            Self::AddProxy { proxy } => f.debug_struct("AddProxy").field("proxy", proxy).finish(),
+            other => {
+                let tag = serde_json::to_value(other)
+                    .ok()
+                    .and_then(|v| v.get("command").and_then(Value::as_str).map(str::to_string))
+                    .unwrap_or_else(|| "CoreCommand".to_string());
+                f.debug_struct("CoreCommand").field("command", &tag).finish()
+            }
+        }
+    }
 }

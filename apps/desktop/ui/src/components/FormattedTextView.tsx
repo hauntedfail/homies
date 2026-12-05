@@ -42,6 +42,17 @@ function splitSegments(formatted: FormattedText): TextSegment[] {
   return segments;
 }
 
+const SAFE_LINK_PROTOCOLS = new Set(["http:", "https:", "tg:"]);
+
+function isSafeLinkUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return SAFE_LINK_PROTOCOLS.has(parsed.protocol);
+  } catch {
+    return false;
+  }
+}
+
 export function FormattedTextView({ value }: FormattedTextViewProps) {
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<string, boolean>>({});
   const segments = splitSegments(value);
@@ -98,7 +109,10 @@ export function FormattedTextView({ value }: FormattedTextViewProps) {
             {seg.text}
           </blockquote>
         );
-      case "text_url":
+      case "text_url": {
+        if (!isSafeLinkUrl(ent.entity_type.url)) {
+          return <span key={seg.key}>{seg.text}</span>;
+        }
         return (
           <a
             key={seg.key}
@@ -111,6 +125,7 @@ export function FormattedTextView({ value }: FormattedTextViewProps) {
             {seg.text}
           </a>
         );
+      }
       case "mention":
       case "hashtag":
       case "bot_command":

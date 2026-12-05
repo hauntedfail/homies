@@ -23,7 +23,7 @@ interface AccountRailProps {
 function isSameList(a: ChatList, b: ChatList): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === "folder" && b.kind === "folder") {
-    return (a.folder_id ?? a.chat_folder_id) === (b.folder_id ?? b.chat_folder_id);
+    return a.folder_id === b.folder_id;
   }
   return true;
 }
@@ -38,6 +38,7 @@ export function AccountRail({
   onOpenProxy,
   onDispatch,
 }: AccountRailProps) {
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [addingAccount, setAddingAccount] = useState(false);
   const [accountName, setAccountName] = useState("");
 
@@ -156,6 +157,13 @@ export function AccountRail({
         >
           Lock
         </button>
+        <button
+          type="button"
+          className="rail-btn"
+          onClick={() => setAboutOpen(true)}
+        >
+          About
+        </button>
 
         <div className="health-strip" aria-label="Dual-Plane Health">
           <div
@@ -188,6 +196,33 @@ export function AccountRail({
           </div>
         </div>
       </div>
+
+      {aboutOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="About Homies"
+          onClick={() => setAboutOpen(false)}
+        >
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h2>About Homies</h2>
+              <button type="button" className="btn btn-sm" onClick={() => setAboutOpen(false)}>
+                Close
+              </button>
+            </div>
+            <p className="disclosure-banner">
+              Unofficial Client Notice (Telegram API ToS 2.2): Homies is an independent desktop
+              client using TDLib and is not affiliated with or endorsed by Telegram Messenger LLP.
+            </p>
+            <p className="muted-caption">
+              Dual-Plane Telegram + Hermes Agent desktop console with zero telemetry, local
+              SQLCipher/HMX1 encryption, and native OS glass chrome.
+            </p>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

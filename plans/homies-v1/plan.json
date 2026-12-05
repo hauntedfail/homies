@@ -199,7 +199,7 @@
       "title": "Implement homies-core UI-agnostic domain engine, reducer, encrypted index, and Dual-Plane Agent View",
       "context": "Build crates/homies-core uniting homies-security, homies-tdlib, and homies-hermes into a clean UI-agnostic domain engine with single-reducer AppState, multi-account management, bounded 100-message chat windowing, full Secret Chat lifecycle + key-fingerprint generator + automatic MediaVault ingestion/shredding, Forum Topics + Bot Threaded Mode + BOT_TOPIC_WRONG_HOME recovery + updateDeleteMessages topic deletion inference, mandatory Channel Sponsored Messages state, flicker-free in-place draft & RichMessage (<tg-thinking>) coalescing, Dual-Plane Agent View with strict plane failure isolation, and encrypted SQLite local index (HMX1 ChaCha20-Poly1305 column sealing + PRAGMA secure_delete + PRAGMA quick_check salvage).",
       "expected_behavior": "All user actions and protocol events flow through typed CoreCommand / CoreEvent DTOs (UniFFI-ready) with full offline test coverage proving Secret Chat security, flicker-free draft merging, Dual-Plane isolation, and SQLite corruption salvage.",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "t2",
         "t3",
@@ -234,14 +234,16 @@
       "owner": "implementation",
       "role": "implement",
       "weight": "L",
-      "completion_evidence": []
+      "completion_evidence": [
+        "Parent verified cargo clippy --workspace --all-targets -- -D warnings (0 warnings), cargo test --workspace (43 passed, 0 failed: homies-core 9, homies-hermes 9, homies-security 11, homies-tdlib 14), birkin prove PASS (theorems=2, findings=0), birkin check --run-verify PASS (files=71, findings=0, receipt b6dc91f85586fd67), all 17 src files strictly under 450 lines."
+      ]
     },
     {
       "id": "t6",
       "title": "Build floating glass frontend UI with full chat, Secret Chat, and Dual-Plane Agent Console",
       "context": "Build apps/desktop/ui using Vite + React + TypeScript + bespoke CSS floating-glass design system inspired by Swift-native macOS Telegram (blue-green #0D9488 / #14B8A6 palette, custom geometric SVG Homies mark, translucent floating surfaces over native OS LiquidGlass/Mica, zero circular status dots, zero remote fonts/CDNs). Implement login (QR/phone+2FA + pre-auth proxy + kill-switch + unofficial notice), multi-account & folder rail, chat/forum/bot-topic sidebar, full chat composer & timeline (Secret Chat E2EE banner/key-fingerprint modal/TTL control, Channel Sponsored Message card, rich text/code/spoiler/quote/polls/reactions/media/inline-keyboards, flicker-free drafts & collapsible <tg-thinking>), Dual-Plane Agent View (Hermes live deltas/thinking/tool timeline + interactive approval/clarify/sudo cards + subagent inspector), and keyboard-first overlays (Cmd/Ctrl+K palette, Ctrl+F 900ms debounced search, / command bar, IME-safe Enter handling).",
       "expected_behavior": "Frontend typechecks, passes Vitest tests covering IME composition guard, Secret Chat UI, Channel Sponsored Messages, Dual-Plane Agent View approvals, and keyboard navigation, and builds a clean static bundle with zero external URLs.",
-      "status": "ready",
+      "status": "in_progress",
       "depends_on": [
         "t5"
       ],

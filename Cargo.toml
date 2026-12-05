@@ -5,6 +5,7 @@ members = [
     "crates/homies-tdlib",
     "crates/homies-hermes",
     "crates/homies-core",
+    "apps/desktop/src-tauri",
 ]
 
 [workspace.package]

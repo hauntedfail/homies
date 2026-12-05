@@ -1,0 +1,99 @@
+//! Thin Tauri v2 IPC command handlers and `CoreEvent` broadcast forwarder.
+
+use std::sync::Arc;
+
+use homies_core::{AppStateSnapshot, CoreCommand, CoreEvent};
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Runtime, State};
+use tokio::sync::broadcast::error::RecvError;
+use tracing::{debug, warn};
+
+use crate::config::ShellConfig;
+use crate::runtime::EngineRuntime;
+
+/// Tauri event channel name matching `apps/desktop/ui/src/ipc/bridge.ts`.
+pub const CORE_EVENT_CHANNEL: &str = "homies://event";
+
+/// Managed Tauri application state bridging IPC commands to [`EngineRuntime`].
+pub struct ShellState {
+    runtime: Arc<EngineRuntime>,
+    config: ShellConfig,
+}
+
+impl ShellState {
+    /// Creates a new [`ShellState`] around the initialized [`EngineRuntime`] and [`ShellConfig`].
+    pub fn new(runtime: Arc<EngineRuntime>, config: ShellConfig) -> Self {
+        Self { runtime, config }
+    }
+
+    /// Returns a cloned [`Arc`] handle to the active [`EngineRuntime`].
+    pub fn runtime(&self) -> Arc<EngineRuntime> {
+        Arc::clone(&self.runtime)
+    }
+
+    /// Borrows the resolved desktop [`ShellConfig`].
+    pub fn config(&self) -> &ShellConfig {
+        &self.config
+    }
+}
+
+/// Returns the current immutable [`AppStateSnapshot`] to the webview frontend.
+#[tauri::command]
+pub async fn homies_snapshot(state: State<'_, ShellState>) -> Result<AppStateSnapshot, String> {
+    Ok(state.runtime().snapshot().await)
+}
+
+/// Dispatches a typed [`CoreCommand`] into [`EngineRuntime`] without duplicating domain logic.
+#[tauri::command]
+pub async fn homies_dispatch(
+    state: State<'_, ShellState>,
+    command: CoreCommand,
+) -> Result<(), String> {
+    state
+        .runtime()
+        .dispatch(command)
+        .await
+        .map(|_| ())
+        .map_err(|err| err.to_string())
+}
+
+/// Spawns a background task forwarding every [`CoreEvent`] to the Tauri `"homies://event"` channel.
+pub fn spawn_event_forwarder<R: Runtime>(
+    app_handle: AppHandle<R>,
+    runtime: Arc<EngineRuntime>,
+) -> tauri::async_runtime::JoinHandle<()> {
+    let mut rx = runtime.subscribe();
+    let mode = runtime.mode_label().to_string();
+    let offline_reason = runtime.offline_reason().map(ToOwned::to_owned);
+
+    tauri::async_runtime::spawn(async move {
+        let startup_event = CoreEvent::CommandAck {
+            command: "runtime_bootstrap".to_string(),
+            correlation_id: "shell-bootstrap".to_string(),
+            detail: json!({
+                "mode": mode,
+                "offline_reason": offline_reason,
+            }),
+        };
+        if let Err(err) = app_handle.emit(CORE_EVENT_CHANNEL, &startup_event) {
+            warn!(error = %err, "failed to emit shell bootstrap status event");
+        }
+
+        loop {
+            match rx.recv().await {
+                Ok(event) => {
+                    if let Err(err) = app_handle.emit(CORE_EVENT_CHANNEL, &event) {
+                        warn!(error = %err, "failed to forward CoreEvent over Tauri IPC");
+                    }
+                }
+                Err(RecvError::Lagged(skipped)) => {
+                    warn!(skipped, "Tauri IPC event forwarder lagged behind CoreEvent stream");
+                }
+                Err(RecvError::Closed) => {
+                    debug!("CoreEvent broadcast closed; stopping Tauri IPC event forwarder");
+                    break;
+                }
+            }
+        }
+    })
+}

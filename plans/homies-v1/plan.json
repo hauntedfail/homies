@@ -287,7 +287,7 @@
       "title": "Build hardened Tauri v2.13 desktop shell with macOS LiquidGlass and Windows 11 Mica",
       "context": "Build apps/desktop/src-tauri integrating homies-core with Tauri >=2.13.0 and window-vibrancy 0.8.1 (applying LiquidGlass / NSVisualEffectView on macOS and Mica on Windows 11, explicitly avoiding Windows 11 Acrylic/Blur). Configure strict opt-in CSP, narrow assetProtocol scope, Tauri v2 capability ACLs, custom SVG-derived application icons, thin IPC command/event bridge, and compile-time/env TELEGRAM_API_ID + TELEGRAM_API_HASH wiring.",
       "expected_behavior": "Tauri configuration passes all security invariants (Tauri >=2.13.0, strict CSP, frame-src none, narrow asset scope), icons are generated from the bespoke Homies SVG mark, and Rust unit tests verify shell configuration and IPC serialization.",
-      "status": "in_progress",
+      "status": "done",
       "depends_on": [
         "t5",
         "t6"
@@ -319,14 +319,16 @@
       "owner": "implementation",
       "role": "implement",
       "weight": "M",
-      "completion_evidence": []
+      "completion_evidence": [
+        "Parent verified cargo clippy --workspace --all-targets -- -D warnings (0 warnings), cargo test --workspace (49 passed, 0 failed including 6 homies-desktop shell_invariants tests), window-vibrancy 0.8.1 macOS LiquidGlassOptions API source audit, and birkin prove + birkin check --run-verify + birkin receipt verify (files=141, findings=0, receipt 143414577dc6bd50)."
+      ]
     },
     {
       "id": "t8",
       "title": "Add pinned TDLib 1.8.71 build scripts, bundle audits, and GitHub Actions CI/Release workflows",
       "context": "Author pinned TDLib 1.8.71 (d18edaa2992e9caf2968d44b5fb8bec52ebd1e66) LTO build scripts for macOS/Linux (scripts/build-tdlib.sh) and Windows (scripts/build-tdlib.ps1), binary dependency audit script (scripts/audit-bundle.sh), GitHub Actions CI (.github/workflows/ci.yml running Rust tests/clippy, UI check/build, and full Windows x64 + macOS arm64 Tauri compilation), and tag-driven draft release workflow (.github/workflows/release.yml producing Windows .msi/.zip + macOS .dmg/.app with bundled tdjson 1.8.71, space-free asset names, LF SHA256SUMS.txt, and unsigned trust-model notes).",
       "expected_behavior": "All scripts and workflows pass syntax validation, Birkin verify/prove passes cleanly, and GitHub Actions CI passes on both windows-latest and macos-latest runners.",
-      "status": "ready",
+      "status": "in_progress",
       "depends_on": [
         "t7"
       ],

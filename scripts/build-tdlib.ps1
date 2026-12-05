@@ -56,15 +56,41 @@ if ($LASTEXITCODE -ne 0) {
     throw "vcpkg dependency installation failed with exit code $LASTEXITCODE"
 }
 
+$GperfCandidates = @(
+    (Join-Path $VcpkgRoot "installed\x64-windows\tools\gperf\gperf.exe"),
+    (Join-Path $VcpkgRoot "installed\$Triplet\tools\gperf\gperf.exe")
+)
+$GperfExe = $GperfCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $GperfExe) {
+    $GperfCmd = Get-Command gperf -ErrorAction SilentlyContinue
+    if ($GperfCmd) {
+        $GperfExe = $GperfCmd.Source
+    }
+}
+if (-not $GperfExe) {
+    throw "Failed to locate gperf.exe after vcpkg install."
+}
+Write-Host "Using gperf executable: $GperfExe"
+
+$CmakeArgs = @(
+    "-S", $SrcDir,
+    "-B", $BuildDir,
+    "-A", "x64",
+    "-DCMAKE_TOOLCHAIN_FILE=$ToolchainFile",
+    "-DVCPKG_TARGET_TRIPLET=$Triplet",
+    "-DGPERF_EXECUTABLE=$GperfExe",
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DTD_ENABLE_LTO=ON",
+    "-DTD_ENABLE_DOTNET=OFF",
+    "-DTD_ENABLE_JNI=OFF"
+)
+if ($Triplet -like "*-static") {
+    $CmakeArgs += "-DCMAKE_POLICY_DEFAULT_CMP0091=NEW"
+    $CmakeArgs += "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`$<`$<CONFIG:Debug>:Debug>"
+}
+
 Write-Host "Configuring TDLib with CMake (LTO enabled)..."
-cmake -S $SrcDir -B $BuildDir `
-    -A x64 `
-    -DCMAKE_TOOLCHAIN_FILE="$ToolchainFile" `
-    -DVCPKG_TARGET_TRIPLET="$Triplet" `
-    -DCMAKE_BUILD_TYPE=Release `
-    -DTD_ENABLE_LTO=ON `
-    -DTD_ENABLE_DOTNET=OFF `
-    -DTD_ENABLE_JNI=OFF
+& cmake @CmakeArgs
 if ($LASTEXITCODE -ne 0) {
     throw "CMake configure failed with exit code $LASTEXITCODE"
 }

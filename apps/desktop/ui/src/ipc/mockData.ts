@@ -1,3 +1,9 @@
+import {
+  MOCK_PHOTO_ARCHITECTURAL,
+  MOCK_PHOTO_CHANNEL_BANNER,
+  MOCK_STICKER_SEAL,
+  MOCK_VOICE_AUDIO_URI,
+} from "../assets/mockMedia";
 import type { AppStateSnapshot, Message } from "../types/core";
 import { createInitialMockMessages } from "./mockMessages";
 
@@ -251,6 +257,68 @@ export function createInitialMockData(): MockDataBundle {
         revision: 4,
       },
     ],
+    media_files: {
+      "7001": {
+        file_id: 7001,
+        local_path: MOCK_PHOTO_ARCHITECTURAL,
+        vault_media_id: null,
+        mime_type: "image/svg+xml",
+        size: 184320,
+        downloaded_size: 184320,
+        is_downloading_active: false,
+        is_downloading_completed: true,
+      },
+      "7002": {
+        file_id: 7002,
+        local_path: MOCK_VOICE_AUDIO_URI,
+        vault_media_id: null,
+        mime_type: "audio/wav",
+        size: 12480,
+        downloaded_size: 12480,
+        is_downloading_active: false,
+        is_downloading_completed: true,
+      },
+      "7003": {
+        file_id: 7003,
+        local_path: MOCK_STICKER_SEAL,
+        vault_media_id: null,
+        mime_type: "image/svg+xml",
+        size: 22100,
+        downloaded_size: 22100,
+        is_downloading_active: false,
+        is_downloading_completed: true,
+      },
+      "8801": {
+        file_id: 8801,
+        local_path: null,
+        vault_media_id: "secret-1002-file-8801",
+        mime_type: "application/octet-stream",
+        size: 4096,
+        downloaded_size: 4096,
+        is_downloading_active: false,
+        is_downloading_completed: true,
+      },
+      "8802": {
+        file_id: 8802,
+        local_path: null,
+        vault_media_id: "secret-1002-file-8802",
+        mime_type: "image/svg+xml",
+        size: 98400,
+        downloaded_size: 98400,
+        is_downloading_active: false,
+        is_downloading_completed: true,
+      },
+      "9010": {
+        file_id: 9010,
+        local_path: MOCK_PHOTO_CHANNEL_BANNER,
+        vault_media_id: null,
+        mime_type: "image/svg+xml",
+        size: 142500,
+        downloaded_size: 142500,
+        is_downloading_active: false,
+        is_downloading_completed: true,
+      },
+    },
     agents: [
       {
         agent_id: "hermes-alpha",

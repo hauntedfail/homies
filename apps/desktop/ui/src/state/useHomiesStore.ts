@@ -14,6 +14,12 @@ export interface ComposerContext {
   editTarget?: Message | null;
 }
 
+export interface LightboxMedia {
+  src: string;
+  caption?: string;
+  isVaulted?: boolean;
+}
+
 export interface HomiesStore {
   snapshot: AppStateSnapshot | null;
   planeMode: PlaneMode;
@@ -26,6 +32,10 @@ export interface HomiesStore {
   setComposerContext: (ctx: ComposerContext) => void;
   proxyModalOpen: boolean;
   setProxyModalOpen: (open: boolean) => void;
+  aboutOpen: boolean;
+  setAboutOpen: (open: boolean) => void;
+  lightboxMedia: LightboxMedia | null;
+  setLightboxMedia: (media: LightboxMedia | null) => void;
   fingerprintSecretId: number | null;
   setFingerprintSecretId: (secretChatId: number | null) => void;
   paletteOpen: boolean;
@@ -37,6 +47,8 @@ export interface HomiesStore {
   agentBannerError: string | null;
   dismissAgentError: () => void;
   subagentTail: Record<string, string[]>;
+  resolveMediaUrl: (localPath: string) => Promise<string>;
+  readSecretMedia: (chatId: number, mediaId: string, mimeType: string) => Promise<string>;
   /** Never rejects: failures are routed to the owning plane's banner and reported as false. */
   dispatch: DispatchWithResult;
 }
@@ -135,6 +147,14 @@ function applyCoreEvent(prev: AppStateSnapshot | null, ev: CoreEvent): AppStateS
         : [...prev.draft_streams, ev.draft];
       return { ...prev, draft_streams };
     }
+    case "media_updated":
+      return {
+        ...prev,
+        media_files: {
+          ...(prev.media_files ?? {}),
+          [String(ev.file.file_id)]: ev.file,
+        },
+      };
     case "agent_plane_updated": {
       const exists = prev.agents.some((a) => a.agent_id === ev.session.agent_id);
       const agents = exists
@@ -181,6 +201,8 @@ export function useHomiesStore(injectedBridge?: CoreBridge): HomiesStore {
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [composerContext, setComposerContext] = useState<ComposerContext>({});
   const [proxyModalOpen, setProxyModalOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [lightboxMedia, setLightboxMedia] = useState<LightboxMedia | null>(null);
   const [fingerprintSecretId, setFingerprintSecretId] = useState<number | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -254,6 +276,22 @@ export function useHomiesStore(injectedBridge?: CoreBridge): HomiesStore {
     [bridge],
   );
 
+  const resolveMediaUrl = useCallback(
+    async (localPath: string): Promise<string> => {
+      if (bridge.resolveMediaUrl) return bridge.resolveMediaUrl(localPath);
+      return localPath;
+    },
+    [bridge],
+  );
+
+  const readSecretMedia = useCallback(
+    async (chatId: number, mediaId: string, mimeType: string): Promise<string> => {
+      if (bridge.readSecretMedia) return bridge.readSecretMedia(chatId, mediaId, mimeType);
+      throw new Error("Secret media vault reader unavailable");
+    },
+    [bridge],
+  );
+
   return {
     snapshot,
     planeMode,
@@ -266,6 +304,10 @@ export function useHomiesStore(injectedBridge?: CoreBridge): HomiesStore {
     setComposerContext,
     proxyModalOpen,
     setProxyModalOpen,
+    aboutOpen,
+    setAboutOpen,
+    lightboxMedia,
+    setLightboxMedia,
     fingerprintSecretId,
     setFingerprintSecretId,
     paletteOpen,
@@ -277,6 +319,8 @@ export function useHomiesStore(injectedBridge?: CoreBridge): HomiesStore {
     agentBannerError,
     dismissAgentError: () => setAgentBannerError(null),
     subagentTail,
+    resolveMediaUrl,
+    readSecretMedia,
     dispatch,
   };
 }

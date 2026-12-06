@@ -210,6 +210,30 @@ pub struct AgentSessionView {
     pub last_error: Option<String>,
 }
 
+/// Local download and Secret Chat vault state for a TDLib media file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MediaFileView {
+    /// TDLib file identifier referenced by message content.
+    pub file_id: i32,
+    /// Local path inside TDLib's managed files directory (never set for Secret Chat vaulted media).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_path: Option<String>,
+    /// Vault entry identifier when sealed inside `MediaVault` for a Secret Chat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vault_media_id: Option<String>,
+    /// Optional MIME type hint for rendering or decrypted blob construction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mime_type: Option<String>,
+    /// Total file size in bytes when known.
+    pub size: i64,
+    /// Bytes downloaded locally so far.
+    pub downloaded_size: i64,
+    /// True while TDLib is actively downloading this file.
+    pub is_downloading_active: bool,
+    /// True once the file is downloaded (or sealed into the Secret Chat vault).
+    pub is_downloading_completed: bool,
+}
+
 /// Independent health telemetry for Plane A (Telegram TDLib) and Plane B (Hermes WS).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DualPlaneHealth {
@@ -271,6 +295,9 @@ pub struct AppStateSnapshot {
     pub sponsored_messages: BTreeMap<i64, Vec<SponsoredMessageView>>,
     /// Active flicker-free streaming drafts.
     pub draft_streams: Vec<DraftStreamView>,
+    /// Local media download and Secret Chat vault state keyed by `file_id`.
+    #[serde(default)]
+    pub media_files: BTreeMap<i32, MediaFileView>,
     /// Plane B Hermes Agent fleet session views.
     pub agents: Vec<AgentSessionView>,
     /// Independent Plane A and Plane B health indicators.

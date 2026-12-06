@@ -5,10 +5,11 @@ use homies_tdlib::{AuthorizationState, Message, SecretChat};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub use crate::dto_commands::CoreCommand;
+pub use crate::dto_commands::{CoreCommand, MediaSendKind};
 pub use crate::dto_views::{
     AccountView, AgentSessionView, AgentToolEventView, AppStateSnapshot, ChatSummary,
-    DraftStreamView, DualPlaneHealth, SecretChatFingerprint, SponsoredMessageView, TopicView,
+    DraftStreamView, DualPlaneHealth, MediaFileView, SecretChatFingerprint, SponsoredMessageView,
+    TopicView,
 };
 
 /// Typed domain events broadcast from [`crate::HomiesEngine`] to UI subscribers.
@@ -52,6 +53,8 @@ pub enum CoreEvent {
     },
     /// Flicker-free streaming draft updated in place.
     DraftStreamUpdated { draft: DraftStreamView },
+    /// Local media file download or Secret Chat vault state updated.
+    MediaUpdated { file: MediaFileView },
     /// Plane B Hermes Agent session state updated (deltas, tools, status, profiles, subagents).
     AgentPlaneUpdated { session: Box<AgentSessionView> },
     /// Interactive `srq-<n>` approval/clarify/sudo/secret prompt arrived from Hermes.

@@ -11,14 +11,20 @@ use tauri::{Manager, RunEvent};
 use tracing::{error, info, warn};
 
 use crate::config::ShellConfig;
-use crate::ipc::{homies_dispatch, homies_snapshot, spawn_event_forwarder, ShellState};
+use crate::ipc::{
+    homies_dispatch, homies_read_secret_media, homies_snapshot, spawn_event_forwarder, ShellState,
+};
 use crate::runtime::EngineRuntime;
 use crate::vibrancy::apply_window_vibrancy;
 
 /// Builds and launches the hardened Homies Tauri v2 desktop application.
 pub fn run() {
     let app = match tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![homies_snapshot, homies_dispatch])
+        .invoke_handler(tauri::generate_handler![
+            homies_snapshot,
+            homies_dispatch,
+            homies_read_secret_media
+        ])
         .setup(move |app| {
             let config = match app.path().app_local_data_dir() {
                 Ok(dir) => ShellConfig::load_for_data_dir(dir),

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { ChatList, ChatSummary, CoreCommand, TopicView } from "../types/core";
+import { IconLock, IconSearch } from "./Icons";
 
 interface ChatSidebarProps {
   chats: ChatSummary[];
@@ -22,6 +23,12 @@ function matchesFolder(chat: ChatSummary, list: ChatList): boolean {
       p.list.kind === "folder" &&
       p.list.folder_id === targetId,
   );
+}
+
+function chatMonogram(title: string): string {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  return title.trim().slice(0, 2).toUpperCase() || "CH";
 }
 
 export function ChatSidebar({
@@ -74,23 +81,24 @@ export function ChatSidebar({
   return (
     <section className="glass-pane" aria-label="Chats and Topics">
       <div className="pane-header">
-        <h2 className="pane-title">Chats</h2>
-        <button type="button" className="btn" onClick={onOpenPalette}>
-          Cmd/Ctrl+K
+        <h2 className="pane-title">Messages</h2>
+        <button type="button" className="glass-pill-btn" onClick={onOpenPalette}>
+          ⌘K
         </button>
       </div>
 
-      <div style={{ padding: "8px 10px 4px" }}>
+      <div className="chat-search-wrap">
+        <IconSearch size={14} className="chat-search-icon" />
         <input
           aria-label="Filter chats"
-          className="input"
-          placeholder="Filter conversations..."
+          className="input chat-search-input"
+          placeholder="Search conversations..."
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
       </div>
 
-      <nav className="scroll-region" aria-label="Chat list">
+      <nav className="scroll-region" aria-label="Chat list" style={{ paddingTop: 4 }}>
         {visibleChats.map((chat) => (
           <button
             key={chat.id}
@@ -99,30 +107,31 @@ export function ChatSidebar({
             className={chat.id === openChatId ? "chat-row active" : "chat-row"}
             onClick={() => void onDispatch({ command: "open_chat", chat_id: chat.id })}
           >
-            <div className="row-between">
-              <div className="row">
-                {chat.is_secret && <span className="badge badge-accent">[E2EE]</span>}
-                {chat.chat_type.kind === "supergroup" && chat.chat_type.is_channel && (
-                  <span className="badge">CH</span>
-                )}
-                {chat.view_as_topics && <span className="badge">TOPICS</span>}
-                <span className="chat-row-title">{chat.title}</span>
-              </div>
-              <div className="row">
-                {chat.is_pinned && <span className="badge">PIN</span>}
-                {chat.mute_for > 0 && <span className="badge">MUTE</span>}
-                {chat.unread_count > 0 && (
-                  <span className="badge badge-accent">{chat.unread_count}</span>
-                )}
-              </div>
+            <div className={chat.is_secret ? "chat-avatar secret" : "chat-avatar"}>
+              {chat.is_secret ? <IconLock size={15} /> : chatMonogram(chat.title)}
             </div>
-            <div className="chat-row-preview">
-              {chat.draft_text ? `Draft: ${chat.draft_text}` : (chat.last_message_preview ?? "No messages")}
+            <div className="chat-row-body">
+              <div className="row-between" style={{ gap: 6 }}>
+                <div className="row" style={{ gap: 5, minWidth: 0 }}>
+                  {chat.is_secret && <span className="pill-micro pill-accent">[E2EE]</span>}
+                  <span className="chat-row-title">{chat.title}</span>
+                </div>
+                <div className="row" style={{ gap: 4, flexShrink: 0 }}>
+                  {chat.unread_count > 0 && chat.id !== openChatId && (
+                    <span className="unread-pill">{chat.unread_count}</span>
+                  )}
+                </div>
+              </div>
+              <div className="chat-row-preview">
+                {chat.draft_text ? `Draft: ${chat.draft_text}` : (chat.last_message_preview ?? "No messages")}
+              </div>
             </div>
           </button>
         ))}
         {visibleChats.length === 0 && (
-          <span className="pane-subtitle">No conversations in this list.</span>
+          <span className="pane-subtitle" style={{ padding: "8px 6px" }}>
+            No conversations in this list.
+          </span>
         )}
       </nav>
 

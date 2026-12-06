@@ -389,4 +389,61 @@ impl<T: TdTransport> TdClient<T> {
         .await?;
         Ok(())
     }
+
+    /// Sends a local photo, video, or document message (`sendMessage` with `inputFileLocal`).
+    pub async fn send_media_message(
+        &self,
+        chat_id: i64,
+        message_thread_id: i64,
+        reply_to_message_id: Option<i64>,
+        media_kind: &str,
+        local_path: &str,
+        caption: &FormattedText,
+    ) -> Result<Message, TdError> {
+        let reply_to = reply_to_message_id.map(|message_id| {
+            json!({
+                "@type": "inputMessageReplyToMessage",
+                "message_id": message_id,
+            })
+        });
+        let input_file = json!({
+            "@type": "inputFileLocal",
+            "path": local_path,
+        });
+        let input_message_content = match media_kind {
+            "photo" => json!({
+                "@type": "inputMessagePhoto",
+                "photo": input_file,
+                "caption": caption.to_tdlib_json(),
+            }),
+            "video" => json!({
+                "@type": "inputMessageVideo",
+                "video": input_file,
+                "caption": caption.to_tdlib_json(),
+            }),
+            _ => json!({
+                "@type": "inputMessageDocument",
+                "document": input_file,
+                "caption": caption.to_tdlib_json(),
+            }),
+        };
+
+        let resp = self
+            .call(
+                json!({
+                    "@type": "sendMessage",
+                    "chat_id": chat_id,
+                    "message_thread_id": message_thread_id,
+                    "reply_to": reply_to,
+                    "input_message_content": input_message_content,
+                }),
+                Some(chat_id),
+            )
+            .await?;
+
+        Message::from_json(&resp).ok_or_else(|| TdError::ApiError {
+            code: 500,
+            message: "TDLib sendMessage media response did not contain a valid message".to_string(),
+        })
+    }
 }

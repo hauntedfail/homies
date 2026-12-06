@@ -1,0 +1,197 @@
+/* Floating Capsule Composer, Secret Fingerprint, Agent Inspector & Command Palette */
+
+.composer-bar {
+  flex-shrink: 0;
+  margin: 4px 12px 12px;
+  padding: 7px 10px;
+  border-radius: 22px;
+  background: rgba(14, 29, 38, 0.68);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), var(--shadow-pill);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  position: relative;
+  z-index: 12;
+}
+
+.timeline-stage > .composer-bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  margin: 0;
+}
+
+.composer-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.composer-textarea {
+  flex: 1;
+  min-height: 36px;
+  max-height: 124px;
+  resize: none;
+  border: none;
+  background: transparent;
+  padding: 7px 6px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.composer-textarea:focus {
+  outline: none;
+  background: transparent;
+}
+
+.composer-textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.slash-popover,
+.attach-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--surface-modal);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  border: 1px solid var(--border-medium);
+  box-shadow: var(--glass-rim), var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 30;
+}
+
+.fp-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 34px);
+  gap: 5px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(4, 12, 17, 0.72);
+  border: 1px solid var(--border-subtle);
+  width: fit-content;
+}
+
+.fp-cell {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.fp-cell.tone-0 { background: var(--fp-tone-0); }
+.fp-cell.tone-1 { background: var(--fp-tone-1); }
+.fp-cell.tone-2 { background: var(--fp-tone-2); }
+.fp-cell.tone-3 { background: var(--fp-tone-3); }
+
+.fp-hex {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  letter-spacing: 0.06em;
+  color: var(--accent-ice);
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(4, 12, 17, 0.68);
+  border: 1px solid var(--border-subtle);
+  word-break: break-word;
+}
+
+.agent-section {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-section:last-child {
+  border-bottom: none;
+}
+
+.agent-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tool-event-row {
+  padding: 7px 10px;
+  border-radius: 10px;
+  border-left: 2px solid var(--accent-bright);
+  background: rgba(5, 14, 19, 0.44);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tool-event-row.err {
+  border-left-color: var(--danger);
+}
+
+.prompt-card {
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--accent-border);
+  background: rgba(13, 44, 48, 0.54);
+  box-shadow: var(--glass-rim-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.palette-item {
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.palette-item:hover,
+.palette-item.selected {
+  border-color: var(--accent-border);
+  background: var(--accent-wash);
+}
+
+.palette-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+
+.text-link {
+  color: var(--accent-soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.stream-output {
+  white-space: pre-wrap;
+  line-height: 1.55;
+  font-size: 13px;
+}

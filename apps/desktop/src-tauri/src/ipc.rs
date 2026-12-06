@@ -57,6 +57,20 @@ pub async fn homies_dispatch(
         .map_err(|err| err.to_string())
 }
 
+/// Returns decrypted raw bytes of a Secret Chat vaulted media entry without touching plaintext disk.
+#[tauri::command]
+pub fn homies_read_secret_media(
+    state: State<'_, ShellState>,
+    chat_id: i64,
+    media_id: String,
+) -> Result<tauri::ipc::Response, String> {
+    state
+        .runtime()
+        .read_secret_media(chat_id, &media_id)
+        .map(tauri::ipc::Response::new)
+        .map_err(|err| err.to_string())
+}
+
 /// Spawns a background task forwarding every [`CoreEvent`] to the Tauri `"homies://event"` channel.
 pub fn spawn_event_forwarder<R: Runtime>(
     app_handle: AppHandle<R>,

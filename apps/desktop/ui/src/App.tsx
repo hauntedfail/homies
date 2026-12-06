@@ -6,6 +6,7 @@ import { ChatSidebar } from "./components/ChatSidebar";
 import { ChatTimeline } from "./components/ChatTimeline";
 import { CommandPalette } from "./components/CommandPalette";
 import { LockScreen } from "./components/LockScreen";
+import { MediaLightbox } from "./components/MediaLightbox";
 import { ProxyModal } from "./components/ProxyModal";
 import { SecretFingerprintModal } from "./components/SecretFingerprintModal";
 import type { CoreBridge } from "./ipc/bridge";
@@ -214,6 +215,10 @@ export function App({ bridge }: AppProps) {
               sponsoredMessages={
                 openChat ? (snapshot.sponsored_messages[String(openChat.id)] ?? []) : []
               }
+              mediaFiles={snapshot.media_files ?? {}}
+              resolveMediaUrl={store.resolveMediaUrl}
+              readSecretMedia={store.readSecretMedia}
+              onOpenLightbox={store.setLightboxMedia}
               searchOpen={store.searchOpen}
               onCloseSearch={() => setSearchOpen(false)}
               onOpenSearch={() => setSearchOpen(true)}
@@ -253,6 +258,8 @@ export function App({ bridge }: AppProps) {
         }
         onClose={() => setFingerprintSecretId(null)}
       />
+
+      <MediaLightbox media={store.lightboxMedia} onClose={() => store.setLightboxMedia(null)} />
 
       <CommandPalette
         open={paletteOpen}

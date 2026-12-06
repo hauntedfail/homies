@@ -221,6 +221,14 @@ impl EngineRuntime {
         }
     }
 
+    /// Decrypts a vaulted Secret Chat media blob directly into memory for IPC transfer.
+    pub fn read_secret_media(&self, chat_id: i64, media_id: &str) -> CoreResult<Vec<u8>> {
+        match self {
+            Self::Live { engine, .. } => engine.read_secret_media(chat_id, media_id),
+            Self::Offline { engine, .. } => engine.read_secret_media(chat_id, media_id),
+        }
+    }
+
     /// Subscribes to the broadcast stream of typed [`CoreEvent`] updates.
     pub fn subscribe(&self) -> broadcast::Receiver<CoreEvent> {
         match self {

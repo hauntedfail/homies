@@ -4,6 +4,7 @@ import { useImeGuard } from "../state/useImeGuard";
 import type { AgentSessionView, AgentToolEventView } from "../types/core";
 import { AgentEndpointDrawer } from "./AgentEndpointDrawer";
 import { AgentPromptCard } from "./AgentPromptCard";
+import { IconChevron, IconSend } from "./Icons";
 import { SubagentDrawer } from "./SubagentDrawer";
 
 interface AgentConsoleProps {
@@ -71,13 +72,13 @@ export function AgentConsole({
   return (
     <section className="glass-pane" aria-label="Hermes Agent Console">
       <header className="pane-header">
-        <div className="row-wrap">
-          <h2 className="pane-title">Hermes Agent Console</h2>
-          <span className="badge badge-accent">PLANE B</span>
+        <div className="row" style={{ gap: 8 }}>
+          <h2 className="pane-title">Hermes</h2>
+          <span className="pane-subtitle" style={{ fontSize: 11.5 }}>Direct</span>
         </div>
         <button
           type="button"
-          className="btn"
+          className="glass-pill-btn"
           aria-expanded={drawerOpen}
           onClick={() => setDrawerOpen((v) => !v)}
         >
@@ -85,9 +86,9 @@ export function AgentConsole({
         </button>
       </header>
 
-      <div className="scroll-region">
+      <div className="scroll-region" style={{ gap: 2 }}>
         {planeError && (
-          <div className="banner-alert" role="alert" data-testid="plane-b-error">
+          <div className="banner-alert" role="alert" data-testid="plane-b-error" style={{ marginBottom: 8 }}>
             <span>
               <strong>Plane B (Hermes):</strong> {planeError}
             </span>
@@ -97,17 +98,17 @@ export function AgentConsole({
           </div>
         )}
 
-        <div className="row-wrap" role="tablist" aria-label="Hermes sister agents">
+        <div className="segmented-bar" role="tablist" aria-label="Hermes sister agents" style={{ marginBottom: 6 }}>
           {agents.map((item) => (
             <button
               key={item.agent_id}
               type="button"
               role="tab"
               aria-selected={agent?.agent_id === item.agent_id}
-              className={agent?.agent_id === item.agent_id ? "btn btn-accent" : "btn"}
+              className={agent?.agent_id === item.agent_id ? "segmented-item active" : "segmented-item"}
               onClick={() => onSelectAgent(item.agent_id)}
             >
-              {item.display_name} {item.connected ? "[LIVE]" : "[OFFLINE]"}
+              {item.display_name} · {item.connected ? "Live" : "Offline"}
             </button>
           ))}
         </div>
@@ -120,34 +121,40 @@ export function AgentConsole({
           </span>
         ) : (
           <>
-            <div className="agent-card">
+            <div className="agent-section" style={{ paddingTop: 4 }}>
               <div className="row-between">
-                <div className="row-wrap">
-                  <strong>{agent.display_name}</strong>
-                  {agent.role_tag && <span className="badge">{agent.role_tag}</span>}
+                <span className="pane-subtitle" style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>
+                  {agent.role_tag ? `${agent.role_tag} · ` : ""}
+                  {agent.profile || "default"}
+                  {agent.session_id ? ` · ${agent.session_id}` : ""}
+                </span>
+                <div className="row" style={{ gap: 6 }}>
                   {agent.run_status && (
-                    <span className="badge badge-accent">RUN {agent.run_status.toUpperCase()}</span>
+                    <span
+                      className={
+                        agent.run_status.toLowerCase() === "running"
+                          ? "badge badge-warn"
+                          : "pill-micro pill-accent"
+                      }
+                    >
+                      {agent.run_status.toUpperCase()}
+                    </span>
                   )}
+                  <button
+                    type="button"
+                    className="glass-pill-btn"
+                    onClick={() =>
+                      void onDispatch(
+                        agent.connected
+                          ? { command: "disconnect_agent", agent_id: agent.agent_id }
+                          : { command: "connect_agent", agent_id: agent.agent_id },
+                      )
+                    }
+                  >
+                    {agent.connected ? "Disconnect" : "Connect"}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() =>
-                    void onDispatch(
-                      agent.connected
-                        ? { command: "disconnect_agent", agent_id: agent.agent_id }
-                        : { command: "connect_agent", agent_id: agent.agent_id },
-                    )
-                  }
-                >
-                  {agent.connected ? "Disconnect" : "Connect"}
-                </button>
               </div>
-              <span className="pane-subtitle">
-                {agent.profile ? `Profile ${agent.profile}` : "Default profile"}
-                {agent.session_id ? ` | Session ${agent.session_id}` : ""}
-                {agent.server_version ? ` | Gateway ${agent.server_version}` : ""}
-              </span>
             </div>
 
             {agent.last_error && (
@@ -157,23 +164,25 @@ export function AgentConsole({
             )}
 
             {agent.pending_prompts.map((request) => (
-              <AgentPromptCard
-                key={request.id}
-                agentId={agent.agent_id}
-                request={request}
-                onDispatch={onDispatch}
-              />
+              <div className="agent-section" key={request.id}>
+                <AgentPromptCard
+                  agentId={agent.agent_id}
+                  request={request}
+                  onDispatch={onDispatch}
+                />
+              </div>
             ))}
 
-            <div className="agent-card">
+            <div className="agent-section">
               <div className="row-between">
-                <strong>Thinking</strong>
+                <span className="pane-subtitle" style={{ fontWeight: 600 }}>Reasoning</span>
                 <button
                   type="button"
                   className="btn btn-ghost"
                   aria-expanded={thinkingOpen}
                   onClick={() => setThinkingOpen((v) => !v)}
                 >
+                  <IconChevron size={13} open={thinkingOpen} />
                   {thinkingOpen ? "Collapse Reasoning" : "Expand Reasoning"}
                 </button>
               </div>
@@ -184,15 +193,17 @@ export function AgentConsole({
               )}
             </div>
 
-            <div className="agent-card" aria-label="Live agent output">
-              <strong>Live Output</strong>
+            <div className="agent-section" aria-label="Live agent output">
+              <span className="pane-subtitle" style={{ fontWeight: 600 }}>Output</span>
               <div className="stream-output" data-testid="agent-streaming-text">
                 {agent.streaming_text || "Waiting for message deltas."}
               </div>
             </div>
 
-            <div className="agent-card" aria-label="Tool timeline">
-              <strong>Tool Timeline ({agent.tool_events.length})</strong>
+            <div className="agent-section" aria-label="Tool timeline">
+              <span className="pane-subtitle" style={{ fontWeight: 600 }}>
+                Tools ({agent.tool_events.length})
+              </span>
               {agent.tool_events.map((event) => (
                 <div
                   key={event.call_id}
@@ -201,7 +212,15 @@ export function AgentConsole({
                 >
                   <div className="row-between">
                     <strong>{event.name}</strong>
-                    <span className={event.is_error ? "badge badge-danger" : "badge"}>
+                    <span
+                      className={
+                        event.is_error
+                          ? "badge badge-danger"
+                          : !event.completed
+                            ? "badge badge-warn"
+                            : "pill-micro pill-accent"
+                      }
+                    >
                       {toolPhase(event)}
                     </span>
                   </div>
@@ -216,28 +235,30 @@ export function AgentConsole({
               )}
             </div>
 
-            <SubagentDrawer
-              agentId={agent.agent_id}
-              profiles={agent.profiles}
-              subagents={agent.subagents}
-              tailLines={subagentTail}
-              onDispatch={onDispatch}
-            />
+            <div className="agent-section">
+              <SubagentDrawer
+                agentId={agent.agent_id}
+                profiles={agent.profiles}
+                subagents={agent.subagents}
+                tailLines={subagentTail}
+                onDispatch={onDispatch}
+              />
+            </div>
           </>
         )}
       </div>
 
       {agent && (
-        <div className="composer-bar">
-          <div className="row" style={{ alignItems: "flex-end" }}>
+        <div className="composer-bar" style={{ margin: "6px 10px 10px" }}>
+          <div className="composer-input-row">
             <textarea
               aria-label="Agent message composer"
-              className="textarea"
-              rows={2}
+              className="composer-textarea"
+              rows={1}
               disabled={!agent.connected}
               placeholder={
                 agent.connected
-                  ? `Message ${agent.display_name} (Enter to send, Shift+Enter newline)...`
+                  ? `Ask ${agent.display_name}...`
                   : "Connect this agent to send messages."
               }
               value={draft}
@@ -247,11 +268,12 @@ export function AgentConsole({
             />
             <button
               type="button"
-              className="btn btn-accent"
+              className={draft.trim() && agent.connected ? "icon-circle-btn accent" : "icon-circle-btn"}
+              aria-label="Send to Agent"
               disabled={!agent.connected}
               onClick={() => void sendMessage()}
             >
-              Send to Agent
+              <IconSend size={15} />
             </button>
           </div>
         </div>

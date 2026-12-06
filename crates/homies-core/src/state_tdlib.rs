@@ -210,7 +210,28 @@ impl AppState {
                     snapshot: Box::new(self.snapshot()),
                 }]
             }
-            TdUpdate::File(_) | TdUpdate::Unknown(_) => Vec::new(),
+            TdUpdate::File(info) => {
+                let existing = self.media_files.get(&info.id);
+                let vaulted = existing.and_then(|e| e.vault_media_id.clone());
+                let mime = existing.and_then(|e| e.mime_type.clone());
+                let view = crate::dto::MediaFileView {
+                    file_id: info.id,
+                    local_path: if vaulted.is_some() {
+                        None
+                    } else {
+                        info.local_path.filter(|p| !p.is_empty())
+                    },
+                    vault_media_id: vaulted,
+                    mime_type: mime,
+                    size: info.size,
+                    downloaded_size: info.downloaded_size,
+                    is_downloading_active: info.is_downloading_active,
+                    is_downloading_completed: info.is_downloading_completed,
+                };
+                self.media_files.insert(info.id, view.clone());
+                vec![CoreEvent::MediaUpdated { file: view }]
+            }
+            TdUpdate::Unknown(_) => Vec::new(),
         }
     }
 

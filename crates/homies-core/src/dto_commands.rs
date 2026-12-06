@@ -8,6 +8,15 @@ use homies_tdlib::{ChatList, FormattedText, PrivacyStartupConfig, TextEntity};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// Media attachment kind supported by [`CoreCommand::SendMedia`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaSendKind {
+    Photo,
+    Video,
+    Document,
+}
+
 /// Typed commands dispatched from any UI shell into [`crate::HomiesEngine`].
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
@@ -249,6 +258,27 @@ pub enum CoreCommand {
         #[serde(default)]
         offset: i32,
         limit: i32,
+        #[serde(default)]
+        message_thread_id: i64,
+    },
+    /// Downloads a TDLib media file (and automatically vaults + shreds Secret Chat plaintext files).
+    DownloadMedia {
+        chat_id: i64,
+        file_id: i32,
+        #[serde(default)]
+        mime_type: Option<String>,
+    },
+    /// Cancels an in-flight TDLib media download.
+    CancelMediaDownload { file_id: i32 },
+    /// Sends a local photo, video, or document attachment to a chat or topic thread.
+    SendMedia {
+        chat_id: i64,
+        kind: MediaSendKind,
+        local_path: String,
+        #[serde(default)]
+        caption: String,
+        #[serde(default)]
+        reply_to_message_id: Option<i64>,
         #[serde(default)]
         message_thread_id: i64,
     },

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import type { SecretChatFingerprint } from "../types/core";
 
 interface SecretFingerprintModalProps {
@@ -15,14 +16,15 @@ export function SecretFingerprintModal({
 
   const cells = fingerprint.grid_4x4.flat();
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label="Secret Chat Encryption Key Fingerprint"
+      onClick={onClose}
     >
-      <div className="modal-card">
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="row-between">
           <div>
             <h2 className="pane-title">Encryption Key Verification</h2>
@@ -62,6 +64,7 @@ export function SecretFingerprintModal({
           <span>{fingerprint.single_device_notice}</span>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,14 +1,16 @@
 import type { Dispatch, DispatchWithResult } from "../state/planes";
-import type { ComposerContext } from "../state/useHomiesStore";
+import type { ComposerContext, LightboxMedia } from "../state/useHomiesStore";
 import type {
   ChatSummary,
   DraftStreamView,
+  MediaFileView,
   Message,
   SecretChat,
   SponsoredMessageView,
 } from "../types/core";
 import { ChatComposer } from "./ChatComposer";
 import { DraftStreamCard } from "./DraftStreamCard";
+import { IconLock, IconSearch } from "./Icons";
 import { InChatSearchBar } from "./InChatSearchBar";
 import { MessageBubble } from "./MessageBubble";
 import { SecretChatControls } from "./SecretChatControls";
@@ -23,6 +25,10 @@ interface ChatTimelineProps {
   activeTopicId: number;
   draftStreams: DraftStreamView[];
   sponsoredMessages: SponsoredMessageView[];
+  mediaFiles: Record<string, MediaFileView>;
+  resolveMediaUrl: (localPath: string) => Promise<string>;
+  readSecretMedia: (chatId: number, mediaId: string, mimeType: string) => Promise<string>;
+  onOpenLightbox: (media: LightboxMedia) => void;
   searchOpen: boolean;
   onCloseSearch: () => void;
   onOpenSearch: () => void;
@@ -35,6 +41,12 @@ interface ChatTimelineProps {
   onSubmitCommand: DispatchWithResult;
 }
 
+function headerMonogram(title: string): string {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  return title.trim().slice(0, 2).toUpperCase() || "CH";
+}
+
 export function ChatTimeline({
   chat,
   messages,
@@ -44,6 +56,10 @@ export function ChatTimeline({
   activeTopicId,
   draftStreams,
   sponsoredMessages,
+  mediaFiles,
+  resolveMediaUrl,
+  readSecretMedia,
+  onOpenLightbox,
   searchOpen,
   onCloseSearch,
   onOpenSearch,
@@ -57,9 +73,9 @@ export function ChatTimeline({
 }: ChatTimelineProps) {
   if (!chat) {
     return (
-      <section className="glass-pane" aria-label="Chat Timeline">
+      <section className="timeline-stage" aria-label="Chat Timeline">
         <div className="scroll-region" style={{ justifyContent: "center", alignItems: "center" }}>
-          <span className="pane-subtitle">Select a chat from the sidebar to start messaging.</span>
+          <span className="pane-subtitle">Select a conversation to begin.</span>
         </div>
       </section>
     );
@@ -79,44 +95,56 @@ export function ChatTimeline({
   const secretClosed = chat.is_secret && secretChat?.state === "closed";
 
   return (
-    <section className="glass-pane" aria-label="Chat Timeline">
-      <header className="pane-header">
-        <div className="stack" style={{ gap: 3 }}>
-          <div className="row-wrap">
-            <h2 className="pane-title">{chat.title}</h2>
-            {chat.is_secret && <span className="badge badge-accent">[E2EE SINGLE-DEVICE]</span>}
-            {secretChat && <span className="badge">{secretChat.state.toUpperCase()}</span>}
-            {isChannel && <span className="badge">BROADCAST CHANNEL</span>}
+    <section className="timeline-stage" aria-label="Chat Timeline">
+      <div className="floating-header-stack">
+        <header className="floating-header">
+          <div className="row" style={{ gap: 11, minWidth: 0 }}>
+            <div className={chat.is_secret ? "chat-avatar secret" : "chat-avatar"}>
+              {chat.is_secret ? <IconLock size={15} /> : headerMonogram(chat.title)}
+            </div>
+            <div className="stack" style={{ gap: 2, minWidth: 0 }}>
+              <div className="row-wrap" style={{ gap: 6 }}>
+                <h2 className="pane-title">{chat.title}</h2>
+                {chat.is_secret && <span className="pill-micro pill-accent">[E2EE SINGLE-DEVICE]</span>}
+                {isChannel && <span className="pill-micro">Channel</span>}
+              </div>
+              <span className="pane-subtitle">
+                {chat.is_secret
+                  ? "E2EE · Vaulted in-memory"
+                  : chat.view_as_topics
+                    ? `Topics${activeTopicId > 0 ? ` · #${activeTopicId}` : ""}`
+                    : isChannel
+                      ? "Broadcast channel"
+                      : "Encrypted cloud chat"}
+              </span>
+            </div>
           </div>
-          <span className="pane-subtitle">
-            {chat.is_secret
-              ? "End-to-end encrypted on this device; media sealed in local vault"
-              : chat.view_as_topics
-                ? `Threaded topic view${activeTopicId > 0 ? ` | Thread #${activeTopicId}` : ""}`
-                : "Telegram Cloud Chat"}
-          </span>
-        </div>
 
-        <div className="row-wrap">
-          {chat.is_secret && secretId !== null && (
-            <SecretChatControls
-              key={chat.id}
-              chatId={chat.id}
-              secretChatId={secretId}
-              ttlSeconds={chat.message_auto_delete_time}
-              closed={secretClosed}
-              onInspectFingerprint={onInspectFingerprint}
-              onDispatch={onDispatch}
-            />
-          )}
-          <button type="button" className="btn" onClick={onOpenSearch}>
-            Search (Ctrl+F)
-          </button>
-        </div>
-      </header>
+          <div className="row-wrap" style={{ justifyContent: "flex-end" }}>
+            {chat.is_secret && secretId !== null && (
+              <SecretChatControls
+                key={chat.id}
+                chatId={chat.id}
+                secretChatId={secretId}
+                ttlSeconds={chat.message_auto_delete_time}
+                closed={secretClosed}
+                onInspectFingerprint={onInspectFingerprint}
+                onDispatch={onDispatch}
+              />
+            )}
+            <button
+              type="button"
+              className="icon-circle-btn"
+              aria-label="Search (Ctrl+F)"
+              title="Search in conversation (Ctrl+F)"
+              onClick={onOpenSearch}
+            >
+              <IconSearch size={15} />
+            </button>
+          </div>
+        </header>
 
-      {telegramError && (
-        <div style={{ padding: "8px 10px 0" }}>
+        {telegramError && (
           <div className="banner-alert" role="alert" data-testid="plane-a-error">
             <span>
               <strong>Plane A (Telegram):</strong> {telegramError}
@@ -125,27 +153,33 @@ export function ChatTimeline({
               Dismiss
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      <InChatSearchBar
-        open={searchOpen}
-        chatId={chat.id}
-        messageThreadId={activeTopicId}
-        onClose={onCloseSearch}
-        onDispatch={onDispatch}
-      />
+        <InChatSearchBar
+          open={searchOpen}
+          chatId={chat.id}
+          messageThreadId={activeTopicId}
+          onClose={onCloseSearch}
+          onDispatch={onDispatch}
+        />
+      </div>
 
-      {isChannel &&
-        sponsoredMessages.map((item) => (
-          <SponsoredCard key={item.message.message_id} item={item} onDispatch={onDispatch} />
-        ))}
-
-      <div className="scroll-region" aria-label="Message history">
+      <div
+        className={
+          chat.is_secret
+            ? "scroll-region timeline-messages secret-timeline"
+            : "scroll-region timeline-messages"
+        }
+        aria-label="Message history"
+      >
+        {isChannel &&
+          sponsoredMessages.map((item) => (
+            <SponsoredCard key={item.message.message_id} item={item} onDispatch={onDispatch} />
+          ))}
         {hasMoreHistory && oldestMessageId !== null && (
           <button
             type="button"
-            className="btn"
+            className="glass-pill-btn"
             style={{ alignSelf: "center" }}
             onClick={() =>
               void onDispatch({
@@ -166,7 +200,9 @@ export function ChatTimeline({
             : null;
           const replyPreview =
             replySource?.content.kind === "text"
-              ? replySource.content.text.text.slice(0, 72)
+              ? replySource.content.text.text.length > 68
+                ? `${replySource.content.text.text.slice(0, 68).trimEnd()}…`
+                : replySource.content.text.text
               : msg.reply_to_message_id
                 ? `Message #${msg.reply_to_message_id}`
                 : null;
@@ -177,6 +213,10 @@ export function ChatTimeline({
               message={msg}
               isSecretChat={chat.is_secret}
               replyPreview={replyPreview}
+              mediaFiles={mediaFiles}
+              resolveMediaUrl={resolveMediaUrl}
+              readSecretMedia={readSecretMedia}
+              onOpenLightbox={onOpenLightbox}
               onReply={(m) => onSetComposerContext({ replyTo: m, editTarget: null })}
               onEdit={(m) => onSetComposerContext({ replyTo: null, editTarget: m })}
               onDispatch={onDispatch}

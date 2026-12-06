@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import type { CoreCommand, DualPlaneHealth, ProxyConfig, ProxyKind } from "../types/core";
 
 interface ProxyModalProps {
@@ -63,9 +64,15 @@ export function ProxyModal({ open, health, onClose, onDispatch }: ProxyModalProp
     onClose();
   };
 
-  return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Network and Proxy Policy">
-      <div className="modal-card">
+  return createPortal(
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Network and Proxy Policy"
+      onClick={onClose}
+    >
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="row-between">
           <div>
             <h2 className="pane-title">Pre-Auth Proxy &amp; Kill-Switch</h2>
@@ -190,6 +197,7 @@ export function ProxyModal({ open, health, onClose, onDispatch }: ProxyModalProp
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

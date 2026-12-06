@@ -315,6 +315,17 @@ export interface AgentSessionView {
   last_error?: string | null;
 }
 
+export interface MediaFileView {
+  file_id: number;
+  local_path?: string | null;
+  vault_media_id?: string | null;
+  mime_type?: string | null;
+  size: number;
+  downloaded_size: number;
+  is_downloading_active: boolean;
+  is_downloading_completed: boolean;
+}
+
 export interface DualPlaneHealth {
   telegram_connected: boolean;
   telegram_state: ConnectionState;
@@ -343,6 +354,7 @@ export interface AppStateSnapshot {
   degraded_bot_chats: number[];
   sponsored_messages: Record<string, SponsoredMessageView[]>;
   draft_streams: DraftStreamView[];
+  media_files?: Record<string, MediaFileView>;
   agents: AgentSessionView[];
   health: DualPlaneHealth;
   salvaged_from_corruption: boolean;
@@ -392,6 +404,9 @@ export type CoreCommand =
   | { command: "click_inline_button"; chat_id: number; message_id: number; payload_base64: string }
   | { command: "search_chats"; query: string; limit: number }
   | { command: "search_messages"; chat_id: number; query: string; from_message_id?: number; offset?: number; limit: number; message_thread_id?: number }
+  | { command: "download_media"; chat_id: number; file_id: number; mime_type?: string | null }
+  | { command: "cancel_media_download"; file_id: number }
+  | { command: "send_media"; chat_id: number; kind: "photo" | "video" | "document"; local_path: string; caption?: string; reply_to_message_id?: number | null; message_thread_id?: number }
   | { command: "register_agent"; endpoint: AgentEndpoint; session_token?: string }
   | { command: "remove_agent"; agent_id: string }
   | { command: "connect_agent"; agent_id: string; session_token?: string }
@@ -418,6 +433,7 @@ export type CoreEvent =
   | { event: "bot_topic_degraded"; chat_id: number; reason: string }
   | { event: "sponsored_messages_loaded"; chat_id: number; messages: SponsoredMessageView[] }
   | { event: "draft_stream_updated"; draft: DraftStreamView }
+  | { event: "media_updated"; file: MediaFileView }
   | { event: "agent_plane_updated"; session: AgentSessionView }
   | { event: "agent_prompt_received"; agent_id: string; request: ServerPromptRequest }
   | { event: "agent_error"; agent_id?: string | null; message: string }

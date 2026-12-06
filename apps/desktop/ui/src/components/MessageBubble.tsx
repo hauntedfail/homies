@@ -1,11 +1,16 @@
-import { useState } from "react";
-import type { CoreCommand, Message } from "../types/core";
+import type { LightboxMedia } from "../state/useHomiesStore";
+import type { CoreCommand, MediaFileView, Message } from "../types/core";
 import { FormattedTextView } from "./FormattedTextView";
+import { MediaAttachmentView } from "./MediaAttachmentView";
 
 interface MessageBubbleProps {
   message: Message;
   isSecretChat: boolean;
   replyPreview?: string | null;
+  mediaFiles: Record<string, MediaFileView>;
+  resolveMediaUrl: (localPath: string) => Promise<string>;
+  readSecretMedia: (chatId: number, mediaId: string, mimeType: string) => Promise<string>;
+  onOpenLightbox: (media: LightboxMedia) => void;
   onReply: (message: Message) => void;
   onEdit: (message: Message) => void;
   onDispatch: (command: CoreCommand) => Promise<void>;
@@ -22,12 +27,14 @@ export function MessageBubble({
   message,
   isSecretChat,
   replyPreview,
+  mediaFiles,
+  resolveMediaUrl,
+  readSecretMedia,
+  onOpenLightbox,
   onReply,
   onEdit,
   onDispatch,
 }: MessageBubbleProps) {
-  const [revealMediaSpoiler, setRevealMediaSpoiler] = useState(false);
-
   if (message.content.kind === "screenshot_taken") {
     return (
       <div className="msg-service" role="status">
@@ -62,55 +69,22 @@ export function MessageBubble({
         return <FormattedTextView value={c.text} />;
       case "photo":
       case "video":
-        return (
-          <div className="agent-card">
-            <div className="row-between">
-              <span className="badge">{c.kind.toUpperCase()} #{c.file_id}</span>
-              {isSecretChat && <span className="badge badge-accent">[VAULTED]</span>}
-            </div>
-            {c.has_spoiler && !revealMediaSpoiler ? (
-              <button type="button" className="btn" onClick={() => setRevealMediaSpoiler(true)}>
-                Reveal Media Spoiler
-              </button>
-            ) : (
-              <FormattedTextView value={c.caption} />
-            )}
-          </div>
-        );
       case "animation":
       case "voice_note":
       case "audio":
-        return (
-          <div className="agent-card">
-            <div className="row-between">
-              <span className="badge">
-                {c.kind.toUpperCase()} ({c.duration}s)
-              </span>
-              {isSecretChat && <span className="badge badge-accent">[VAULTED]</span>}
-            </div>
-            {c.kind === "audio" && <strong>{c.performer ? `${c.performer} - ${c.title}` : c.title}</strong>}
-            <FormattedTextView value={c.caption} />
-          </div>
-        );
       case "document":
-        return (
-          <div className="agent-card">
-            <div className="row-between">
-              <strong>{c.file_name || `File #${c.file_id}`}</strong>
-              {isSecretChat && <span className="badge badge-accent">[VAULTED]</span>}
-            </div>
-            <span className="pane-subtitle">{c.mime_type}</span>
-            {c.caption.text && <FormattedTextView value={c.caption} />}
-          </div>
-        );
       case "sticker":
         return (
-          <div className="agent-card">
-            <span className="badge">STICKER {c.emoji}</span>
-            <span className="pane-subtitle">
-              {c.width}x{c.height}
-            </span>
-          </div>
+          <MediaAttachmentView
+            chatId={message.chat_id}
+            content={c}
+            isSecretChat={isSecretChat}
+            mediaFile={mediaFiles[String(c.file_id)] ?? null}
+            resolveMediaUrl={resolveMediaUrl}
+            readSecretMedia={readSecretMedia}
+            onOpenLightbox={onOpenLightbox}
+            onDispatch={onDispatch}
+          />
         );
       case "poll":
         return (
@@ -176,8 +150,17 @@ export function MessageBubble({
     }
   };
 
+  const isSticker = message.content.kind === "sticker";
+  const bubbleClass = [
+    "msg-bubble",
+    message.is_outgoing ? "outgoing" : "",
+    isSticker ? "sticker-only" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <article className={message.is_outgoing ? "msg-bubble outgoing" : "msg-bubble"}>
+    <article className={bubbleClass}>
       {replyPreview && <div className="msg-reply-bar">Replying to: {replyPreview}</div>}
 
       {renderContent()}
@@ -210,47 +193,49 @@ export function MessageBubble({
         </div>
       )}
 
-      <div className="row-wrap">
-        {message.reactions.map((r) => (
-          <button
-            key={r.emoji}
-            type="button"
-            className={r.is_chosen ? "reaction-pill chosen" : "reaction-pill"}
-            onClick={() =>
-              void onDispatch({
-                command: "toggle_reaction",
-                chat_id: message.chat_id,
-                message_id: message.id,
-                emoji: r.emoji,
-                add: !r.is_chosen,
-              })
-            }
-          >
-            {r.emoji} {r.total_count}
-          </button>
-        ))}
-        <button
-          type="button"
-          className="reaction-pill"
-          onClick={() =>
-            void onDispatch({
-              command: "toggle_reaction",
-              chat_id: message.chat_id,
-              message_id: message.id,
-              emoji: "+1",
-              add: true,
-            })
-          }
-        >
-          +React
-        </button>
-      </div>
+      {message.reactions.length > 0 && (
+        <div className="row-wrap">
+          {message.reactions.map((r) => (
+            <button
+              key={r.emoji}
+              type="button"
+              className={r.is_chosen ? "reaction-pill chosen" : "reaction-pill"}
+              onClick={() =>
+                void onDispatch({
+                  command: "toggle_reaction",
+                  chat_id: message.chat_id,
+                  message_id: message.id,
+                  emoji: r.emoji,
+                  add: !r.is_chosen,
+                })
+              }
+            >
+              {r.emoji} {r.total_count}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="msg-meta">
         <span>
           {formatClock(message.date)} {message.edit_date > 0 ? "(edited)" : ""}
         </span>
         <div className="msg-actions">
+          <button
+            type="button"
+            className="msg-action-btn"
+            onClick={() =>
+              void onDispatch({
+                command: "toggle_reaction",
+                chat_id: message.chat_id,
+                message_id: message.id,
+                emoji: "+1",
+                add: true,
+              })
+            }
+          >
+            +React
+          </button>
           <button type="button" className="msg-action-btn" onClick={() => onReply(message)}>
             Reply
           </button>

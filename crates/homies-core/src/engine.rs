@@ -342,6 +342,9 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
             CoreCommand::SearchMessages { chat_id, query, from_message_id, offset, limit, message_thread_id } => {
                 self.handle_search_messages(chat_id, query, from_message_id, offset, limit, message_thread_id).await
             }
+            CoreCommand::DownloadMedia { chat_id, file_id, mime_type } => self.handle_download_media(chat_id, file_id, mime_type).await,
+            CoreCommand::CancelMediaDownload { file_id } => self.handle_cancel_media_download(file_id).await,
+            CoreCommand::SendMedia { chat_id, kind, local_path, caption, reply_to_message_id, message_thread_id } => self.handle_send_media(chat_id, kind, local_path, caption, reply_to_message_id, message_thread_id).await,
             CoreCommand::RegisterAgent { endpoint, session_token } => {
                 self.handle_register_agent(endpoint, session_token).await
             }

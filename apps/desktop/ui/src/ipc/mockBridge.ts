@@ -1,6 +1,11 @@
+import {
+  MOCK_PHOTO_ARCHITECTURAL,
+  MOCK_SECRET_VAULT_BYTES_BY_ID,
+} from "../assets/mockMedia";
 import type { CoreBridge } from "./bridge";
 import { applyMockAgentCommand } from "./mockAgentHandlers";
 import { createInitialMockData } from "./mockData";
+import { applyMockMediaCommand } from "./mockMediaHandlers";
 import type { AppStateSnapshot, CoreCommand, CoreEvent, Message } from "../types/core";
 
 export class MockCoreBridge implements CoreBridge {
@@ -22,6 +27,14 @@ export class MockCoreBridge implements CoreBridge {
     return structuredClone(this.snapshot);
   }
 
+  async resolveMediaUrl(localPath: string): Promise<string> {
+    return localPath;
+  }
+
+  async readSecretMedia(_chatId: number, mediaId: string, _mimeType: string): Promise<string> {
+    return MOCK_SECRET_VAULT_BYTES_BY_ID[mediaId] ?? MOCK_PHOTO_ARCHITECTURAL;
+  }
+
   subscribe(listener: (event: CoreEvent) => void): () => void {
     this.listeners.add(listener);
     return () => {
@@ -38,6 +51,18 @@ export class MockCoreBridge implements CoreBridge {
   async dispatch(command: CoreCommand): Promise<void> {
     this.dispatchedCommands.push(structuredClone(command));
     if (applyMockAgentCommand(this.snapshot, command, (ev) => this.emit(ev))) {
+      return;
+    }
+    if (
+      applyMockMediaCommand(
+        this.snapshot,
+        this.messagesByChat,
+        command,
+        () => this.nextMsgId++,
+        (ev) => this.emit(ev),
+        () => this.emitState(),
+      )
+    ) {
       return;
     }
     switch (command.command) {

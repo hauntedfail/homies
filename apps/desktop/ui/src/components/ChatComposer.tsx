@@ -1,7 +1,8 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import type { Dispatch, DispatchWithResult } from "../state/planes";
 import type { ComposerContext } from "../state/useHomiesStore";
 import { useImeGuard } from "../state/useImeGuard";
+import { IconClock, IconPaperclip, IconSend } from "./Icons";
 import { SecretMediaIngest } from "./SecretMediaIngest";
 
 interface ChatComposerProps {
@@ -31,8 +32,10 @@ export function ChatComposer({
   onSubmitCommand,
 }: ChatComposerProps) {
   const [text, setText] = useState("");
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
   const [scheduleMinutes, setScheduleMinutes] = useState("15");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const ime = useImeGuard();
 
   useEffect(() => {
@@ -45,6 +48,42 @@ export function ChatComposer({
   const filteredCommands = showSlashMenu
     ? SLASH_COMMANDS.filter((item) => item.cmd.startsWith(text.toLowerCase()))
     : [];
+
+  const handleFilePicked = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const kind: "photo" | "video" | "document" = file.type.startsWith("image/")
+      ? "photo"
+      : file.type.startsWith("video/")
+        ? "video"
+        : "document";
+    const nativePath = (file as File & { path?: string }).path;
+    const sendWithPath = (localPath: string) => {
+      void onDispatch({
+        command: "send_media",
+        chat_id: chatId,
+        kind,
+        local_path: localPath,
+        caption: text.trim() || undefined,
+        reply_to_message_id: context.replyTo?.id ?? null,
+        message_thread_id: messageThreadId,
+      });
+      setText("");
+      onClearContext();
+    };
+    if (nativePath) {
+      sendWithPath(nativePath);
+    } else if (kind === "photo") {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") sendWithPath(reader.result);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      sendWithPath(file.name);
+    }
+    e.target.value = "";
+  };
 
   const submitMessage = async () => {
     const trimmed = text.trim();
@@ -84,7 +123,6 @@ export function ChatComposer({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Covers composition start/end tracking, e.nativeEvent.isComposing, and e.keyCode === 229.
     if (ime.isImeKeyEvent(e)) {
       return;
     }
@@ -139,15 +177,35 @@ export function ChatComposer({
         </div>
       )}
 
-      <div className="row" style={{ alignItems: "flex-end" }}>
+      <input
+        ref={fileInputRef}
+        type="file"
+        aria-label="Attach media file"
+        style={{ display: "none" }}
+        onChange={handleFilePicked}
+      />
+
+      <div className="composer-input-row">
+        <button
+          type="button"
+          className="icon-circle-btn"
+          aria-label="Attach photo or file"
+          title="Attach photo, video, or file"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <IconPaperclip size={15} />
+        </button>
+
         <textarea
           aria-label="Message composer"
-          className="textarea"
-          rows={2}
+          className="composer-textarea"
+          rows={1}
           placeholder={
             isSecretChat
-              ? "Write an end-to-end encrypted message (Enter to send, Shift+Enter newline)..."
-              : "Write a message or type / for commands..."
+              ? "Encrypted message..."
+              : messageThreadId > 0
+                ? `Message thread #${messageThreadId}...`
+                : "Message or type / for commands..."
           }
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -155,36 +213,59 @@ export function ChatComposer({
           onCompositionEnd={ime.compositionProps.onCompositionEnd}
           onKeyDown={handleKeyDown}
         />
-        <button type="button" className="btn btn-accent" onClick={() => void submitMessage()}>
-          {context.editTarget ? "Save" : "Send"}
+
+        <button
+          type="button"
+          className={scheduleEnabled ? "icon-circle-btn accent" : "icon-circle-btn"}
+          aria-label="Schedule message"
+          title="Schedule delivery"
+          onClick={() => setScheduleOpen((v) => !v)}
+        >
+          <IconClock size={15} />
+        </button>
+
+        <button
+          type="button"
+          className={text.trim() ? "icon-circle-btn accent" : "icon-circle-btn"}
+          aria-label={context.editTarget ? "Save" : "Send"}
+          title={context.editTarget ? "Save edit" : "Send (Enter)"}
+          onClick={() => void submitMessage()}
+        >
+          <IconSend size={15} />
         </button>
       </div>
 
-      <div className="row-between">
-        <div className="row-wrap">
-          <label className="row" style={{ fontSize: 12 }}>
-            <input
-              type="checkbox"
-              checked={scheduleEnabled}
-              onChange={(e) => setScheduleEnabled(e.target.checked)}
-            />
-            <span className="pane-subtitle">Schedule (+min)</span>
-          </label>
-          {scheduleEnabled && (
-            <input
-              aria-label="Schedule delay minutes"
-              className="input"
-              style={{ width: 64, padding: "3px 6px" }}
-              value={scheduleMinutes}
-              onChange={(e) => setScheduleMinutes(e.target.value)}
-            />
-          )}
-          {isSecretChat && <SecretMediaIngest chatId={chatId} onDispatch={onDispatch} />}
+      {(scheduleOpen || isSecretChat) && (
+        <div className="row-between" style={{ padding: "0 4px" }}>
+          <div className="row-wrap">
+            {scheduleOpen && (
+              <>
+                <label className="row" style={{ fontSize: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={scheduleEnabled}
+                    onChange={(e) => setScheduleEnabled(e.target.checked)}
+                  />
+                  <span className="pane-subtitle">Schedule (+min)</span>
+                </label>
+                {scheduleEnabled && (
+                  <input
+                    aria-label="Schedule delay minutes"
+                    className="input"
+                    style={{ width: 64, padding: "3px 6px" }}
+                    value={scheduleMinutes}
+                    onChange={(e) => setScheduleMinutes(e.target.value)}
+                  />
+                )}
+              </>
+            )}
+            {isSecretChat && <SecretMediaIngest chatId={chatId} onDispatch={onDispatch} />}
+          </div>
+          <span className="pane-subtitle" style={{ fontSize: 11 }}>
+            {messageThreadId > 0 ? `Thread #${messageThreadId}` : "Enter sends · Shift+Enter newline"}
+          </span>
         </div>
-        <span className="pane-subtitle">
-          {messageThreadId > 0 ? `Thread #${messageThreadId}` : "Enter sends, Shift+Enter newline"}
-        </span>
-      </div>
+      )}
     </div>
   );
 }

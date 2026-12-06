@@ -9,6 +9,7 @@ mod dto_views;
 pub mod engine;
 mod engine_auth_chats;
 mod engine_hermes;
+mod engine_media;
 mod engine_messaging;
 mod engine_secret_topics;
 pub mod error;
@@ -26,8 +27,8 @@ pub use homies_tdlib;
 pub use drafts::{parse_tg_thinking, DraftCoalescer, ParsedThinking};
 pub use dto::{
     AccountView, AgentSessionView, AgentToolEventView, AppStateSnapshot, ChatSummary, CoreCommand,
-    CoreEvent, DraftStreamView, DualPlaneHealth, SecretChatFingerprint, SponsoredMessageView,
-    TopicView,
+    CoreEvent, DraftStreamView, DualPlaneHealth, MediaFileView, MediaSendKind,
+    SecretChatFingerprint, SponsoredMessageView, TopicView,
 };
 pub use engine::HomiesEngine;
 pub use error::{CoreError, CoreResult};

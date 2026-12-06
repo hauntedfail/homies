@@ -22,10 +22,29 @@ describe("Secret Chat surfaces", () => {
     const timeline = screen.getByRole("region", { name: "Chat Timeline" });
     expect(within(timeline).getByRole("heading", { name: "Alex Mercer" })).toBeInTheDocument();
     expect(within(timeline).getByText("[E2EE SINGLE-DEVICE]")).toBeInTheDocument();
-    expect(within(timeline).getByText("[VAULTED]")).toBeInTheDocument();
+    expect(within(timeline).getAllByText("[VAULTED]").length).toBeGreaterThanOrEqual(1);
+    expect(
+      await within(timeline).findByAltText(/Vault-decrypted topology diagram/i),
+    ).toBeInTheDocument();
     expect(
       within(timeline).getByText("Peer captured a screenshot in this Secret Chat"),
     ).toBeInTheDocument();
+  });
+
+  it("renders inline photos in DM, opens the fullscreen Lightbox, and renders voice playback controls", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+
+    const timeline = screen.getByRole("region", { name: "Chat Timeline" });
+    const photo = await within(timeline).findByAltText(/Floating Liquid Glass surface pass/i);
+    expect(photo.tagName).toBe("IMG");
+    expect(within(timeline).getByRole("button", { name: "Play audio" })).toBeInTheDocument();
+
+    await user.click(photo);
+    const lightbox = await screen.findByRole("dialog", { name: "Media Lightbox" });
+    expect(within(lightbox).getByRole("img")).toBeInTheDocument();
+    await user.click(within(lightbox).getByRole("button", { name: "Close Lightbox" }));
+    expect(screen.queryByRole("dialog", { name: "Media Lightbox" })).toBeNull();
   });
 
   it("shows the 4x4 fingerprint grid, grouped hex, and single-device notice", async () => {

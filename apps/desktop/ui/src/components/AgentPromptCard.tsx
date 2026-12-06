@@ -36,11 +36,13 @@ export function AgentPromptCard({ agentId, request, onDispatch }: AgentPromptCar
   return (
     <article className="prompt-card" data-testid={`agent-prompt-${request.id}`}>
       <div className="row-between">
-        <div className="row">
-          <span className="badge badge-accent">{request.id}</span>
+        <div className="row" style={{ gap: 6 }}>
+          <span className="pane-subtitle" style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>
+            {request.id}
+          </span>
           <span className="badge badge-warn">{promptKindLabel(request.kind)}</span>
         </div>
-        <span className="pane-subtitle">Interactive Request</span>
+        <span className="pane-subtitle" style={{ fontSize: 11 }}>Interactive Request</span>
       </div>
 
       <div>{request.prompt}</div>
@@ -69,13 +71,14 @@ export function AgentPromptCard({ agentId, request, onDispatch }: AgentPromptCar
       ) : (
         <div className="row-wrap">
           {request.options.length > 0 ? (
-            request.options.map((option) => {
+            request.options.map((option, idx) => {
               const isDeny = option.toLowerCase().includes("deny") || option.toLowerCase().includes("reject");
+              const btnClass = isDeny ? "btn btn-danger" : idx === 0 ? "btn btn-accent" : "glass-pill-btn";
               return (
                 <button
                   key={option}
                   type="button"
-                  className={isDeny ? "btn btn-danger" : "btn btn-accent"}
+                  className={btnClass}
                   onClick={() =>
                     void respond({
                       approved: !isDeny,

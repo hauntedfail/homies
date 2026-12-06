@@ -11,8 +11,8 @@ use homies_tdlib::{
 
 use crate::drafts::DraftCoalescer;
 use crate::dto::{
-    AccountView, AppStateSnapshot, ChatSummary, CoreEvent, DualPlaneHealth, SecretChatFingerprint,
-    SponsoredMessageView,
+    AccountView, AppStateSnapshot, ChatSummary, CoreEvent, DualPlaneHealth, MediaFileView,
+    SecretChatFingerprint, SponsoredMessageView,
 };
 use crate::error::{CoreError, CoreResult};
 use crate::state_hermes::AgentPlaneState;
@@ -58,6 +58,7 @@ pub struct AppState {
     pub topics: TopicManager,
     pub sponsored_messages: BTreeMap<i64, Vec<SponsoredMessageView>>,
     pub drafts: DraftCoalescer,
+    pub media_files: BTreeMap<i32, MediaFileView>,
     pub agent_plane: AgentPlaneState,
     pub telegram_last_error: Option<String>,
     pub network_policy: NetworkPolicy,
@@ -89,6 +90,7 @@ impl AppState {
             topics: TopicManager::new(),
             sponsored_messages: BTreeMap::new(),
             drafts: DraftCoalescer::new(),
+            media_files: BTreeMap::new(),
             agent_plane: AgentPlaneState::new(),
             telegram_last_error: None,
             network_policy: NetworkPolicy::default(),
@@ -332,6 +334,7 @@ impl AppState {
             degraded_bot_chats: self.topics.degraded_chats(),
             sponsored_messages: self.sponsored_messages.clone(),
             draft_streams: self.drafts.all_views(),
+            media_files: self.media_files.clone(),
             agents: self.agent_plane.views(),
             health,
             salvaged_from_corruption: self.salvaged_from_corruption,

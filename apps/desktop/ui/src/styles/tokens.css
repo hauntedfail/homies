@@ -7,48 +7,62 @@
   --accent: #0d9488;
   --accent-bright: #14b8a6;
   --accent-soft: #2dd4bf;
+  --accent-ice: #99f6e4;
   --accent-deep: #0f766e;
-  --accent-wash: rgba(20, 184, 166, 0.14);
-  --accent-border: rgba(45, 212, 191, 0.34);
+  --accent-wash: rgba(20, 184, 166, 0.16);
+  --accent-wash-strong: rgba(20, 184, 166, 0.26);
+  --accent-border: rgba(94, 234, 212, 0.34);
 
-  /* Translucent Cool Slate-Glass Surfaces (over OS LiquidGlass / Mica) */
-  --bg-canvas: linear-gradient(145deg, rgba(10, 19, 24, 0.88) 0%, rgba(13, 27, 34, 0.82) 55%, rgba(8, 22, 26, 0.9) 100%);
-  --surface-rail: rgba(12, 24, 30, 0.68);
-  --surface-panel: rgba(15, 30, 38, 0.58);
-  --surface-elevated: rgba(21, 41, 51, 0.74);
-  --surface-card: rgba(24, 47, 58, 0.62);
-  --surface-input: rgba(9, 19, 24, 0.66);
-  --surface-bubble-in: rgba(25, 48, 59, 0.72);
-  --surface-bubble-out: linear-gradient(135deg, rgba(13, 148, 136, 0.32), rgba(20, 184, 166, 0.22));
-  --surface-modal: rgba(13, 27, 34, 0.92);
+  /* Atmospheric Depth Backdrop (transparent-friendly over OS LiquidGlass / Mica) */
+  --bg-canvas:
+    radial-gradient(62% 58% at 14% 10%, rgba(13, 148, 136, 0.24) 0%, rgba(13, 148, 136, 0) 64%),
+    radial-gradient(54% 52% at 88% 84%, rgba(20, 184, 166, 0.18) 0%, rgba(8, 30, 38, 0) 68%),
+    radial-gradient(45% 42% at 56% 32%, rgba(14, 116, 144, 0.14) 0%, rgba(4, 12, 17, 0) 70%),
+    linear-gradient(155deg, rgba(5, 13, 18, 0.94) 0%, rgba(7, 19, 25, 0.9) 52%, rgba(4, 11, 16, 0.96) 100%);
 
-  /* Crisp 1px Translucent Hairline Borders */
-  --border-subtle: rgba(148, 197, 204, 0.14);
-  --border-medium: rgba(148, 197, 204, 0.24);
-  --border-strong: rgba(45, 212, 191, 0.42);
+  /* Liquid Glass Materials */
+  --surface-rail: rgba(12, 23, 30, 0.56);
+  --surface-panel: rgba(14, 27, 35, 0.52);
+  --surface-float: rgba(18, 34, 44, 0.62);
+  --surface-elevated: rgba(24, 45, 57, 0.72);
+  --surface-card: rgba(255, 255, 255, 0.045);
+  --surface-hover: rgba(255, 255, 255, 0.075);
+  --surface-input: rgba(6, 14, 19, 0.56);
+  --surface-bubble-in: rgba(255, 255, 255, 0.075);
+  --surface-bubble-out: linear-gradient(145deg, rgba(13, 148, 136, 0.42) 0%, rgba(15, 118, 110, 0.3) 100%);
+  --surface-modal: rgba(12, 24, 31, 0.88);
+
+  /* Specular Hairline Borders & Glass Rim Highlights */
+  --border-subtle: rgba(255, 255, 255, 0.085);
+  --border-medium: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(94, 234, 212, 0.42);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(0, 0, 0, 0.24);
+  --glass-rim-soft: inset 0 1px 0 rgba(255, 255, 255, 0.09);
 
   /* Typography */
-  --text-primary: #ecf7f7;
-  --text-secondary: #a6c4c8;
-  --text-muted: #709399;
+  --text-primary: #f0f9f9;
+  --text-secondary: #9bb8be;
+  --text-muted: #67878f;
 
   /* Semantic States */
   --ok: #2dd4bf;
   --warn: #f59e0b;
   --danger: #f87171;
-  --danger-wash: rgba(248, 113, 113, 0.14);
-  --warn-wash: rgba(245, 158, 11, 0.14);
+  --danger-wash: rgba(248, 113, 113, 0.15);
+  --warn-wash: rgba(245, 158, 11, 0.15);
 
   /* Radii & Shadows */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
-  --glass-blur: blur(22px) saturate(145%);
-  --shadow-float: 0 12px 34px rgba(3, 10, 14, 0.42);
-  --shadow-modal: 0 24px 64px rgba(2, 8, 12, 0.68);
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --glass-blur: blur(28px) saturate(175%);
+  --glass-blur-heavy: blur(36px) saturate(190%);
+  --shadow-float: 0 16px 40px rgba(0, 6, 10, 0.44);
+  --shadow-pill: 0 10px 28px rgba(0, 6, 10, 0.34);
+  --shadow-modal: 0 28px 72px rgba(0, 4, 8, 0.72);
 
-  /* Secret Chat 4x4 Fingerprint Palette (4 bespoke blue-green/slate tones) */
+  /* Secret Chat 4x4 Fingerprint Palette */
   --fp-tone-0: #0b2229;
   --fp-tone-1: #0d9488;
   --fp-tone-2: #2dd4bf;
@@ -68,10 +82,12 @@ body,
   height: 100%;
   overflow: hidden;
   font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.45;
   color: var(--text-primary);
-  /* Transparent so the native LiquidGlass / Mica material shows through the shell. */
   background: transparent;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 #root {
@@ -95,15 +111,27 @@ input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
   outline: 2px solid var(--accent-soft);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 197, 204, 0.22);
-  border-radius: 4px;
+  background: transparent;
+  border-radius: 5px;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+*:hover::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
 }

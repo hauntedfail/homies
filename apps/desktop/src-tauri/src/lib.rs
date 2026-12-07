@@ -12,7 +12,8 @@ use tracing::{error, info, warn};
 
 use crate::config::ShellConfig;
 use crate::ipc::{
-    homies_dispatch, homies_read_secret_media, homies_snapshot, spawn_event_forwarder, ShellState,
+    homies_dispatch, homies_focus_main_window, homies_open_chat_window, homies_read_secret_media,
+    homies_set_window_always_on_top, homies_snapshot, spawn_event_forwarder, ShellState,
 };
 use crate::runtime::EngineRuntime;
 use crate::vibrancy::apply_window_vibrancy;
@@ -23,7 +24,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             homies_snapshot,
             homies_dispatch,
-            homies_read_secret_media
+            homies_read_secret_media,
+            homies_open_chat_window,
+            homies_set_window_always_on_top,
+            homies_focus_main_window
         ])
         .setup(move |app| {
             let config = match app.path().app_local_data_dir() {

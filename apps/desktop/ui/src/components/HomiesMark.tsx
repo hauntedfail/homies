@@ -14,13 +14,13 @@ export function HomiesMark({ size = 32 }: HomiesMarkProps) {
     >
       <defs>
         <linearGradient id="homies-mark-outer" x1="6" y1="6" x2="42" y2="42" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2DD4BF" />
-          <stop offset="55%" stopColor="#14B8A6" />
-          <stop offset="100%" stopColor="#0D9488" />
+          <stop offset="0%" stopColor="#53A6F5" />
+          <stop offset="55%" stopColor="#3390EC" />
+          <stop offset="100%" stopColor="#1C6EC2" />
         </linearGradient>
         <linearGradient id="homies-mark-inner" x1="12" y1="36" x2="36" y2="12" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#0F766E" />
-          <stop offset="100%" stopColor="#5EEAD4" />
+          <stop offset="0%" stopColor="#1C6EC2" />
+          <stop offset="100%" stopColor="#6DB3F2" />
         </linearGradient>
       </defs>
       <rect
@@ -29,7 +29,7 @@ export function HomiesMark({ size = 32 }: HomiesMarkProps) {
         width="40"
         height="40"
         rx="11"
-        fill="rgba(13, 148, 136, 0.14)"
+        fill="rgba(51, 144, 236, 0.14)"
         stroke="url(#homies-mark-outer)"
         strokeWidth="2.2"
       />

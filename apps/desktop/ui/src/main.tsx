@@ -1,12 +1,25 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { isTauriEnvironment } from "./ipc/bridge";
 import "./styles/tokens.css";
 import "./styles/layout.css";
 import "./styles/controls.css";
+import "./styles/sidebar.css";
 import "./styles/components.css";
 import "./styles/panels.css";
 import "./styles/media.css";
+
+try {
+  const storedTheme = window.localStorage.getItem("homies-theme");
+  document.documentElement.dataset.theme = storedTheme === "dark" ? "dark" : "light";
+} catch {
+  document.documentElement.dataset.theme = "light";
+}
+
+if (isTauriEnvironment()) {
+  document.documentElement.dataset.nativeVibrancy = "true";
+}
 
 const container = document.getElementById("root");
 if (container) {

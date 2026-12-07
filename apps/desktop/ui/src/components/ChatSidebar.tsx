@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { ChatList, ChatSummary, CoreCommand, TopicView } from "../types/core";
-import { IconLock, IconSearch } from "./Icons";
+import { IconLock, IconPopOut, IconSearch } from "./Icons";
 
 interface ChatSidebarProps {
   chats: ChatSummary[];
@@ -11,7 +11,20 @@ interface ChatSidebarProps {
   degradedBotChats: number[];
   onSelectTopic: (chatId: number, threadId: number) => void;
   onOpenPalette: () => void;
+  onPopOutChat?: (chatId: number, title: string) => void;
   onDispatch: (command: CoreCommand) => Promise<void>;
+}
+
+function avatarHueClass(chatId: number): string {
+  return `hue-${Math.abs(chatId) % 6}`;
+}
+
+function formatChatTime(unixSecs?: number | null): string {
+  if (!unixSecs) return "";
+  const date = new Date(unixSecs * 1000);
+  const hh = String(date.getUTCHours()).padStart(2, "0");
+  const mm = String(date.getUTCMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
 }
 
 function matchesFolder(chat: ChatSummary, list: ChatList): boolean {
@@ -40,6 +53,7 @@ export function ChatSidebar({
   degradedBotChats,
   onSelectTopic,
   onOpenPalette,
+  onPopOutChat,
   onDispatch,
 }: ChatSidebarProps) {
   const [filter, setFilter] = useState("");
@@ -79,57 +93,91 @@ export function ChatSidebar({
   };
 
   return (
-    <section className="glass-pane" aria-label="Chats and Topics">
+    <section className="pane-sidebar" aria-label="Chats and Topics">
       <div className="pane-header">
-        <h2 className="pane-title">Messages</h2>
-        <button type="button" className="glass-pill-btn" onClick={onOpenPalette}>
-          ⌘K
-        </button>
-      </div>
-
-      <div className="chat-search-wrap">
-        <IconSearch size={14} className="chat-search-icon" />
-        <input
-          aria-label="Filter chats"
-          className="input chat-search-input"
-          placeholder="Search conversations..."
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-      </div>
-
-      <nav className="scroll-region" aria-label="Chat list" style={{ paddingTop: 4 }}>
-        {visibleChats.map((chat) => (
+        <div className="sidebar-search-bar">
+          <div className="chat-search-wrap">
+            <IconSearch size={14} className="chat-search-icon" />
+            <input
+              aria-label="Filter chats"
+              className="input chat-search-input"
+              placeholder="Search"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
           <button
-            key={chat.id}
             type="button"
-            aria-current={chat.id === openChatId ? "true" : undefined}
-            className={chat.id === openChatId ? "chat-row active" : "chat-row"}
-            onClick={() => void onDispatch({ command: "open_chat", chat_id: chat.id })}
+            className="kbd-trigger"
+            title="Quick Switcher & Commands (Cmd/Ctrl+K)"
+            onClick={onOpenPalette}
           >
-            <div className={chat.is_secret ? "chat-avatar secret" : "chat-avatar"}>
-              {chat.is_secret ? <IconLock size={15} /> : chatMonogram(chat.title)}
-            </div>
-            <div className="chat-row-body">
-              <div className="row-between" style={{ gap: 6 }}>
-                <div className="row" style={{ gap: 5, minWidth: 0 }}>
-                  {chat.is_secret && <span className="pill-micro pill-accent">[E2EE]</span>}
-                  <span className="chat-row-title">{chat.title}</span>
-                </div>
-                <div className="row" style={{ gap: 4, flexShrink: 0 }}>
-                  {chat.unread_count > 0 && chat.id !== openChatId && (
-                    <span className="unread-pill">{chat.unread_count}</span>
+            ⌘K
+          </button>
+        </div>
+      </div>
+
+      <nav className="chat-list-scroll" aria-label="Chat list">
+        {visibleChats.map((chat) => {
+          const timeLabel = formatChatTime(chat.last_message_date);
+          return (
+            <div key={chat.id} className="chat-row-shell">
+              <button
+                type="button"
+                aria-current={chat.id === openChatId ? "true" : undefined}
+                className={chat.id === openChatId ? "chat-row active" : "chat-row"}
+                onClick={() => void onDispatch({ command: "open_chat", chat_id: chat.id })}
+              >
+                <div className={`chat-avatar ${avatarHueClass(chat.id)}`}>
+                  {chatMonogram(chat.title)}
+                  {chat.is_secret && (
+                    <span className="chat-avatar-lock" aria-hidden="true">
+                      <IconLock size={10} />
+                    </span>
                   )}
                 </div>
-              </div>
-              <div className="chat-row-preview">
-                {chat.draft_text ? `Draft: ${chat.draft_text}` : (chat.last_message_preview ?? "No messages")}
-              </div>
+                <div className="chat-row-body">
+                  <div className="chat-row-top">
+                    <div className="chat-row-title-wrap">
+                      {chat.is_secret && <span className="status-tag accent">[E2EE]</span>}
+                      <span className="chat-row-title">{chat.title}</span>
+                    </div>
+                    {timeLabel && <span className="chat-row-time">{timeLabel}</span>}
+                  </div>
+                  <div className="chat-row-bottom">
+                    <div className="chat-row-preview">
+                      {chat.draft_text ? (
+                        <>
+                          <span className="chat-row-draft-prefix">Draft: </span>
+                          {chat.draft_text}
+                        </>
+                      ) : (
+                        (chat.last_message_preview ?? "No messages")
+                      )}
+                    </div>
+                    {chat.unread_count > 0 && chat.id !== openChatId && (
+                      <span className="unread-pill">{chat.unread_count}</span>
+                    )}
+                  </div>
+                </div>
+              </button>
+              {onPopOutChat && (
+                <button
+                  type="button"
+                  className="chat-row-popout"
+                  data-testid={`popout-chat-${chat.id}`}
+                  aria-label="Pop out to Floating Window"
+                  title={`Open ${chat.title} in Floating Window`}
+                  onClick={() => onPopOutChat(chat.id, chat.title)}
+                >
+                  <IconPopOut size={13} />
+                </button>
+              )}
             </div>
-          </button>
-        ))}
+          );
+        })}
         {visibleChats.length === 0 && (
-          <span className="pane-subtitle" style={{ padding: "8px 6px" }}>
+          <span className="pane-subtitle" style={{ padding: "8px 10px" }}>
             No conversations in this list.
           </span>
         )}

@@ -43,16 +43,15 @@ export function InChatSearchBar({
   if (!open) return null;
 
   return (
-    <div className="pane-header" role="search" aria-label="In-chat message search">
+    <div className="timeline-subbar" role="search" aria-label="In-chat message search">
       <input
         autoFocus
         aria-label="Search in chat"
         className="input"
-        placeholder="Search messages in this chat (900ms debounce)..."
+        placeholder="Search messages in this conversation..."
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
-      <span className="badge">900ms</span>
       <button type="button" className="btn btn-ghost" onClick={onClose}>
         Close
       </button>

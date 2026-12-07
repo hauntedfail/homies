@@ -24,7 +24,7 @@ Homies is a lightweight, privacy-first, cross-platform unofficial Telegram deskt
 - Write all repository prose, comments, docs, and commits in plain English.
 - Keep source files under 450 lines; split cohesive modules cleanly.
 - Never commit secrets, `.env`, API credentials, or hardcoded user-profile paths.
-- Never render circular status dots (`rounded-full` status badges/dots); use crisp typographic/geometric indicators and bespoke blue-green (`#0D9488` / `#14B8A6`) design tokens.
+- Never render circular status dots (`rounded-full` status badges/dots); use crisp typographic/geometric indicators and the design tokens defined in `DESIGN.md` (current accent: Telegram Blue `#3390EC`, light theme first).
 - Never call TDLib `saveApplicationLogEvent`; always set `ignore_inline_thumbnails=true`, `disable_network_statistics=true`, `disable_top_chats=true`, `use_pfs=true`.
 - Keep channel Official Sponsored Messages displayed unmodified per Telegram API ToS 3.3.
 - Keep `homies-core` 100% testable offline via mock `TdTransport` and mock WS servers.

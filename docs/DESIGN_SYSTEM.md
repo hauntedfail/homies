@@ -1,68 +1,79 @@
 # Homies Design System Specification
 
-## 1. Visual Direction & Native OS Material Philosophy
+Canonical machine-readable design tokens and WCAG-verified pairings live in `DESIGN.md` at the repository root. This document defines the architectural rules for the desktop shell (`apps/desktop/src-tauri`) and frontend (`apps/desktop/ui`).
 
-Homies is a lightweight, privacy-first Telegram desktop client and dual-plane Hermes Agent console styled after Swift-native macOS Telegram rather than generic web-wrapper chat apps.
+## 1. Visual Direction: Authentic macOS Telegram Parity
 
-- **True OS translucency:** Root HTML/body backgrounds stay transparent so native OS materials show through cleanly:
-  - **macOS 26+:** `NSGlassEffectView` (`LiquidGlass`) with fallback to `NSVisualEffectView` on older macOS releases.
-  - **Windows 11:** `Mica` backdrop exclusively (explicitly avoiding Windows 11 `Acrylic`/`Blur` due to `22621+` drag/resize performance regressions).
-- **Floating chrome geometry:** Sidebar, chat list, conversation timeline, composer, and Hermes Agent console sit as distinct translucent panels separated by crisp `1px` translucent hairline borders (`--border-subtle`, `--border-medium`, `--border-strong`) with restrained radii (`8px`–`20px`) and airy padding.
-- **100% bundled local assets:** Zero remote fonts, zero CDNs, zero third-party script or iframe origins. Typography relies on native OS system font stacks (`SF Pro`, `Segoe UI Variable`, `SF Mono`, `Cascadia Mono`).
+Homies is a privacy-first Telegram desktop client and dual-plane Hermes Agent console designed to feel indistinguishable from Swift/AppKit Telegram for macOS with a Telegram Blue accent identity and switchable light and dark themes.
 
-## 2. Bespoke Blue-Green Color & Surface Tokens
+- **Edge-to-edge split view:** The far-left folder rail (`72px`), conversation sidebar (`304px`), conversation timeline (`1fr`), and optional Hermes Agent console (`360px`–`420px`) meet flush along crisp `1px` hairlines (`--separator`). Panes are never rendered as floating rounded islands separated by outer gutters.
+- **Unified chrome alignment:** Sidebar search header, chat header, and Hermes console header all lock to `52px` (`--chrome-height`). Telegram and Hermes composers dock cleanly in normal flex flow at the bottom edge with identical heights and `1px` top hairlines, preventing message overlap or clipping.
+- **Floating Chat Windows (multi-window pop-out):** "Floating" refers to Telegram macOS's feature that opens a specific conversation in an independent native window (`chat-<id>` via Tauri v2 `WebviewWindowBuilder`) with optional Always-on-Top pinning, synchronized live with the shared `EngineRuntime`.
+- **Native OS vibrancy & zero external assets:** Tauri applies native macOS `LiquidGlass`/`HudWindow` or Windows 11 `Mica` (never legacy Windows Acrylic/Blur). All fonts rely on OS system stacks (`SF Pro`, `Segoe UI Variable`, `SF Mono`, `Cascadia Mono`) with zero remote requests.
 
-All color and material tokens are defined in `apps/desktop/ui/src/styles/tokens.css`:
+## 2. Switchable Light / Dark Surfaces & Telegram Blue Accent
 
-- **Primary Blue-Green Accents:**
-  - `--accent`: `#0d9488`
-  - `--accent-bright`: `#14b8a6`
-  - `--accent-soft`: `#2dd4bf`
-  - `--accent-deep`: `#0f766e`
-  - `--accent-wash`: `rgba(20, 184, 166, 0.14)`
-  - `--accent-border`: `rgba(45, 212, 191, 0.34)`
-- **Slate-Glass Surfaces:**
-  - `--surface-rail`: `rgba(12, 24, 30, 0.68)`
-  - `--surface-panel`: `rgba(15, 30, 38, 0.58)`
-  - `--surface-elevated`: `rgba(21, 41, 51, 0.74)`
-  - `--surface-card`: `rgba(24, 47, 58, 0.62)`
-  - `--surface-input`: `rgba(9, 19, 24, 0.66)`
-  - `--surface-bubble-in`: `rgba(25, 48, 59, 0.72)`
-  - `--surface-bubble-out`: blue-green tinted translucent gradient
-  - `--surface-modal`: `rgba(13, 27, 34, 0.92)`
-- **Semantic States:**
-  - `--ok`: `#2dd4bf`
-  - `--warn`: `#f59e0b`
-  - `--danger`: `#f87171`
-- **Secret Chat 4x4 Fingerprint Grid Palette:**
-  - `--fp-tone-0` (`#0b2229`), `--fp-tone-1` (`#0d9488`), `--fp-tone-2` (`#2dd4bf`), `--fp-tone-3` (`#99f6e4`).
+All CSS custom properties are defined in `apps/desktop/ui/src/styles/tokens.css`:
 
-## 3. Brand Mark & Anti-Slop Rules
+- **Light Theme (default):**
+  - `--bg-window`: `#f5f5f7`
+  - `--bg-rail`: `#e9ebee`
+  - `--bg-sidebar` / `--bg-chrome`: `#ffffff`
+  - `--bg-canvas`: `#e6ebf0`
+  - `--bg-console`: `#f7f8fa`
+  - `--bg-elevated`: `#ffffff`
+  - `--bg-bubble-in`: `#ffffff` (soft drop shadow, no stroke)
+  - `--bg-bubble-out`: `#cbe3fd` (dark text)
+- **Dark Theme (rail toggle, persisted as `homies-theme`):**
+  - `--bg-window`: `#111214`
+  - `--bg-rail`: `#141619`
+  - `--bg-sidebar` / `--bg-chrome`: `#181a1f`
+  - `--bg-canvas`: `#111317`
+  - `--bg-console`: `#15171c`
+  - `--bg-elevated`: `#20242b`
+  - `--bg-bubble-in`: `#22262f`
+  - `--bg-bubble-out`: `#2b5278`
+- **Telegram Blue Accent (selection, outgoing bubbles, unread pills, links, primary CTAs):**
+  - `--accent`: `#3390ec`
+  - `--accent-hover`: `#53a6f5`
+  - `--accent-solid` / `--accent-solid-hover`: `#2374cc` / `#1c6ec2` (filled controls and selected rows that carry white labels at WCAG AA)
+  - `--accent-text`: `#6db3f2` on dark, `#1a66b5` on light
+  - `--accent-wash`: `rgba(51, 144, 236, 0.14)`
+  - `--accent-border`: `rgba(83, 166, 245, 0.38)`
+- **Separated Semantic States:**
+  - `--ok`: `#34d399` on dark, `#0f7a4a` on light (connected / completed — distinct from brand blue)
+  - `--warn`: `#f59e0b` on dark, `#b45309` on light (approval / running / kill-switch / degraded)
+  - `--danger`: `#f87171` on dark, `#dc2626` on light (errors / draft emphasis / destructive actions)
+- **Theme-Aware Overlays:** `--fill-1` / `--fill-2` / `--fill-3` (tonal fills), `--inset` (code, quote, and media wells), `--scrim` (modal backdrop), `--bubble-in-shadow` / `--bubble-out-shadow`, and `--bubble-out-text` / `--bubble-out-meta` / `--bubble-out-link`. Component styles never hard-code white or black alpha values. `--on-media-*` and the lightbox stage stay dark in both themes.
+- **Secret Chat 4x4 Fingerprint Palette:**
+  - `--fp-tone-0` (`#14202e`), `--fp-tone-1` (`#1c6ec2`), `--fp-tone-2` (`#3390ec`), `--fp-tone-3` (`#a9d1f9`).
 
-- **Bespoke SVG Mark:** `apps/desktop/ui/src/components/HomiesMark.tsx` renders Homies' custom geometric interlocking frame in blue-green gradients (also used as the source for desktop application icons in `apps/desktop/src-tauri/icons/`).
-- **Zero Circular Status Dots:** Enforced statically via `.birkin/config.yaml` (`no-rounded-full-status-dots`). Connection, Dual-Plane health, Secret Chat E2EE state, and agent status MUST use crisp typographic labels (`READY`, `E2EE`, `LIVE`, `DEGRADED`, `OFFLINE`), hairline vertical accent bars, or sharp geometric badges.
-- **No Unnecessary Chrome:** Voice/video call buttons, standalone contacts tabs, stories strips, and gifts panels are intentionally omitted.
+## 3. Anti-Slop & Legibility Rules
+
+- **Bespoke Brand Mark:** `apps/desktop/ui/src/components/HomiesMark.tsx` renders Homies' interlocking geometric mark (source for desktop icons in `apps/desktop/src-tauri/icons/`).
+- **Zero Circular Status Dots:** Enforced statically via `.birkin/config.yaml` (`no-rounded-full-status-dots`). Connection, Dual-Plane health, E2EE, and agent states use typographic labels or crisp vertical/square accent bars.
+- **11px Minimum Typography:** No microscopic 9px status widgets inside narrow rails. Dual-Plane health lives behind a compact rail status trigger that opens a clear popover.
+- **Flat Section Hierarchy:** Avoid card-inside-card border nesting. Use `1px` hairline dividers, spacing, and subtle tonal fill steps instead of stroked boxes.
+- **Uniform Circular Avatars:** All conversation avatars (including Secret Chats, marked with a subtle lock badge) use uniform circles (`50%`) with deterministic muted hues.
+- **Spoiler Privacy:** Quoted reply previews automatically mask spoiler entity ranges so hidden spoilers never leak in plaintext.
 
 ## 4. Interaction, Accessibility & Compliance Surfaces
 
 - **Keyboard-First Navigation:**
-  - `Cmd/Ctrl+K` opens the Quick Switcher & Command Palette (chats, Secret Chats, topics, Hermes sisters, and privacy actions).
-  - `Ctrl+F` opens the in-chat search overlay with a `900ms` debounce before querying TDLib.
-  - `/` opens the slash-command popover inside the composer.
-  - Every interactive element carries visible `:focus-visible` outlines (`2px solid var(--accent-soft)`).
-- **Japanese / CJK IME Composition Safety:**
-  - Both Telegram and Hermes composers enforce `useImeGuard` (`compositionStart`, `compositionEnd`, `nativeEvent.isComposing`, `keyCode === 229`) so pressing Enter to confirm IME candidates never prematurely sends a message.
-- **Privacy & Telegram API ToS Surfaces:**
-  - Auth screen prominently displays the Unofficial Client Disclosure (ToS 2.2) and exposes Pre-Auth Proxy (SOCKS5/HTTP/MTProxy) and Network Kill-Switch controls prior to login.
-  - Secret Chats show `[E2EE SINGLE-DEVICE]` header controls, self-destruct TTL selector, 4x4 visual key fingerprint modal, encrypted vaulted media indicators, and destructive `Close & Shred` confirmation.
-  - Channels render official `SponsoredMessage` cards unmodified (ToS 3.3) with explicit `Sponsored` attribution.
-- **Dual-Plane Agent Console:**
-  - Plane A (Telegram) and Plane B (Hermes `hermes-gateway-v1`) surface independent health strips and error banners so failure in one plane never obscures or disrupts the other.
-  - Streaming reasoning (`<tg-thinking>` / `thinking.delta`) renders in collapsible accordions alongside chronological tool calls and interactive `srq-<n>` approval/clarify/sudo/secret cards.
+  - `Cmd/Ctrl+K` opens the Quick Switcher & Command Palette (chats, Secret Chats, topics, Hermes sisters, Floating Window pop-out, and privacy controls).
+  - `Ctrl+F` opens the docked in-chat search bar (`900ms` debounce).
+  - `/` opens the composer slash-command menu.
+  - Visible `:focus-visible` outlines (`2px solid var(--accent-hover)`) and `@media (prefers-reduced-motion: reduce)` guards apply globally.
+- **CJK / Japanese IME Safety:** Both Telegram and Hermes composers use `useImeGuard` (`compositionStart`, `compositionEnd`, `nativeEvent.isComposing`, `keyCode === 229`).
+- **Telegram API ToS & Privacy Surfaces:**
+  - Auth screen surfaces the Unofficial Client Disclosure (ToS 2.2) plus Pre-Auth Proxy and Network Kill-Switch.
+  - Secret Chats retain `[E2EE SINGLE-DEVICE]` header indicator, TTL selector, 4x4 visual key fingerprint modal, vaulted media indicators, and two-step `Close & Shred` confirmation.
+  - Channels render official `SponsoredMessage` cards unmodified (ToS 3.3).
 
-## 5. UI Verification Gate
+## 5. Verification Gates
 
-Every UI change must pass `pnpm --dir apps/desktop/ui run verify:ui`, which executes:
-1. Strict TypeScript check (`tsc --noEmit`),
-2. Full Vitest + React Testing Library + jsdom behavioral suite (`vitest run` covering IME safety, Secret Chat fingerprint/TTL/shredding, Channel Sponsored Messages, Dual-Plane Hermes approvals, `Cmd/Ctrl+K`, and 900ms debounced `Ctrl+F`), and
-3. Production Vite bundle compilation (`vite build`) verified free of remote URLs.
+Every change must pass:
+1. `npx -y -p @google/design.md designmd lint DESIGN.md` (token integrity & WCAG contrast),
+2. `pnpm --dir apps/desktop/ui run verify:ui` (`tsc --noEmit`, Vitest suite, `vite build`),
+3. `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`, and
+4. Rendered browser screenshot inspection across Telegram, Split, and Floating Chat Window views.

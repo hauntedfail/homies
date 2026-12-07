@@ -69,16 +69,20 @@ export function AgentConsole({
     }
   };
 
+  const liveCount = agents.filter((a) => a.connected).length;
+
   return (
-    <section className="glass-pane" aria-label="Hermes Agent Console">
+    <section className="pane-console" aria-label="Hermes Agent Console">
       <header className="pane-header">
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row" style={{ gap: 8, minWidth: 0 }}>
           <h2 className="pane-title">Hermes</h2>
-          <span className="pane-subtitle" style={{ fontSize: 11.5 }}>Direct</span>
+          <span className={liveCount > 0 ? "status-tag ok" : "status-tag"}>
+            {liveCount}/{agents.length} Live
+          </span>
         </div>
         <button
           type="button"
-          className="glass-pill-btn"
+          className="btn btn-ghost"
           aria-expanded={drawerOpen}
           onClick={() => setDrawerOpen((v) => !v)}
         >
@@ -86,9 +90,9 @@ export function AgentConsole({
         </button>
       </header>
 
-      <div className="scroll-region" style={{ gap: 2 }}>
+      <div className="console-scroll">
         {planeError && (
-          <div className="banner-alert" role="alert" data-testid="plane-b-error" style={{ marginBottom: 8 }}>
+          <div className="banner-alert" role="alert" data-testid="plane-b-error" style={{ marginBottom: 10 }}>
             <span>
               <strong>Plane B (Hermes):</strong> {planeError}
             </span>
@@ -98,7 +102,7 @@ export function AgentConsole({
           </div>
         )}
 
-        <div className="segmented-bar" role="tablist" aria-label="Hermes sister agents" style={{ marginBottom: 6 }}>
+        <div className="segmented-bar" role="tablist" aria-label="Hermes sister agents">
           {agents.map((item) => (
             <button
               key={item.agent_id}
@@ -113,28 +117,34 @@ export function AgentConsole({
           ))}
         </div>
 
-        {drawerOpen && <AgentEndpointDrawer agents={agents} onDispatch={onDispatch} />}
+        {drawerOpen && (
+          <div className="agent-section">
+            <AgentEndpointDrawer agents={agents} onDispatch={onDispatch} />
+          </div>
+        )}
 
         {!agent ? (
-          <span className="pane-subtitle">
-            No Hermes endpoints registered. Open Endpoints to register a gateway.
-          </span>
+          <div className="agent-section first">
+            <span className="pane-subtitle">
+              No Hermes endpoints registered. Open Endpoints to register a gateway.
+            </span>
+          </div>
         ) : (
           <>
-            <div className="agent-section" style={{ paddingTop: 4 }}>
+            <div className="agent-section first">
               <div className="row-between">
-                <span className="pane-subtitle" style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>
+                <span className="meta-text" style={{ fontFamily: "var(--font-mono)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {agent.role_tag ? `${agent.role_tag} · ` : ""}
                   {agent.profile || "default"}
                   {agent.session_id ? ` · ${agent.session_id}` : ""}
                 </span>
-                <div className="row" style={{ gap: 6 }}>
+                <div className="row" style={{ gap: 6, flexShrink: 0 }}>
                   {agent.run_status && (
                     <span
                       className={
                         agent.run_status.toLowerCase() === "running"
-                          ? "badge badge-warn"
-                          : "pill-micro pill-accent"
+                          ? "status-tag warn"
+                          : "status-tag accent"
                       }
                     >
                       {agent.run_status.toUpperCase()}
@@ -142,7 +152,7 @@ export function AgentConsole({
                   )}
                   <button
                     type="button"
-                    className="glass-pill-btn"
+                    className="btn btn-ghost"
                     onClick={() =>
                       void onDispatch(
                         agent.connected
@@ -158,7 +168,7 @@ export function AgentConsole({
             </div>
 
             {agent.last_error && (
-              <div className="banner-alert" role="alert" data-testid="agent-last-error">
+              <div className="banner-alert" role="alert" data-testid="agent-last-error" style={{ marginBottom: 8 }}>
                 <span>{agent.last_error}</span>
               </div>
             )}
@@ -173,9 +183,16 @@ export function AgentConsole({
               </div>
             ))}
 
+            <div className="agent-section" aria-label="Live agent output">
+              <span className="section-heading">Output</span>
+              <div className="stream-output" data-testid="agent-streaming-text">
+                {agent.streaming_text || "Waiting for message deltas."}
+              </div>
+            </div>
+
             <div className="agent-section">
               <div className="row-between">
-                <span className="pane-subtitle" style={{ fontWeight: 600 }}>Reasoning</span>
+                <span className="section-heading">Reasoning</span>
                 <button
                   type="button"
                   className="btn btn-ghost"
@@ -193,15 +210,8 @@ export function AgentConsole({
               )}
             </div>
 
-            <div className="agent-section" aria-label="Live agent output">
-              <span className="pane-subtitle" style={{ fontWeight: 600 }}>Output</span>
-              <div className="stream-output" data-testid="agent-streaming-text">
-                {agent.streaming_text || "Waiting for message deltas."}
-              </div>
-            </div>
-
             <div className="agent-section" aria-label="Tool timeline">
-              <span className="pane-subtitle" style={{ fontWeight: 600 }}>
+              <span className="section-heading">
                 Tools ({agent.tool_events.length})
               </span>
               {agent.tool_events.map((event) => (
@@ -215,18 +225,18 @@ export function AgentConsole({
                     <span
                       className={
                         event.is_error
-                          ? "badge badge-danger"
+                          ? "status-tag danger"
                           : !event.completed
-                            ? "badge badge-warn"
-                            : "pill-micro pill-accent"
+                            ? "status-tag warn"
+                            : "status-tag ok"
                       }
                     >
                       {toolPhase(event)}
                     </span>
                   </div>
-                  <code className="inline-code">{compactJson(event.arguments)}</code>
+                  <div className="tool-mono-line">{compactJson(event.arguments)}</div>
                   {event.completed && compactJson(event.output) && (
-                    <span className="pane-subtitle">Result: {compactJson(event.output)}</span>
+                    <span className="meta-text">Result: {compactJson(event.output)}</span>
                   )}
                 </div>
               ))}
@@ -249,31 +259,33 @@ export function AgentConsole({
       </div>
 
       {agent && (
-        <div className="composer-bar" style={{ margin: "6px 10px 10px" }}>
+        <div className="composer-bar">
           <div className="composer-input-row">
-            <textarea
-              aria-label="Agent message composer"
-              className="composer-textarea"
-              rows={1}
-              disabled={!agent.connected}
-              placeholder={
-                agent.connected
-                  ? `Ask ${agent.display_name}...`
-                  : "Connect this agent to send messages."
-              }
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              {...ime.compositionProps}
-              onKeyDown={handleKeyDown}
-            />
+            <div className="composer-pill">
+              <textarea
+                aria-label="Agent message composer"
+                className="composer-textarea"
+                rows={1}
+                disabled={!agent.connected}
+                placeholder={
+                  agent.connected
+                    ? `Ask ${agent.display_name}...`
+                    : "Connect this agent to send messages."
+                }
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                {...ime.compositionProps}
+                onKeyDown={handleKeyDown}
+              />
+            </div>
             <button
               type="button"
-              className={draft.trim() && agent.connected ? "icon-circle-btn accent" : "icon-circle-btn"}
+              className={draft.trim() && agent.connected ? "icon-btn send-ready" : "icon-btn send-idle"}
               aria-label="Send to Agent"
               disabled={!agent.connected}
               onClick={() => void sendMessage()}
             >
-              <IconSend size={15} />
+              <IconSend size={17} />
             </button>
           </div>
         </div>

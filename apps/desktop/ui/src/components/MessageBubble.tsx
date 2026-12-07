@@ -1,11 +1,13 @@
 import type { LightboxMedia } from "../state/useHomiesStore";
 import type { CoreCommand, MediaFileView, Message } from "../types/core";
 import { FormattedTextView } from "./FormattedTextView";
+import { IconChecks } from "./Icons";
 import { MediaAttachmentView } from "./MediaAttachmentView";
 
 interface MessageBubbleProps {
   message: Message;
   isSecretChat: boolean;
+  replyAuthor?: string | null;
   replyPreview?: string | null;
   mediaFiles: Record<string, MediaFileView>;
   resolveMediaUrl: (localPath: string) => Promise<string>;
@@ -14,6 +16,13 @@ interface MessageBubbleProps {
   onReply: (message: Message) => void;
   onEdit: (message: Message) => void;
   onDispatch: (command: CoreCommand) => Promise<void>;
+}
+
+function displayReactionGlyph(raw: string): string {
+  if (raw === "+1") return "👍";
+  if (raw === "OK") return "👌";
+  if (raw === "heart") return "❤️";
+  return raw;
 }
 
 function formatClock(unixSecs: number): string {
@@ -26,6 +35,7 @@ function formatClock(unixSecs: number): string {
 export function MessageBubble({
   message,
   isSecretChat,
+  replyAuthor,
   replyPreview,
   mediaFiles,
   resolveMediaUrl,
@@ -37,7 +47,7 @@ export function MessageBubble({
 }: MessageBubbleProps) {
   if (message.content.kind === "screenshot_taken") {
     return (
-      <div className="msg-service" role="status">
+      <div className="msg-service security-alert" role="status">
         Peer captured a screenshot in this Secret Chat
       </div>
     );
@@ -105,8 +115,16 @@ export function MessageBubble({
                   })
                 }
               >
-                <span>{opt.text}</span>
-                <span className="pane-subtitle">
+                <span
+                  className="poll-option-fill"
+                  style={{ width: `${Math.max(0, Math.min(100, opt.vote_percentage))}%` }}
+                  aria-hidden="true"
+                />
+                <span className="poll-option-label">
+                  {opt.is_chosen ? "✓ " : ""}
+                  {opt.text}
+                </span>
+                <span className="poll-option-stat">
                   {opt.voter_count} ({opt.vote_percentage}%)
                 </span>
               </button>
@@ -159,67 +177,21 @@ export function MessageBubble({
     .filter(Boolean)
     .join(" ");
 
+  const hasInlineKeyboard = message.reply_markup?.kind === "inline_keyboard";
+  const groupClass = message.is_outgoing ? "msg-group outgoing" : "msg-group";
+
   return (
-    <article className={bubbleClass}>
-      {replyPreview && <div className="msg-reply-bar">Replying to: {replyPreview}</div>}
+    <div className={groupClass}>
+      <article className={bubbleClass}>
+        {replyPreview && (
+          <div className="msg-reply-bar">
+            {replyAuthor && <span className="msg-reply-author">{replyAuthor}</span>}
+            <span className="msg-reply-snippet">{replyPreview}</span>
+          </div>
+        )}
 
-      {renderContent()}
+        {renderContent()}
 
-      {message.reply_markup?.kind === "inline_keyboard" && (
-        <div className="inline-kb-grid">
-          {message.reply_markup.rows.map((row, rIdx) => (
-            <div key={rIdx} className="inline-kb-row">
-              {row.map((btn, bIdx) => (
-                <button
-                  key={bIdx}
-                  type="button"
-                  className="inline-kb-btn"
-                  onClick={() => {
-                    if (btn.kind === "callback") {
-                      void onDispatch({
-                        command: "click_inline_button",
-                        chat_id: message.chat_id,
-                        message_id: message.id,
-                        payload_base64: btn.data,
-                      });
-                    }
-                  }}
-                >
-                  {btn.text}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {message.reactions.length > 0 && (
-        <div className="row-wrap">
-          {message.reactions.map((r) => (
-            <button
-              key={r.emoji}
-              type="button"
-              className={r.is_chosen ? "reaction-pill chosen" : "reaction-pill"}
-              onClick={() =>
-                void onDispatch({
-                  command: "toggle_reaction",
-                  chat_id: message.chat_id,
-                  message_id: message.id,
-                  emoji: r.emoji,
-                  add: !r.is_chosen,
-                })
-              }
-            >
-              {r.emoji} {r.total_count}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="msg-meta">
-        <span>
-          {formatClock(message.date)} {message.edit_date > 0 ? "(edited)" : ""}
-        </span>
         <div className="msg-actions">
           <button
             type="button"
@@ -287,7 +259,73 @@ export function MessageBubble({
             Delete
           </button>
         </div>
-      </div>
-    </article>
+
+        <div className="msg-footer">
+          {message.reactions.length > 0 && (
+            <div className="row-wrap" style={{ gap: 4 }}>
+              {message.reactions.map((r) => (
+                <button
+                  key={r.emoji}
+                  type="button"
+                  className={r.is_chosen ? "reaction-pill chosen" : "reaction-pill"}
+                  onClick={() =>
+                    void onDispatch({
+                      command: "toggle_reaction",
+                      chat_id: message.chat_id,
+                      message_id: message.id,
+                      emoji: r.emoji,
+                      add: !r.is_chosen,
+                    })
+                  }
+                >
+                  <span>{displayReactionGlyph(r.emoji)}</span>
+                  <span className="reaction-count">{r.total_count}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="msg-meta">
+            <span>
+              {message.edit_date > 0 ? "edited · " : ""}
+              {formatClock(message.date)}
+            </span>
+            {message.is_outgoing && (
+              <span className="msg-check-icon" aria-hidden="true">
+                <IconChecks size={13} />
+              </span>
+            )}
+          </div>
+        </div>
+      </article>
+
+      {hasInlineKeyboard && message.reply_markup?.kind === "inline_keyboard" && (
+        <div className="inline-kb-grid">
+          {message.reply_markup.rows.map((row, rIdx) => (
+            <div key={rIdx} className="inline-kb-row">
+              {row.map((btn, bIdx) => (
+                <button
+                  key={bIdx}
+                  type="button"
+                  className="inline-kb-btn"
+                  onClick={() => {
+                    if (btn.kind === "callback") {
+                      void onDispatch({
+                        command: "click_inline_button",
+                        chat_id: message.chat_id,
+                        message_id: message.id,
+                        payload_base64: btn.data,
+                      });
+                    }
+                  }}
+                >
+                  {btn.text}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

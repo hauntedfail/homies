@@ -130,6 +130,37 @@ fn default_capability_targets_main_window_only() {
 }
 
 #[test]
+fn chat_window_capability_targets_chat_windows_with_minimal_permissions() {
+    let cap_path = crate_dir().join("capabilities/chat-window.json");
+    assert!(cap_path.is_file(), "capabilities/chat-window.json must exist");
+    let cap = read_json(&cap_path);
+
+    let windows: Vec<&str> = cap["windows"]
+        .as_array()
+        .expect("capabilities.windows must be an array")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(windows, vec!["chat-*"]);
+
+    let permissions: Vec<&str> = cap["permissions"]
+        .as_array()
+        .expect("capabilities.permissions must be an array")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(permissions.contains(&"core:default"));
+    assert!(permissions.contains(&"core:event:default"));
+    assert!(permissions.contains(&"core:window:default"));
+
+    assert_eq!(homies_desktop::ipc::floating_window_label(1001), "chat-1001");
+    assert_eq!(
+        homies_desktop::ipc::floating_window_label(-1001892604520),
+        "chat-n1001892604520"
+    );
+}
+
+#[test]
 fn telegram_credentials_redacts_api_hash_in_debug() {
     let raw_hash = "synthetic-test-hash-9f8e7d6c5b4a";
     let creds = TelegramCredentials::new(424_242, raw_hash).expect("valid credentials");

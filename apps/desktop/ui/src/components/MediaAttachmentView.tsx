@@ -31,6 +31,16 @@ function formatDuration(secs: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+function formatDocumentType(mimeType: string, fileName: string): string {
+  const dot = fileName.lastIndexOf(".");
+  if (dot > 0 && dot < fileName.length - 1) {
+    return fileName.slice(dot + 1).toUpperCase();
+  }
+  if (!mimeType || mimeType === "application/octet-stream") return "FILE";
+  const slash = mimeType.indexOf("/");
+  return (slash >= 0 ? mimeType.slice(slash + 1) : mimeType).toUpperCase();
+}
+
 function parseWaveformBars(raw: string): number[] {
   const bars: number[] = [];
   for (let i = 0; i < 24; i++) {
@@ -153,7 +163,6 @@ export function MediaAttachmentView({
                 src={resolvedUrl}
                 alt={captionText || `Photo #${content.file_id}`}
                 className={veiled ? "media-img spoiler-blurred" : "media-img"}
-                loading="lazy"
               />
               {veiled && <span className="media-spoiler-pill">Reveal Photo Spoiler</span>}
             </button>
@@ -167,11 +176,11 @@ export function MediaAttachmentView({
           <div className="media-download-card">
             <span className="pane-subtitle">Photo #{content.file_id}</span>
             {mediaFile?.is_downloading_active ? (
-              <button type="button" className="glass-pill-btn" onClick={cancelDownload}>
+              <button type="button" className="btn" onClick={cancelDownload}>
                 Cancel ({progressPct}%)
               </button>
             ) : (
-              <button type="button" className="glass-pill-btn" onClick={requestDownload}>
+              <button type="button" className="btn" onClick={requestDownload}>
                 <IconDownload size={13} /> Load Photo
               </button>
             )}
@@ -218,7 +227,7 @@ export function MediaAttachmentView({
             <span className="pane-subtitle">
               {isAnim ? "GIF" : "Video"} · {formatDuration(content.duration)}
             </span>
-            <button type="button" className="glass-pill-btn" onClick={requestDownload}>
+            <button type="button" className="btn" onClick={requestDownload}>
               <IconDownload size={13} /> Load {isAnim ? "GIF" : "Video"}
             </button>
           </div>
@@ -281,7 +290,7 @@ export function MediaAttachmentView({
           )}
           <div className="voice-meta">
             <span>{formatDuration(content.duration)}</span>
-            {isSecretChat && <span className="pill-micro pill-accent">[VAULTED]</span>}
+            {isSecretChat && <span className="status-tag accent">[VAULTED]</span>}
           </div>
         </div>
         <button
@@ -308,7 +317,7 @@ export function MediaAttachmentView({
             height={Math.min(content.height || 168, 180)}
           />
         ) : (
-          <button type="button" className="glass-pill-btn" onClick={requestDownload}>
+          <button type="button" className="btn" onClick={requestDownload}>
             Sticker {content.emoji}
           </button>
         )}
@@ -317,29 +326,35 @@ export function MediaAttachmentView({
   }
 
   return (
-    <div className="doc-row">
-      <div className="doc-icon-box">
-        <IconFile size={18} />
-      </div>
-      <div className="doc-info">
-        <div className="doc-title-line">
-          <strong className="doc-name">{content.file_name || `File #${content.file_id}`}</strong>
-          {isSecretChat && <span className="pill-micro pill-accent">[VAULTED]</span>}
+    <div className="media-photo-wrap">
+      <div className="doc-row">
+        <div className="doc-icon-box">
+          <IconFile size={18} />
         </div>
-        <span className="pane-subtitle">
-          {content.mime_type}
-          {mediaFile?.size ? ` · ${formatBytes(mediaFile.size)}` : ""}
-        </span>
-        {content.caption.text && <FormattedTextView value={content.caption} />}
+        <div className="doc-info">
+          <div className="doc-title-line">
+            <strong className="doc-name">{content.file_name || `File #${content.file_id}`}</strong>
+            {isSecretChat && <span className="status-tag accent">[VAULTED]</span>}
+          </div>
+          <span className="pane-subtitle">
+            {formatDocumentType(content.mime_type, content.file_name)}
+            {mediaFile?.size ? ` · ${formatBytes(mediaFile.size)}` : ""}
+          </span>
+        </div>
+        {!mediaFile?.is_downloading_completed && (
+          <button
+            type="button"
+            className="btn"
+            onClick={mediaFile?.is_downloading_active ? cancelDownload : requestDownload}
+          >
+            {mediaFile?.is_downloading_active ? `${progressPct}%` : <IconDownload size={14} />}
+          </button>
+        )}
       </div>
-      {!mediaFile?.is_downloading_completed && (
-        <button
-          type="button"
-          className="glass-pill-btn"
-          onClick={mediaFile?.is_downloading_active ? cancelDownload : requestDownload}
-        >
-          {mediaFile?.is_downloading_active ? `${progressPct}%` : <IconDownload size={14} />}
-        </button>
+      {content.caption.text && (
+        <div className="media-caption">
+          <FormattedTextView value={content.caption} />
+        </div>
       )}
     </div>
   );

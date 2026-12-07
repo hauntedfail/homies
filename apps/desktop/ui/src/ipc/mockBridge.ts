@@ -13,6 +13,9 @@ export class MockCoreBridge implements CoreBridge {
   private messagesByChat: Record<number, Message[]>;
   private listeners = new Set<(event: CoreEvent) => void>();
   public readonly dispatchedCommands: CoreCommand[] = [];
+  public readonly openedWindows: Array<{ chatId: number; title: string; label: string }> = [];
+  public windowAlwaysOnTop = false;
+  public mainWindowFocusCount = 0;
   private nextMsgId = 9500;
   private nextTopicId = 300;
   private nextSecretId = 80;
@@ -33,6 +36,26 @@ export class MockCoreBridge implements CoreBridge {
 
   async readSecretMedia(_chatId: number, mediaId: string, _mimeType: string): Promise<string> {
     return MOCK_SECRET_VAULT_BYTES_BY_ID[mediaId] ?? MOCK_PHOTO_ARCHITECTURAL;
+  }
+
+  async openChatWindow(chatId: number, title: string): Promise<string> {
+    const label = chatId < 0 ? `chat-n${Math.abs(chatId)}` : `chat-${chatId}`;
+    this.openedWindows.push({ chatId, title, label });
+    if (typeof window !== "undefined" && typeof window.open === "function" && !navigator.userAgent.includes("jsdom")) {
+      const target = new URL(window.location.href);
+      target.searchParams.set("window", "chat");
+      target.searchParams.set("chatId", String(chatId));
+      window.open(target.toString(), label, "width=540,height=740,menubar=no,toolbar=no,location=no,status=no");
+    }
+    return label;
+  }
+
+  async setWindowAlwaysOnTop(alwaysOnTop: boolean): Promise<void> {
+    this.windowAlwaysOnTop = alwaysOnTop;
+  }
+
+  async focusMainWindow(): Promise<void> {
+    this.mainWindowFocusCount += 1;
   }
 
   subscribe(listener: (event: CoreEvent) => void): () => void {

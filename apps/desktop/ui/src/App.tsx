@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AccountRail } from "./components/AccountRail";
 import { AgentConsole } from "./components/AgentConsole";
 import { AuthGate } from "./components/AuthGate";
@@ -15,12 +15,26 @@ import type { AuthorizationState, CoreCommand } from "./types/core";
 
 interface AppProps {
   bridge?: CoreBridge;
+  floatingChatId?: number | null;
 }
 
 const SIGNED_OUT: AuthorizationState = { state: "wait_phone_number" };
 
-export function App({ bridge }: AppProps) {
+function parseFloatingChatIdFromUrl(): number | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("window") !== "chat") return null;
+  const raw = params.get("chatId");
+  if (!raw) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+export function App({ bridge, floatingChatId }: AppProps) {
   const store = useHomiesStore(bridge);
+  const detachedChatId = floatingChatId !== undefined ? floatingChatId : parseFloatingChatIdFromUrl();
+  const isFloatingWindow = detachedChatId !== null;
+  const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const {
     snapshot,
     planeMode,
@@ -48,11 +62,19 @@ export function App({ bridge }: AppProps) {
   const authState = activeAccount?.auth_state ?? SIGNED_OUT;
   const shellActive = Boolean(snapshot) && !snapshot?.locked && authState.state === "ready";
 
-  const openChat = snapshot?.chats.find((c) => c.id === snapshot.open_chat_id) ?? null;
+  const targetChatId = isFloatingWindow ? detachedChatId : (snapshot?.open_chat_id ?? null);
+  const openChat = snapshot?.chats.find((c) => c.id === targetChatId) ?? null;
   const openChatId = openChat?.id ?? null;
   const openIsChannel = openChat?.chat_type.kind === "supergroup" && openChat.chat_type.is_channel;
   const openHasTopics = Boolean(openChat?.view_as_topics);
   const listKey = snapshot ? JSON.stringify(snapshot.selected_chat_list) : "";
+
+  useEffect(() => {
+    if (!shellActive || detachedChatId === null) return;
+    if (snapshot?.open_chat_id !== detachedChatId) {
+      void dispatch({ command: "open_chat", chat_id: detachedChatId });
+    }
+  }, [shellActive, detachedChatId, snapshot?.open_chat_id, dispatch]);
 
   useEffect(() => {
     if (shellActive) return;
@@ -166,6 +188,65 @@ export function App({ bridge }: AppProps) {
     void dispatch({ command: "open_chat", chat_id: chatId });
   };
 
+  const handlePopOutChat = (chatId: number, title: string) => {
+    void store.openChatWindow(chatId, title);
+  };
+
+  const handleToggleAlwaysOnTop = () => {
+    const next = !alwaysOnTop;
+    setAlwaysOnTop(next);
+    void store.setWindowAlwaysOnTop(next);
+  };
+
+  if (isFloatingWindow) {
+    return (
+      <div className="floating-chat-shell" data-testid="floating-chat-window">
+        <ChatTimeline
+          chat={openChat}
+          messages={snapshot.open_chat_id === targetChatId ? snapshot.open_chat_messages : []}
+          hasMoreHistory={snapshot.open_chat_has_more}
+          oldestMessageId={snapshot.open_chat_oldest_message_id ?? null}
+          secretChat={secretChat}
+          activeTopicId={activeTopicId}
+          draftStreams={snapshot.draft_streams}
+          sponsoredMessages={
+            openChat ? (snapshot.sponsored_messages[String(openChat.id)] ?? []) : []
+          }
+          mediaFiles={snapshot.media_files ?? {}}
+          resolveMediaUrl={store.resolveMediaUrl}
+          readSecretMedia={store.readSecretMedia}
+          onOpenLightbox={store.setLightboxMedia}
+          searchOpen={store.searchOpen}
+          onCloseSearch={() => setSearchOpen(false)}
+          onOpenSearch={() => setSearchOpen(true)}
+          composerContext={store.composerContext}
+          onSetComposerContext={store.setComposerContext}
+          telegramError={store.telegramBannerError}
+          onDismissTelegramError={store.dismissTelegramError}
+          onInspectFingerprint={setFingerprintSecretId}
+          isFloatingWindow
+          alwaysOnTop={alwaysOnTop}
+          onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
+          onFocusMainWindow={() => void store.focusMainWindow()}
+          onDispatch={dispatch}
+          onSubmitCommand={submit}
+        />
+
+        <SecretFingerprintModal
+          secretChatId={fingerprintSecretId}
+          fingerprint={
+            fingerprintSecretId === null
+              ? null
+              : (snapshot.secret_fingerprints[String(fingerprintSecretId)] ?? null)
+          }
+          onClose={() => setFingerprintSecretId(null)}
+        />
+
+        <MediaLightbox media={store.lightboxMedia} onClose={() => store.setLightboxMedia(null)} />
+      </div>
+    );
+  }
+
   return (
     <div className="homies-root">
       {snapshot.salvaged_from_corruption && (
@@ -202,6 +283,7 @@ export function App({ bridge }: AppProps) {
                 setActiveTopic(chatId, activeTopicId === threadId ? 0 : threadId)
               }
               onOpenPalette={() => setPaletteOpen(true)}
+              onPopOutChat={handlePopOutChat}
               onDispatch={dispatch}
             />
             <ChatTimeline
@@ -227,6 +309,7 @@ export function App({ bridge }: AppProps) {
               telegramError={store.telegramBannerError}
               onDismissTelegramError={store.dismissTelegramError}
               onInspectFingerprint={setFingerprintSecretId}
+              onPopOutChat={handlePopOutChat}
               onDispatch={dispatch}
               onSubmitCommand={submit}
             />
@@ -265,10 +348,12 @@ export function App({ bridge }: AppProps) {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         chats={snapshot.chats}
+        openChat={openChat}
         topicsByChat={snapshot.topics}
         agents={snapshot.agents}
         health={snapshot.health}
         onOpenChat={openChatFromPalette}
+        onPopOutChat={handlePopOutChat}
         onOpenTopic={(chatId, threadId) => {
           openChatFromPalette(chatId);
           setActiveTopic(chatId, threadId);

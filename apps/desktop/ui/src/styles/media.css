@@ -1,4 +1,4 @@
-/* Inline Media Attachments, Voice Waveform & Fullscreen Liquid Glass Lightbox */
+/* Inline Media Attachments, Voice Waveform & Fullscreen Lightbox */
 
 .media-photo-wrap {
   display: flex;
@@ -8,10 +8,9 @@
 
 .media-frame {
   position: relative;
-  border-radius: 13px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(4, 12, 17, 0.65);
+  background: var(--inset);
   max-width: 100%;
 }
 
@@ -34,11 +33,11 @@
   max-height: 300px;
   object-fit: cover;
   border-radius: 12px;
-  transition: transform 200ms ease, filter 180ms ease;
+  transition: transform 180ms ease, filter 180ms ease;
 }
 
 .media-img-trigger:hover .media-img {
-  transform: scale(1.015);
+  transform: scale(1.012);
 }
 
 .spoiler-blurred {
@@ -52,11 +51,11 @@
   top: 50%;
   transform: translate(-50%, -50%);
   padding: 7px 14px;
-  border-radius: 14px;
-  background: rgba(6, 16, 22, 0.82);
-  backdrop-filter: blur(16px);
-  border: 1px solid var(--border-medium);
-  color: var(--text-primary);
+  border-radius: var(--radius-pill);
+  background: var(--on-media-bg);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--on-media-text);
   font-size: 12px;
   font-weight: 600;
 }
@@ -70,12 +69,10 @@
   align-items: center;
   gap: 4px;
   padding: 3px 8px;
-  border-radius: 8px;
-  background: rgba(5, 16, 22, 0.78);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--accent-border);
-  color: var(--accent-ice);
-  font-size: 10.5px;
+  border-radius: var(--radius-xs);
+  background: var(--on-media-bg);
+  color: var(--on-media-accent);
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -90,10 +87,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
-  border-radius: 13px;
-  background: rgba(4, 13, 18, 0.52);
-  border: 1px dashed var(--border-medium);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--inset);
   min-width: 220px;
 }
 
@@ -103,20 +99,25 @@
   align-items: center;
   gap: 10px;
   min-width: 248px;
-  padding: 4px 2px;
+  padding: 2px 0;
 }
 
 .voice-play-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 12px;
-  border: 1px solid rgba(153, 246, 228, 0.35);
-  background: linear-gradient(180deg, #14b8a6 0%, #0d9488 100%);
-  color: #031515;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent-solid);
+  color: var(--accent-on);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  transition: background 120ms ease;
+}
+
+.voice-play-btn:hover {
+  background: var(--accent-solid-hover);
 }
 
 .voice-body {
@@ -128,17 +129,17 @@
 }
 
 .voice-waveform {
-  height: 24px;
+  height: 22px;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 2.5px;
 }
 
 .voice-bar {
-  width: 3px;
+  width: 2.5px;
   min-height: 4px;
   border-radius: 2px;
-  background: rgba(153, 246, 228, 0.72);
+  background: var(--accent-soft);
 }
 
 .voice-title {
@@ -153,17 +154,17 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .voice-rate-btn {
   padding: 3px 7px;
-  border-radius: 8px;
-  border: 1px solid var(--border-subtle);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--accent-ice);
+  border-radius: var(--radius-xs);
+  border: none;
+  background: var(--fill-3);
+  color: var(--text-primary);
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
@@ -179,7 +180,6 @@
 .sticker-img {
   display: block;
   object-fit: contain;
-  filter: drop-shadow(0 8px 18px rgba(0, 8, 12, 0.45));
 }
 
 .doc-row {
@@ -192,10 +192,9 @@
 .doc-icon-box {
   width: 38px;
   height: 38px;
-  border-radius: 11px;
+  border-radius: 50%;
   background: var(--accent-wash);
-  border: 1px solid var(--accent-border);
-  color: var(--accent-ice);
+  color: var(--accent-text);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -225,14 +224,30 @@
   white-space: nowrap;
 }
 
-/* Fullscreen Frosted Media Lightbox */
+/* Fullscreen Lightbox */
 .lightbox-backdrop {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(3, 10, 15, 0.82);
-  backdrop-filter: blur(26px) saturate(160%);
-  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  /* The lightbox is always a dark stage, so it pins the dark token set locally. */
+  color-scheme: dark;
+  color: #f2f4f7;
+  --text-primary: #f2f4f7;
+  --text-secondary: #a1a9b7;
+  --text-muted: #828b9c;
+  --accent-text: #6db3f2;
+  --bg-elevated: #20242b;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --fill-1: rgba(255, 255, 255, 0.04);
+  --fill-2: rgba(255, 255, 255, 0.065);
+  --fill-3: rgba(255, 255, 255, 0.1);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-control: rgba(255, 255, 255, 0.11);
+  --separator: rgba(255, 255, 255, 0.08);
+  --separator-strong: rgba(255, 255, 255, 0.14);
+  background: rgba(10, 11, 14, 0.9);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   display: flex;
   flex-direction: column;
   padding: 18px 24px 28px;
@@ -260,11 +275,10 @@
 .lightbox-img {
   max-width: min(90vw, 1080px);
   max-height: 76vh;
-  border-radius: 18px;
-  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-modal);
   cursor: zoom-in;
-  transition: transform 180ms ease;
+  transition: transform 160ms ease;
 }
 
 .lightbox-img.zoomed {
@@ -279,7 +293,6 @@
   font-size: 13.5px;
   color: var(--text-primary);
   padding: 8px 16px;
-  border-radius: 14px;
-  background: rgba(12, 24, 31, 0.74);
-  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
 }

@@ -3,7 +3,6 @@ import type { Dispatch, DispatchWithResult } from "../state/planes";
 import type { ComposerContext } from "../state/useHomiesStore";
 import { useImeGuard } from "../state/useImeGuard";
 import { IconClock, IconPaperclip, IconSend } from "./Icons";
-import { SecretMediaIngest } from "./SecretMediaIngest";
 
 interface ChatComposerProps {
   chatId: number;
@@ -188,82 +187,79 @@ export function ChatComposer({
       <div className="composer-input-row">
         <button
           type="button"
-          className="icon-circle-btn"
+          className="icon-btn"
           aria-label="Attach photo or file"
           title="Attach photo, video, or file"
           onClick={() => fileInputRef.current?.click()}
         >
-          <IconPaperclip size={15} />
+          <IconPaperclip size={16} />
         </button>
 
-        <textarea
-          aria-label="Message composer"
-          className="composer-textarea"
-          rows={1}
-          placeholder={
-            isSecretChat
-              ? "Encrypted message..."
-              : messageThreadId > 0
-                ? `Message thread #${messageThreadId}...`
-                : "Message or type / for commands..."
-          }
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onCompositionStart={ime.compositionProps.onCompositionStart}
-          onCompositionEnd={ime.compositionProps.onCompositionEnd}
-          onKeyDown={handleKeyDown}
-        />
+        <div className="composer-pill">
+          <textarea
+            aria-label="Message composer"
+            className="composer-textarea"
+            rows={1}
+            placeholder={
+              isSecretChat
+                ? "Encrypted message..."
+                : messageThreadId > 0
+                  ? `Message thread #${messageThreadId}...`
+                  : "Write a message..."
+            }
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onCompositionStart={ime.compositionProps.onCompositionStart}
+            onCompositionEnd={ime.compositionProps.onCompositionEnd}
+            onKeyDown={handleKeyDown}
+          />
+        </div>
 
         <button
           type="button"
-          className={scheduleEnabled ? "icon-circle-btn accent" : "icon-circle-btn"}
+          className={scheduleEnabled ? "icon-btn active" : "icon-btn"}
           aria-label="Schedule message"
           title="Schedule delivery"
           onClick={() => setScheduleOpen((v) => !v)}
         >
-          <IconClock size={15} />
+          <IconClock size={16} />
         </button>
 
         <button
           type="button"
-          className={text.trim() ? "icon-circle-btn accent" : "icon-circle-btn"}
+          className={text.trim() ? "icon-btn send-ready" : "icon-btn send-idle"}
           aria-label={context.editTarget ? "Save" : "Send"}
           title={context.editTarget ? "Save edit" : "Send (Enter)"}
           onClick={() => void submitMessage()}
         >
-          <IconSend size={15} />
+          <IconSend size={17} />
         </button>
       </div>
 
-      {(scheduleOpen || isSecretChat) && (
+      {scheduleOpen && (
         <div className="row-between" style={{ padding: "0 4px" }}>
           <div className="row-wrap">
-            {scheduleOpen && (
-              <>
-                <label className="row" style={{ fontSize: 12 }}>
-                  <input
-                    type="checkbox"
-                    checked={scheduleEnabled}
-                    onChange={(e) => setScheduleEnabled(e.target.checked)}
-                  />
-                  <span className="pane-subtitle">Schedule (+min)</span>
-                </label>
-                {scheduleEnabled && (
-                  <input
-                    aria-label="Schedule delay minutes"
-                    className="input"
-                    style={{ width: 64, padding: "3px 6px" }}
-                    value={scheduleMinutes}
-                    onChange={(e) => setScheduleMinutes(e.target.value)}
-                  />
-                )}
-              </>
+            <label className="row" style={{ fontSize: 12 }}>
+              <input
+                type="checkbox"
+                checked={scheduleEnabled}
+                onChange={(e) => setScheduleEnabled(e.target.checked)}
+              />
+              <span className="pane-subtitle">Schedule (+min)</span>
+            </label>
+            {scheduleEnabled && (
+              <input
+                aria-label="Schedule delay minutes"
+                className="input"
+                style={{ width: 64, padding: "3px 6px" }}
+                value={scheduleMinutes}
+                onChange={(e) => setScheduleMinutes(e.target.value)}
+              />
             )}
-            {isSecretChat && <SecretMediaIngest chatId={chatId} onDispatch={onDispatch} />}
           </div>
-          <span className="pane-subtitle" style={{ fontSize: 11 }}>
-            {messageThreadId > 0 ? `Thread #${messageThreadId}` : "Enter sends · Shift+Enter newline"}
-          </span>
+          {messageThreadId > 0 && (
+            <span className="meta-text">Thread #{messageThreadId}</span>
+          )}
         </div>
       )}
     </div>

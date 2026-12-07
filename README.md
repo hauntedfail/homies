@@ -24,7 +24,7 @@ Homies is a lightweight, privacy-first, cross-platform unofficial desktop client
 - `crates/homies-hermes` — Direct `hermes-gateway-v1` NDJSON JSON-RPC 2.0 WebSocket client with HTTP socket-ticket auth flow and multi-agent fleet registry.
 - `crates/homies-core` — UI-agnostic domain engine, reducer, SQLite encrypted local index, and UniFFI-ready boundary (enabling a future native macOS SwiftUI shell without modifying protocol code).
 - `apps/desktop/src-tauri` — Hardened Tauri `2.13.0` shell (`window-vibrancy` `0.8.1`, strict CSP, narrow `$APPLOCALDATA/media-cache/**` `assetProtocol` scope, custom icons, thin IPC bridge).
-- `apps/desktop/ui` — React 19 + TypeScript + Vite floating-glass frontend with bespoke blue-green design tokens and custom SVG brand mark.
+- `apps/desktop/ui` — React 19 + TypeScript + Vite edge-to-edge frontend with the `DESIGN.md` design tokens (Telegram Blue, light theme first with a dark toggle) and custom SVG brand mark.
 
 ## Documentation & Plans
 

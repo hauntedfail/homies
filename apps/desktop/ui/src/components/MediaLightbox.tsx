@@ -37,13 +37,13 @@ export function MediaLightbox({ media, onClose }: MediaLightboxProps) {
       <div className="lightbox-toolbar" onClick={(e) => e.stopPropagation()}>
         <div className="row" style={{ gap: 8 }}>
           {media.isVaulted && (
-            <span className="pill-micro pill-accent">
+            <span className="status-tag accent">
               <IconLock size={12} /> Vault Decrypted
             </span>
           )}
           <button
             type="button"
-            className="glass-pill-btn"
+            className="btn"
             onClick={() => setZoomed((z) => !z)}
           >
             {zoomed ? "Fit" : "Zoom 1.5x"}
@@ -51,7 +51,7 @@ export function MediaLightbox({ media, onClose }: MediaLightboxProps) {
         </div>
         <button
           type="button"
-          className="icon-circle-btn"
+          className="icon-btn"
           aria-label="Close Lightbox"
           onClick={onClose}
         >

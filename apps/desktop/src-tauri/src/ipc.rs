@@ -1,18 +1,29 @@
 //! Thin Tauri v2 IPC command handlers and `CoreEvent` broadcast forwarder.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use homies_core::{AppStateSnapshot, CoreCommand, CoreEvent};
 use serde_json::json;
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::sync::broadcast::error::RecvError;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 
 use crate::config::ShellConfig;
 use crate::runtime::EngineRuntime;
+use crate::vibrancy::apply_window_vibrancy;
 
 /// Tauri event channel name matching `apps/desktop/ui/src/ipc/bridge.ts`.
 pub const CORE_EVENT_CHANNEL: &str = "homies://event";
+
+/// Builds a deterministic, Tauri-safe window label matching `capabilities/chat-window.json` (`chat-*`).
+pub fn floating_window_label(chat_id: i64) -> String {
+    if chat_id < 0 {
+        format!("chat-n{}", chat_id.unsigned_abs())
+    } else {
+        format!("chat-{chat_id}")
+    }
+}
 
 /// Managed Tauri application state bridging IPC commands to [`EngineRuntime`].
 pub struct ShellState {
@@ -69,6 +80,67 @@ pub fn homies_read_secret_media(
         .read_secret_media(chat_id, &media_id)
         .map(tauri::ipc::Response::new)
         .map_err(|err| err.to_string())
+}
+
+/// Opens (or focuses) an independent Floating Chat Window for a specific conversation.
+#[tauri::command]
+pub fn homies_open_chat_window(
+    app: AppHandle,
+    chat_id: i64,
+    title: String,
+) -> Result<String, String> {
+    let label = floating_window_label(chat_id);
+    if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        existing.set_focus().map_err(|err| err.to_string())?;
+        return Ok(label);
+    }
+
+    let trimmed = title.trim();
+    let window_title = if trimmed.is_empty() {
+        format!("Homies — Chat {chat_id}")
+    } else {
+        format!("{trimmed} — Homies")
+    };
+    let url = WebviewUrl::App(PathBuf::from(format!(
+        "index.html?window=chat&chatId={chat_id}"
+    )));
+    let window = WebviewWindowBuilder::new(&app, &label, url)
+        .title(window_title)
+        .inner_size(540.0, 740.0)
+        .min_inner_size(380.0, 480.0)
+        .transparent(true)
+        .decorations(true)
+        .resizable(true)
+        .build()
+        .map_err(|err| err.to_string())?;
+
+    apply_window_vibrancy(&window);
+    info!(label = %label, chat_id, "opened detached floating chat window");
+    Ok(label)
+}
+
+/// Toggles Always-on-Top pinning for the calling desktop window (used by Floating Chat Windows).
+#[tauri::command]
+pub fn homies_set_window_always_on_top(
+    window: WebviewWindow,
+    always_on_top: bool,
+) -> Result<(), String> {
+    window
+        .set_always_on_top(always_on_top)
+        .map_err(|err| err.to_string())
+}
+
+/// Brings the primary Homies window back to focus from a detached Floating Chat Window.
+#[tauri::command]
+pub fn homies_focus_main_window(app: AppHandle) -> Result<(), String> {
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.unminimize();
+        let _ = main.show();
+        main.set_focus().map_err(|err| err.to_string())?;
+    }
+    Ok(())
 }
 
 /// Spawns a background task forwarding every [`CoreEvent`] to the Tauri `"homies://event"` channel.

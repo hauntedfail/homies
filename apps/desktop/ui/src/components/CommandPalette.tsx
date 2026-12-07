@@ -13,10 +13,12 @@ export interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   chats: ChatSummary[];
+  openChat?: ChatSummary | null;
   topicsByChat: Record<string, TopicView[]>;
   agents: AgentSessionView[];
   health: DualPlaneHealth;
   onOpenChat: (chatId: number) => void;
+  onPopOutChat?: (chatId: number, title: string) => void;
   onOpenTopic: (chatId: number, threadId: number) => void;
   onSelectAgent: (agentId: string) => void;
   onSelectPlane: (mode: PlaneMode) => void;
@@ -69,6 +71,17 @@ function PaletteBody(props: CommandPaletteProps) {
     }
 
     const commands: PaletteItem[] = [
+      ...(props.openChat && props.onPopOutChat
+        ? [
+            {
+              id: "cmd-popout-chat",
+              group: "Window",
+              label: `Pop Out Active Chat: ${props.openChat.title}`,
+              hint: "Open in independent floating window",
+              run: () => props.onPopOutChat?.(props.openChat!.id, props.openChat!.title),
+            },
+          ]
+        : []),
       {
         id: "cmd-new-secret",
         group: "Command",

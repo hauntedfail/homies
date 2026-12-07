@@ -19,13 +19,13 @@ export function SubagentDrawer({
   const [steerInputs, setSteerInputs] = useState<Record<string, string>>({});
 
   return (
-    <div className="stack" aria-label="Profiles and Subagent Inspector">
-      <div className="agent-card">
+    <div className="stack" style={{ gap: 0 }} aria-label="Profiles and Subagent Inspector">
+      <div className="agent-section first" style={{ paddingTop: 0 }}>
         <div className="row-between">
-          <strong>Profiles ({profiles.length})</strong>
+          <span className="section-heading">Profiles ({profiles.length})</span>
           <button
             type="button"
-            className="btn"
+            className="btn btn-subtle-action"
             onClick={() => void onDispatch({ command: "list_agent_profiles", agent_id: agentId })}
           >
             Refresh Profiles
@@ -33,20 +33,21 @@ export function SubagentDrawer({
         </div>
         <div className="row-wrap">
           {profiles.map((p) => (
-            <span key={p.name} className={p.active ? "badge badge-accent" : "badge"}>
-              {p.display_name ?? p.name} {p.model ? `(${p.model})` : ""}
+            <span key={p.name} className={p.active ? "status-tag accent" : "status-tag"}>
+              {p.display_name ?? p.name}
+              {p.model ? ` · ${p.model}` : ""}
             </span>
           ))}
           {profiles.length === 0 && <span className="pane-subtitle">No cached profiles</span>}
         </div>
       </div>
 
-      <div className="agent-card">
+      <div className="agent-section">
         <div className="row-between">
-          <strong>Subagents ({subagents.length})</strong>
+          <span className="section-heading">Subagents ({subagents.length})</span>
           <button
             type="button"
-            className="btn"
+            className="btn btn-subtle-action"
             onClick={() => void onDispatch({ command: "list_subagents", agent_id: agentId })}
           >
             Refresh Subagents
@@ -58,12 +59,12 @@ export function SubagentDrawer({
             <div className="row-between">
               <div className="row">
                 <strong>{sub.role ?? sub.id}</strong>
-                <span className="badge">{sub.status ?? "unknown"}</span>
+                <span className="status-tag">{sub.status ?? "unknown"}</span>
               </div>
               <div className="row">
                 <button
                   type="button"
-                  className="msg-action-btn"
+                  className="btn btn-subtle-action"
                   onClick={() =>
                     void onDispatch({
                       command: "tail_subagent",
@@ -76,7 +77,7 @@ export function SubagentDrawer({
                 </button>
                 <button
                   type="button"
-                  className="msg-action-btn"
+                  className="btn btn-subtle-action"
                   onClick={() =>
                     void onDispatch({
                       command: "interrupt_subagent",

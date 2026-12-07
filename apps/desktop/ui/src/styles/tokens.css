@@ -1,72 +1,189 @@
+/* Homies Design Tokens — Native macOS Telegram Parity (Telegram Blue on Light / Dark Graphite) */
+
 :root {
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Consolas", monospace;
 
-  /* Bespoke Blue-Green Accent Palette */
-  --accent: #0d9488;
-  --accent-bright: #14b8a6;
-  --accent-soft: #2dd4bf;
-  --accent-ice: #99f6e4;
-  --accent-deep: #0f766e;
-  --accent-wash: rgba(20, 184, 166, 0.16);
-  --accent-wash-strong: rgba(20, 184, 166, 0.26);
-  --accent-border: rgba(94, 234, 212, 0.34);
+  /* Telegram Blue Accent (selection, outgoing bubbles, unread pills, links, primary CTAs) */
+  --accent: #3390ec;
+  --accent-hover: #53a6f5;
+  --accent-soft: #6db3f2;
+  --accent-bright: #3390ec;
+  --accent-text: #6db3f2;
+  --accent-ice: #a9d1f9;
+  --accent-deep: #1c6ec2;
+  --accent-on: #ffffff;
+  --accent-wash: rgba(51, 144, 236, 0.14);
+  --accent-wash-strong: rgba(51, 144, 236, 0.22);
+  --accent-border: rgba(83, 166, 245, 0.38);
+  /* Solid accent fills that carry white labels at WCAG AA (>= 4.5:1) */
+  --accent-solid: #2374cc;
+  --accent-solid-hover: #1c6ec2;
 
-  /* Atmospheric Depth Backdrop (transparent-friendly over OS LiquidGlass / Mica) */
-  --bg-canvas:
-    radial-gradient(62% 58% at 14% 10%, rgba(13, 148, 136, 0.24) 0%, rgba(13, 148, 136, 0) 64%),
-    radial-gradient(54% 52% at 88% 84%, rgba(20, 184, 166, 0.18) 0%, rgba(8, 30, 38, 0) 68%),
-    radial-gradient(45% 42% at 56% 32%, rgba(14, 116, 144, 0.14) 0%, rgba(4, 12, 17, 0) 70%),
-    linear-gradient(155deg, rgba(5, 13, 18, 0.94) 0%, rgba(7, 19, 25, 0.9) 52%, rgba(4, 11, 16, 0.96) 100%);
+  /* Neutral macOS Dark Graphite Surface Hierarchy */
+  --bg-window: #111214;
+  --bg-rail: #141619;
+  --bg-sidebar: #181a1f;
+  --bg-canvas: #111317;
+  --bg-chrome: #181a1f;
+  --bg-console: #15171c;
+  --bg-elevated: #20242b;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-active-row: #256aa3;
+  --bg-input: #111318;
+  --bg-input-focus: #0e1014;
+  --bg-bubble-in: #22262f;
+  --bg-bubble-out: #2b5278;
+  --bg-modal: rgba(24, 26, 31, 0.96);
+  --bg-popover: rgba(28, 31, 38, 0.97);
+  --bg-subbar: rgba(20, 22, 27, 0.96);
 
-  /* Liquid Glass Materials */
-  --surface-rail: rgba(12, 23, 30, 0.56);
-  --surface-panel: rgba(14, 27, 35, 0.52);
-  --surface-float: rgba(18, 34, 44, 0.62);
-  --surface-elevated: rgba(24, 45, 57, 0.72);
-  --surface-card: rgba(255, 255, 255, 0.045);
-  --surface-hover: rgba(255, 255, 255, 0.075);
-  --surface-input: rgba(6, 14, 19, 0.56);
-  --surface-bubble-in: rgba(255, 255, 255, 0.075);
-  --surface-bubble-out: linear-gradient(145deg, rgba(13, 148, 136, 0.42) 0%, rgba(15, 118, 110, 0.3) 100%);
-  --surface-modal: rgba(12, 24, 31, 0.88);
+  /* Theme-aware neutral overlays (tonal fills, recessed wells, scrims) */
+  --fill-1: rgba(255, 255, 255, 0.04);
+  --fill-2: rgba(255, 255, 255, 0.065);
+  --fill-3: rgba(255, 255, 255, 0.1);
+  --inset: rgba(0, 0, 0, 0.26);
+  --scrim: rgba(0, 0, 0, 0.56);
+  --spoiler-bg: rgba(255, 255, 255, 0.2);
+  --spoiler-ink: rgba(242, 244, 247, 0.72);
 
-  /* Specular Hairline Borders & Glass Rim Highlights */
-  --border-subtle: rgba(255, 255, 255, 0.085);
-  --border-medium: rgba(255, 255, 255, 0.14);
-  --border-strong: rgba(94, 234, 212, 0.42);
-  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(0, 0, 0, 0.24);
-  --glass-rim-soft: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  /* Outgoing bubble foreground */
+  --bubble-out-text: #f5f9ff;
+  --bubble-out-meta: rgba(219, 234, 254, 0.82);
+  --bubble-out-link: #a9d1f9;
+  --bubble-in-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --bubble-out-shadow: inset 0 0 0 1px rgba(147, 197, 253, 0.28);
 
-  /* Typography */
-  --text-primary: #f0f9f9;
-  --text-secondary: #9bb8be;
-  --text-muted: #67878f;
+  /* Chips drawn over photos and video stay dark in every theme */
+  --on-media-bg: rgba(17, 19, 23, 0.84);
+  --on-media-text: #f2f4f7;
+  --on-media-accent: #a9d1f9;
 
-  /* Semantic States */
-  --ok: #2dd4bf;
+  /* Crisp 1px Hairline Separators & Minimal Control Borders */
+  --separator: rgba(255, 255, 255, 0.08);
+  --separator-strong: rgba(255, 255, 255, 0.14);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-control: rgba(255, 255, 255, 0.11);
+
+  /* Typography Contrast Ladder (WCAG AA >= 4.5:1) */
+  --text-primary: #f2f4f7;
+  --text-secondary: #a1a9b7;
+  --text-muted: #828b9c;
+
+  /* Distinct Semantic States (decoupled from brand teal) */
+  --ok: #34d399;
+  --ok-wash: rgba(52, 211, 153, 0.13);
   --warn: #f59e0b;
+  --warn-text: #fbbf24;
+  --warn-wash: rgba(245, 158, 11, 0.14);
   --danger: #f87171;
+  --danger-text: #fecaca;
+  --danger-strong-text: #fee2e2;
   --danger-wash: rgba(248, 113, 113, 0.15);
-  --warn-wash: rgba(245, 158, 11, 0.15);
 
-  /* Radii & Shadows */
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 24px;
-  --glass-blur: blur(28px) saturate(175%);
-  --glass-blur-heavy: blur(36px) saturate(190%);
-  --shadow-float: 0 16px 40px rgba(0, 6, 10, 0.44);
-  --shadow-pill: 0 10px 28px rgba(0, 6, 10, 0.34);
-  --shadow-modal: 0 28px 72px rgba(0, 4, 8, 0.72);
+  /* Geometry & Chrome Rhythm */
+  --chrome-height: 52px;
+  --rail-width: 72px;
+  --sidebar-width: 304px;
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-bubble: 16px;
+  --radius-pill: 999px;
+
+  /* Transient Overlay Shadows Only */
+  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.65);
 
   /* Secret Chat 4x4 Fingerprint Palette */
-  --fp-tone-0: #0b2229;
-  --fp-tone-1: #0d9488;
-  --fp-tone-2: #2dd4bf;
-  --fp-tone-3: #99f6e4;
+  --fp-tone-0: #14202e;
+  --fp-tone-1: #1c6ec2;
+  --fp-tone-2: #3390ec;
+  --fp-tone-3: #a9d1f9;
+
+  /* Deterministic Muted Telegram Avatar Hues */
+  --avatar-0: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  --avatar-1: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  --avatar-2: linear-gradient(180deg, #8b5cf6 0%, #6d28d9 100%);
+  --avatar-3: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+  --avatar-4: linear-gradient(180deg, #ec4899 0%, #be185d 100%);
+  --avatar-5: linear-gradient(180deg, #10b981 0%, #047857 100%);
+}
+
+/* Light Theme — macOS Light surfaces with the same Telegram Blue accent */
+:root[data-theme="light"] {
+  --accent-soft: #3390ec;
+  --accent-wash-strong: rgba(51, 144, 236, 0.28);
+  --accent-text: #1a66b5;
+  --accent-ice: #1a66b5;
+  --bg-window: #f5f5f7;
+  --bg-rail: #e9ebee;
+  --bg-sidebar: #ffffff;
+  --bg-canvas: #e6ebf0;
+  --bg-chrome: #ffffff;
+  --bg-console: #f7f8fa;
+  --bg-elevated: #ffffff;
+  --bg-hover: rgba(23, 25, 28, 0.05);
+  --bg-active-row: #2374cc;
+  --bg-input: #f1f3f5;
+  --bg-input-focus: #ffffff;
+  --bg-bubble-in: #ffffff;
+  --bg-bubble-out: #cbe3fd;
+  --bg-subbar: #fafbfc;
+  --fill-1: rgba(23, 25, 28, 0.035);
+  --fill-2: rgba(23, 25, 28, 0.06);
+  --fill-3: rgba(23, 25, 28, 0.095);
+  --inset: rgba(23, 25, 28, 0.055);
+  --scrim: rgba(23, 25, 28, 0.34);
+  --spoiler-bg: rgba(23, 25, 28, 0.16);
+  --spoiler-ink: rgba(23, 25, 28, 0.6);
+  --bubble-out-text: #17191c;
+  --bubble-out-meta: #35567b;
+  --bubble-out-link: #175ea8;
+  --bubble-in-shadow: 0 1px 2px rgba(16, 35, 47, 0.14);
+  --bubble-out-shadow: 0 1px 2px rgba(16, 35, 47, 0.18);
+  --bg-modal: rgba(255, 255, 255, 0.96);
+  --bg-popover: rgba(255, 255, 255, 0.97);
+  --separator: rgba(23, 25, 28, 0.09);
+  --separator-strong: rgba(23, 25, 28, 0.16);
+  --border-subtle: rgba(23, 25, 28, 0.09);
+  --border-control: rgba(23, 25, 28, 0.14);
+  --text-primary: #17191c;
+  --text-secondary: #525d6b;
+  --text-muted: #606a79;
+  --ok: #0f7a4a;
+  --ok-wash: rgba(15, 122, 74, 0.12);
+  --warn: #b45309;
+  --warn-text: #92400e;
+  --warn-wash: rgba(245, 158, 11, 0.16);
+  --danger: #dc2626;
+  --danger-text: #b91c1c;
+  --danger-strong-text: #b91c1c;
+  --danger-wash: rgba(220, 38, 38, 0.1);
+  --shadow-popover: 0 12px 32px rgba(31, 38, 46, 0.16);
+  --shadow-modal: 0 24px 64px rgba(31, 38, 46, 0.24);
+  --fp-tone-0: #dbeafe;
+  color-scheme: light;
+}
+
+/* Native Tauri translucency allows OS Mica / Liquid Glass to breathe subtly behind sidebar/rail */
+:root[data-native-vibrancy="true"] {
+  --bg-window: transparent;
+  --bg-rail: rgba(20, 22, 25, 0.78);
+  --bg-sidebar: rgba(24, 26, 31, 0.84);
+  --bg-chrome: rgba(24, 26, 31, 0.9);
+  --bg-canvas: rgba(17, 19, 23, 0.94);
+  --bg-console: rgba(21, 23, 28, 0.92);
+}
+
+:root[data-theme="light"][data-native-vibrancy="true"] {
+  --bg-rail: rgba(233, 235, 238, 0.82);
+  --bg-sidebar: rgba(255, 255, 255, 0.86);
+  --bg-chrome: rgba(255, 255, 255, 0.9);
+  --bg-canvas: rgba(230, 235, 240, 0.94);
+  --bg-console: rgba(247, 248, 250, 0.92);
 }
 
 * {
@@ -85,13 +202,20 @@ body,
   font-size: 13.5px;
   line-height: 1.45;
   color: var(--text-primary);
-  background: transparent;
+  background: var(--bg-window);
+  color-scheme: dark;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-#root {
-  background: var(--bg-canvas);
+::selection {
+  background: rgba(51, 144, 236, 0.3);
+  color: var(--text-primary);
+}
+
+input,
+textarea {
+  caret-color: var(--accent-hover);
 }
 
 button,
@@ -110,13 +234,13 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--accent-soft);
+  outline: 2px solid var(--accent-hover);
   outline-offset: 2px;
 }
 
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -125,13 +249,32 @@ select:focus-visible {
 
 ::-webkit-scrollbar-thumb {
   background: transparent;
-  border-radius: 5px;
+  border-radius: 6px;
 }
 
 *:hover::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.14);
 }
 
 *:hover::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.24);
+}
+
+:root[data-theme="light"] *:hover::-webkit-scrollbar-thumb {
+  background: rgba(23, 25, 28, 0.18);
+}
+
+:root[data-theme="light"] *:hover::-webkit-scrollbar-thumb:hover {
+  background: rgba(23, 25, 28, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

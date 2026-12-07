@@ -49,6 +49,9 @@ export interface HomiesStore {
   subagentTail: Record<string, string[]>;
   resolveMediaUrl: (localPath: string) => Promise<string>;
   readSecretMedia: (chatId: number, mediaId: string, mimeType: string) => Promise<string>;
+  openChatWindow: (chatId: number, title: string) => Promise<string | null>;
+  setWindowAlwaysOnTop: (alwaysOnTop: boolean) => Promise<void>;
+  focusMainWindow: () => Promise<void>;
   /** Never rejects: failures are routed to the owning plane's banner and reported as false. */
   dispatch: DispatchWithResult;
 }
@@ -292,6 +295,40 @@ export function useHomiesStore(injectedBridge?: CoreBridge): HomiesStore {
     [bridge],
   );
 
+  const openChatWindow = useCallback(
+    async (chatId: number, title: string): Promise<string | null> => {
+      if (!bridge.openChatWindow) return null;
+      try {
+        return await bridge.openChatWindow(chatId, title);
+      } catch (err) {
+        setTelegramBannerError(describeDispatchFailure(err));
+        return null;
+      }
+    },
+    [bridge],
+  );
+
+  const setWindowAlwaysOnTop = useCallback(
+    async (alwaysOnTop: boolean): Promise<void> => {
+      if (!bridge.setWindowAlwaysOnTop) return;
+      try {
+        await bridge.setWindowAlwaysOnTop(alwaysOnTop);
+      } catch (err) {
+        setTelegramBannerError(describeDispatchFailure(err));
+      }
+    },
+    [bridge],
+  );
+
+  const focusMainWindow = useCallback(async (): Promise<void> => {
+    if (!bridge.focusMainWindow) return;
+    try {
+      await bridge.focusMainWindow();
+    } catch (err) {
+      setTelegramBannerError(describeDispatchFailure(err));
+    }
+  }, [bridge]);
+
   return {
     snapshot,
     planeMode,
@@ -321,6 +358,9 @@ export function useHomiesStore(injectedBridge?: CoreBridge): HomiesStore {
     subagentTail,
     resolveMediaUrl,
     readSecretMedia,
+    openChatWindow,
+    setWindowAlwaysOnTop,
+    focusMainWindow,
     dispatch,
   };
 }

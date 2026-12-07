@@ -7,6 +7,9 @@ export interface CoreBridge {
   subscribe(listener: (event: CoreEvent) => void): () => void;
   resolveMediaUrl?(localPath: string): Promise<string>;
   readSecretMedia?(chatId: number, mediaId: string, mimeType: string): Promise<string>;
+  openChatWindow?(chatId: number, title: string): Promise<string>;
+  setWindowAlwaysOnTop?(alwaysOnTop: boolean): Promise<void>;
+  focusMainWindow?(): Promise<void>;
 }
 
 declare global {
@@ -49,6 +52,21 @@ class TauriCoreBridge implements CoreBridge {
     copy.set(bytes);
     const blob = new Blob([copy.buffer], { type: mimeType || "application/octet-stream" });
     return URL.createObjectURL(blob);
+  }
+
+  async openChatWindow(chatId: number, title: string): Promise<string> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<string>("homies_open_chat_window", { chatId, title });
+  }
+
+  async setWindowAlwaysOnTop(alwaysOnTop: boolean): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke<void>("homies_set_window_always_on_top", { alwaysOnTop });
+  }
+
+  async focusMainWindow(): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke<void>("homies_focus_main_window");
   }
 
   subscribe(listener: (event: CoreEvent) => void): () => void {

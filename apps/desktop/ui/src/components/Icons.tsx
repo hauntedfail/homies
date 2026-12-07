@@ -150,3 +150,107 @@ export function IconDownload({ size = 15, className }: IconProps) {
     </svg>
   );
 }
+
+export function IconPopOut({ size = 15, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M11 4.25h4.75V9M15.5 4.5L9.5 10.5M15.75 12v2.5a1.5 1.5 0 0 1-1.5 1.5h-8.5a1.5 1.5 0 0 1-1.5-1.5v-8.5a1.5 1.5 0 0 1 1.5-1.5h2.5"
+        stroke="currentColor"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconPin({ size = 15, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M12.2 3.8l4 4-1.8 1.8-.9-.3-2.6 2.6.6 2.5-1.2 1.2-2.7-2.7-3.4 3.4M8.5 10.5l-2.7-2.7 1.2-1.2 2.5.6 2.6-2.6-.3-.9 1.4-1.4"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconChats({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M4.2 14.8l.9-2.8a6.2 6.2 0 1 1 2.9 2.9l-3.8.9Z"
+        stroke="currentColor"
+        strokeWidth="1.55"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconArchive({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3.5" y="4" width="13" height="3.2" rx="1" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M4.75 7.2v7.3a1.5 1.5 0 0 0 1.5 1.5h7.5a1.5 1.5 0 0 0 1.5-1.5V7.2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M8.25 10.5h3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconFolder({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M3.5 6a1.5 1.5 0 0 1 1.5-1.5h3.3l1.6 1.7H15A1.5 1.5 0 0 1 16.5 7.7v6.8A1.5 1.5 0 0 1 15 16H5a1.5 1.5 0 0 1-1.5-1.5V6Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconChecks({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M2.8 10.5l2.7 2.8 5.8-6.3M8.5 13.3l1.4 1.3 7.1-7.6"
+        stroke="currentColor"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconHomeWindow({ size = 15, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3.5" y="4.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M3.5 8h13M10 10.5l-2.5 2.5m0 0h2.5m-2.5 0v-2.5" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconSun({ size = 15, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <circle cx="10" cy="10" r="3.4" stroke="currentColor" strokeWidth="1.55" />
+      <path d="M10 2.8v1.7M10 15.5v1.7M2.8 10h1.7M15.5 10h1.7M4.9 4.9l1.2 1.2M13.9 13.9l1.2 1.2M15.1 4.9l-1.2 1.2M6.1 13.9l-1.2 1.2" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconMoon({ size = 15, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M16.2 13.6A7.4 7.4 0 0 1 6.4 3.8a7.8 7.8 0 1 0 9.8 9.8Z" stroke="currentColor" strokeWidth="1.55" strokeLinejoin="round" />
+    </svg>
+  );
+}

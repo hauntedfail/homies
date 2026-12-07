@@ -11,7 +11,7 @@
 
 ### Core Principles
 1. **Lightweight & fast:** Clean-room Rust core (`homies-core`) with direct `tdjson` FFI, single receive thread, bounded open-chat viewport windowing (initial 100-message window with incremental pagination), and path-based media passing (never base64-piping large binaries over IPC).
-2. **Swift-native macOS desktop feel across platforms:** Floating translucent chrome using true OS materials (`LiquidGlass` on macOS 26+, `NSVisualEffectView` on older macOS, `Mica` on Windows 11—explicitly avoiding Windows 11 `Acrylic`/`Blur` due to `22621+` drag/resize performance regressions), airy spacing, blue-green (`#0D9488` / `#14B8A6`) bespoke accents, custom geometric SVG brand mark, and zero decorative circular status dots.
+2. **Swift-native macOS desktop feel across platforms:** Floating translucent chrome using true OS materials (`LiquidGlass` on macOS 26+, `NSVisualEffectView` on older macOS, `Mica` on Windows 11—explicitly avoiding Windows 11 `Acrylic`/`Blur` due to `22621+` drag/resize performance regressions), airy spacing, the accent and theme tokens defined in `DESIGN.md` (currently Telegram Blue `#3390EC` on a light-first theme), custom geometric SVG brand mark, and zero decorative circular status dots.
 3. **Secure, privacy-first, hacker-grade:** Keyboard-first (`Cmd/Ctrl+K` command/chat/topic/agent switcher, `Ctrl+F` debounced in-chat search, `/` slash command bar, vim-friendly list navigation), Japanese/CJK IME rock-solid, zero telemetry, pre-auth proxy & network kill-switch, encrypted local storage + encrypted ephemeral media cache.
 4. **First-class Agent Console:** Built explicitly as the owner's primary daily interface for communicating with Hermes Agent sisters alongside normal Telegram chats.
 

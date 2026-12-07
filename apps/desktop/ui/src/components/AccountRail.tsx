@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type {
   AccountView,
@@ -9,7 +9,17 @@ import type {
   PlaneMode,
 } from "../types/core";
 import { HomiesMark } from "./HomiesMark";
-import { IconClose, IconInfo, IconLock, IconShield } from "./Icons";
+import {
+  IconArchive,
+  IconChats,
+  IconClose,
+  IconFolder,
+  IconInfo,
+  IconLock,
+  IconMoon,
+  IconShield,
+  IconSun,
+} from "./Icons";
 
 interface AccountRailProps {
   accounts: AccountView[];
@@ -47,8 +57,21 @@ export function AccountRail({
   onDispatch,
 }: AccountRailProps) {
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [healthOpen, setHealthOpen] = useState(false);
   const [addingAccount, setAddingAccount] = useState(false);
   const [accountName, setAccountName] = useState("");
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+  );
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem("homies-theme", theme);
+    } catch {
+      // Storage can be unavailable in restricted webviews; the in-memory theme still applies.
+    }
+  }, [theme]);
 
   const handleAddAccount = async () => {
     if (!accountName.trim()) return;
@@ -57,12 +80,27 @@ export function AccountRail({
     setAddingAccount(false);
   };
 
-  return (
-    <aside className="glass-pane account-rail" aria-label="Accounts, Folders, and Planes">
-      <div className="rail-section">
-        <HomiesMark size={32} />
+  const planeAState = health.kill_switch_enabled ? "BLOCKED" : health.telegram_state.toUpperCase();
+  const planeASeverity = health.telegram_last_error
+    ? "error"
+    : health.kill_switch_enabled || !health.telegram_connected
+      ? "warn"
+      : "";
+  const planeBState = `${health.hermes_connected_agents}/${health.hermes_total_agents} LIVE`;
+  const planeBSeverity = health.hermes_last_error
+    ? "error"
+    : health.hermes_connected_agents === 0
+      ? "warn"
+      : "";
 
-        <div className="rail-section" role="group" aria-label="Accounts">
+  return (
+    <aside className="pane-rail" aria-label="Accounts, Folders, and Planes">
+      <div className="rail-group">
+        <div className="rail-brand">
+          <HomiesMark size={28} />
+        </div>
+
+        <div className="rail-group" role="group" aria-label="Accounts">
           {accounts.map((acc) => (
             <button
               key={acc.id}
@@ -84,7 +122,7 @@ export function AccountRail({
                 value={accountName}
                 onChange={(e) => setAccountName(e.target.value)}
               />
-              <button type="button" className="rail-btn active" onClick={() => void handleAddAccount()}>
+              <button type="button" className="rail-folder-btn active" onClick={() => void handleAddAccount()}>
                 Save
               </button>
             </div>
@@ -103,24 +141,26 @@ export function AccountRail({
 
         <div className="rail-divider" />
 
-        <div className="rail-section" role="tablist" aria-label="Chat Folders">
+        <div className="rail-group" role="tablist" aria-label="Chat Folders">
           <button
             type="button"
             role="tab"
             aria-selected={isSameList(selectedList, { kind: "main" })}
-            className={isSameList(selectedList, { kind: "main" }) ? "rail-btn active" : "rail-btn"}
+            className={isSameList(selectedList, { kind: "main" }) ? "rail-folder-btn active" : "rail-folder-btn"}
             onClick={() => void onDispatch({ command: "select_folder", chat_list: { kind: "main" } })}
           >
-            Main
+            <IconChats size={16} />
+            <span>Main</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={isSameList(selectedList, { kind: "archive" })}
-            className={isSameList(selectedList, { kind: "archive" }) ? "rail-btn active" : "rail-btn"}
+            className={isSameList(selectedList, { kind: "archive" }) ? "rail-folder-btn active" : "rail-folder-btn"}
             onClick={() => void onDispatch({ command: "select_folder", chat_list: { kind: "archive" } })}
           >
-            Archive
+            <IconArchive size={16} />
+            <span>Archive</span>
           </button>
           {folders.map((folder) => {
             const list: ChatList = { kind: "folder", folder_id: folder.id };
@@ -131,11 +171,12 @@ export function AccountRail({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                className={active ? "rail-btn active" : "rail-btn"}
+                className={active ? "rail-folder-btn active" : "rail-folder-btn"}
                 title={folder.name}
                 onClick={() => void onDispatch({ command: "select_folder", chat_list: list })}
               >
-                {folder.name.slice(0, 7)}
+                <IconFolder size={16} />
+                <span>{folder.name.slice(0, 7)}</span>
               </button>
             );
           })}
@@ -143,12 +184,12 @@ export function AccountRail({
 
         <div className="rail-divider" />
 
-        <div className="rail-section" role="group" aria-label="Plane View Mode">
+        <div className="rail-mode-group" role="group" aria-label="Plane View Mode">
           {(["telegram", "split", "hermes"] as PlaneMode[]).map((mode) => (
             <button
               key={mode}
               type="button"
-              className={planeMode === mode ? "rail-btn active" : "rail-btn"}
+              className={planeMode === mode ? "rail-mode-btn active" : "rail-mode-btn"}
               onClick={() => onSelectPlane(mode)}
             >
               {mode === "telegram" ? "TG" : mode === "hermes" ? "Hermes" : "Split"}
@@ -157,7 +198,16 @@ export function AccountRail({
         </div>
       </div>
 
-      <div className="rail-section">
+      <div className="rail-group">
+        <button
+          type="button"
+          className="rail-icon-btn"
+          onClick={() => setTheme((current) => (current === "light" ? "dark" : "light"))}
+          aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+          title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+        >
+          {theme === "light" ? <IconMoon size={16} /> : <IconSun size={16} />}
+        </button>
         <button
           type="button"
           className={health.kill_switch_enabled ? "rail-icon-btn warn" : "rail-icon-btn"}
@@ -186,39 +236,61 @@ export function AccountRail({
           <IconInfo size={16} />
         </button>
 
-        <div className="health-strip" aria-label="Dual-Plane Health">
-          <div
-            className={`health-item ${
-              health.telegram_last_error
-                ? "error"
-                : health.kill_switch_enabled || !health.telegram_connected
-                  ? "warn"
-                  : ""
-            }`}
-            title={`Plane A: ${health.telegram_state}`}
-          >
-            <span className="health-label">Plane A</span>
-            <span className="health-value">
-              {health.kill_switch_enabled ? "BLOCKED" : health.telegram_state.toUpperCase()}
-            </span>
-          </div>
-          <div
-            className={`health-item ${
-              health.hermes_last_error
-                ? "error"
-                : health.hermes_connected_agents === 0
-                  ? "warn"
-                  : ""
-            }`}
-            title={`Plane B: ${health.hermes_connected_agents}/${health.hermes_total_agents} live`}
-          >
-            <span className="health-label">Plane B</span>
-            <span className="health-value">
-              {health.hermes_connected_agents}/{health.hermes_total_agents} LIVE
-            </span>
-          </div>
-        </div>
+        <button
+          type="button"
+          className="rail-health-trigger"
+          aria-label="Dual-Plane Health"
+          aria-expanded={healthOpen}
+          title={`Plane A: ${planeAState} · Plane B: ${planeBState}`}
+          onClick={() => setHealthOpen((v) => !v)}
+        >
+          <span className="rail-health-bars" aria-hidden="true">
+            <span className={`health-bar-seg ${planeASeverity}`} />
+            <span className={`health-bar-seg ${planeBSeverity}`} />
+          </span>
+          <span>{health.hermes_connected_agents}/{health.hermes_total_agents}</span>
+          <span className="sr-only">
+            Plane A {planeAState} Plane B {planeBState}
+          </span>
+        </button>
       </div>
+
+      {healthOpen &&
+        createPortal(
+          <div className="health-popover" role="dialog" aria-label="Dual-Plane Connection Status">
+            <div className="row-between">
+              <strong style={{ fontSize: 12.5 }}>Connection Status</strong>
+              <button
+                type="button"
+                className="icon-btn"
+                style={{ width: 24, height: 24 }}
+                aria-label="Close status"
+                onClick={() => setHealthOpen(false)}
+              >
+                <IconClose size={13} />
+              </button>
+            </div>
+            <div className="health-popover-row">
+              <span className="pane-subtitle">Plane A (Telegram)</span>
+              <span className={`status-tag ${planeASeverity === "error" ? "danger" : planeASeverity === "warn" ? "warn" : "ok"}`}>
+                {planeAState}
+              </span>
+            </div>
+            <div className="health-popover-row">
+              <span className="pane-subtitle">Plane B (Hermes)</span>
+              <span className={`status-tag ${planeBSeverity === "error" ? "danger" : planeBSeverity === "warn" ? "warn" : "ok"}`}>
+                {planeBState}
+              </span>
+            </div>
+            <div className="health-popover-row">
+              <span className="pane-subtitle">Proxy Policy</span>
+              <span className="status-tag">
+                {health.kill_switch_enabled ? "Kill-Switch" : health.proxy_active ? "Active" : "Direct"}
+              </span>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {aboutOpen &&
         createPortal(
@@ -235,12 +307,12 @@ export function AccountRail({
                   <HomiesMark size={30} />
                   <div>
                     <h2 className="pane-title">About Homies</h2>
-                    <div className="pane-subtitle">v0.1.0 · TDLib 1.8.71 · Native Glass Chrome</div>
+                    <div className="pane-subtitle">v0.1.0 · TDLib 1.8.71 · Native Desktop Chrome</div>
                   </div>
                 </div>
                 <button
                   type="button"
-                  className="icon-circle-btn"
+                  className="icon-btn"
                   aria-label="Close"
                   onClick={() => setAboutOpen(false)}
                 >

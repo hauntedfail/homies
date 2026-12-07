@@ -69,4 +69,21 @@ describe("Floating Chat Windows and spoiler reply protection", () => {
       expect(bar.textContent).not.toContain("zero-telemetry");
     }
   });
+
+  it("drops the newline after a code block so no empty row renders below it", async () => {
+    const { FormattedTextView } = await import("../components/FormattedTextView");
+    const { container } = render(
+      <FormattedTextView
+        value={{
+          text: "Passed.\nfn ok() {}\nSee notes.\n\nSecond paragraph.",
+          entities: [{ offset: 8, length: 10, entity_type: { kind: "pre_code", language: "rust" } }],
+        }}
+      />,
+    );
+    const pre = container.querySelector("pre.pre-code-block");
+    expect(pre?.querySelector("code")?.textContent).toBe("fn ok() {}");
+    expect(pre?.previousSibling?.textContent).toBe("Passed.\n");
+    // Only the single newline that directly follows the block is removed.
+    expect(pre?.nextSibling?.textContent).toBe("See notes.\n\nSecond paragraph.");
+  });
 });

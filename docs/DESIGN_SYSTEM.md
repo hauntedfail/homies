@@ -44,7 +44,7 @@ All CSS custom properties are defined in `apps/desktop/ui/src/styles/tokens.css`
   - `--ok`: `#34d399` on dark, `#0f7a4a` on light (connected / completed — distinct from brand blue)
   - `--warn`: `#f59e0b` on dark, `#b45309` on light (approval / running / kill-switch / degraded)
   - `--danger`: `#f87171` on dark, `#dc2626` on light (errors / draft emphasis / destructive actions)
-- **Theme-Aware Overlays:** `--fill-1` / `--fill-2` / `--fill-3` (tonal fills), `--inset` (code, quote, and media wells), `--scrim` (modal backdrop), `--bubble-in-shadow` / `--bubble-out-shadow`, and `--bubble-out-text` / `--bubble-out-meta` / `--bubble-out-link`. Component styles never hard-code white or black alpha values. `--on-media-*` and the lightbox stage stay dark in both themes.
+- **Theme-Aware Overlays:** `--fill-1` / `--fill-2` / `--fill-3` (tonal fills), `--inset` (code, quote, and media wells), `--scrim` (modal backdrop), `--bubble-in-shadow` / `--bubble-out-shadow`, and `--bubble-out-text` / `--bubble-out-meta` / `--bubble-out-link`. Poll shares use `--poll-fill` / `--poll-fill-chosen` over a solid 2px accent baseline. Scroll regions that can clip a row (`.console-scroll`, `.palette-list`) fade their trailing edge by `--scroll-fade` and carry the same bottom padding. Component styles never hard-code white or black alpha values. `--on-media-*` and the lightbox stage stay dark in both themes.
 - **Secret Chat 4x4 Fingerprint Palette:**
   - `--fp-tone-0` (`#14202e`), `--fp-tone-1` (`#1c6ec2`), `--fp-tone-2` (`#3390ec`), `--fp-tone-3` (`#a9d1f9`).
 

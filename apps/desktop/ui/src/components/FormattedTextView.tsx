@@ -39,7 +39,25 @@ function splitSegments(formatted: FormattedText): TextSegment[] {
   if (cursor < text.length) {
     segments.push({ key: `t-${seq++}`, text: text.slice(cursor) });
   }
-  return segments;
+  return trimNewlineAfterBlocks(segments);
+}
+
+const BLOCK_ENTITY_KINDS = new Set<string>([
+  "pre",
+  "pre_code",
+  "block_quote",
+  "expandable_block_quote",
+]);
+
+/** A block entity already ends its line, so the newline that follows it would render as an empty row. */
+function trimNewlineAfterBlocks(segments: TextSegment[]): TextSegment[] {
+  return segments.flatMap((seg, i) => {
+    const prev = segments[i - 1];
+    const followsBlock = prev?.entity ? BLOCK_ENTITY_KINDS.has(prev.entity.entity_type.kind) : false;
+    if (!followsBlock || !seg.text.startsWith("\n")) return [seg];
+    const text = seg.text.slice(1);
+    return text ? [{ ...seg, text }] : [];
+  });
 }
 
 const SAFE_LINK_PROTOCOLS = new Set(["http:", "https:", "tg:"]);

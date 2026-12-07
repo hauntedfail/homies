@@ -340,7 +340,7 @@
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
-  background: var(--bg-hover);
+  background: var(--fill-1);
   font-size: 12.5px;
   text-align: left;
   transition: background 110ms ease;
@@ -349,13 +349,15 @@
 .poll-option-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  background: var(--accent-wash-strong);
+  background: var(--poll-fill);
+  /* A solid baseline keeps the share readable even where the tint is pale. */
+  box-shadow: inset 0 -2px 0 var(--accent);
   pointer-events: none;
   transition: width 220ms ease;
 }
 
 .poll-option-btn.chosen .poll-option-fill {
-  background: rgba(51, 144, 236, 0.32);
+  background: var(--poll-fill-chosen);
 }
 
 .poll-option-label,

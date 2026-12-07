@@ -132,13 +132,13 @@
   height: 22px;
   display: flex;
   align-items: center;
-  gap: 2.5px;
+  justify-content: space-between;
 }
 
 .voice-bar {
-  width: 2.5px;
-  min-height: 4px;
-  border-radius: 2px;
+  flex: 0 0 2px;
+  min-height: 3px;
+  border-radius: 1px;
   background: var(--accent-soft);
 }
 

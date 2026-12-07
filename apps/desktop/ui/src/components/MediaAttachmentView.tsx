@@ -41,9 +41,11 @@ function formatDocumentType(mimeType: string, fileName: string): string {
   return (slash >= 0 ? mimeType.slice(slash + 1) : mimeType).toUpperCase();
 }
 
+const WAVEFORM_BAR_COUNT = 40;
+
 function parseWaveformBars(raw: string): number[] {
   const bars: number[] = [];
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < WAVEFORM_BAR_COUNT; i++) {
     const ch = raw.charCodeAt(i % Math.max(1, raw.length)) || 48;
     bars.push(24 + ((ch * 17 + i * 11) % 68));
   }

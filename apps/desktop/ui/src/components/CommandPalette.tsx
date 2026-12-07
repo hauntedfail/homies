@@ -77,7 +77,7 @@ function PaletteBody(props: CommandPaletteProps) {
               id: "cmd-popout-chat",
               group: "Window",
               label: `Pop Out Active Chat: ${props.openChat.title}`,
-              hint: "Open in independent floating window",
+              hint: "Separate window",
               run: () => props.onPopOutChat?.(props.openChat!.id, props.openChat!.title),
             },
           ]
@@ -226,11 +226,11 @@ function PaletteBody(props: CommandPaletteProps) {
               onMouseEnter={() => setIndex(i)}
               onClick={() => execute(item)}
             >
-              <span className="row">
+              <span className="row palette-item-main">
                 <span className="badge">{item.group}</span>
-                <span>{item.label}</span>
+                <span className="palette-item-label">{item.label}</span>
               </span>
-              {item.hint && <span className="pane-subtitle">{item.hint}</span>}
+              {item.hint && <span className="pane-subtitle palette-item-hint">{item.hint}</span>}
             </button>
           ))}
           {filtered.length === 0 && <span className="pane-subtitle">No matching results.</span>}

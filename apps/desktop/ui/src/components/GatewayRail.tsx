@@ -79,6 +79,13 @@ export function GatewayRail({
       data-glass-variant="rail"
       data-glass-interactive="true"
     >
+      {/* macOS traffic lights sit over this strip; the rail is the only island in its column. */}
+      <div
+        className="rail-drag-strip"
+        data-window-drag-strip
+        data-tauri-drag-region
+        aria-hidden="true"
+      />
       <div className="rail-group">
         <div className="rail-brand">
           <HomiesMark size={30} />

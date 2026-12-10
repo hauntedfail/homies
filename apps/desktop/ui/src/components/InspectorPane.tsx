@@ -62,7 +62,7 @@ export function InspectorPane({
       style={{ "--pane-chrome-height": `${chromeHeight}px` } as CSSProperties}
     >
       <div className="pane-chrome" ref={chromeRef}>
-        <header className="pane-header">
+        <header className="pane-header" data-tauri-drag-region="deep">
           <div className="stack" style={{ gap: 1 }}>
             <h2 className="pane-title">
               {activeTab === "activity"

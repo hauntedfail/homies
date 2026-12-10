@@ -154,7 +154,7 @@ describe("Homies UX Wave 1", () => {
 
     const sidebar = screen.getByRole("complementary", { name: "Conversations" });
     const vpsRow = within(sidebar).getByText("VPS Honcho Check").closest("button")!;
-    expect(within(vpsRow).getByTestId("working-indicator")).toHaveTextContent("Scanning journalctl…");
+    expect(within(vpsRow).getByTestId("typing-indicator")).toHaveTextContent("Scanning journalctl…");
     expect(within(vpsRow).queryByText("Check Honcho service memory usage on VPS.")).toBeNull();
 
     const m1Row = within(sidebar).getByText("m1n1 Workspace").closest("button")!;

@@ -1,14 +1,19 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { CoreCommand, WaitingItemView } from "../types/core";
 import { IconInfo, IconShield } from "./Icons";
 
 interface ApprovalSheetProps {
   item: WaitingItemView;
   onDispatch: (command: CoreCommand) => Promise<void>;
+  /** A dispatch that rejects on failure, so the card can show the reason inline. */
+  onRespond?: (command: CoreCommand) => Promise<void>;
 }
 
-export function ApprovalSheet({ item, onDispatch }: ApprovalSheetProps) {
+export function ApprovalSheet({ item, onDispatch, onRespond }: ApprovalSheetProps) {
   const [clarifyInput, setClarifyInput] = useState("");
+  const [pending, setPending] = useState(false);
+  const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
+  const inFlight = useRef(false);
   const isClarify = item.kind === "clarify";
   const isDenyOpt = (opt: string) => opt === "deny" || opt === "decline";
   const orderedOptions = isClarify
@@ -16,11 +21,40 @@ export function ApprovalSheet({ item, onDispatch }: ApprovalSheetProps) {
     : [...item.options.filter(isDenyOpt), ...item.options.filter((o) => !isDenyOpt(o))];
   const firstAllowOpt = orderedOptions.find((o) => !isDenyOpt(o));
 
+  const respond = async (choice: string, answer?: string) => {
+    // A ref, not state: two clicks in one frame share the same stale state.
+    if (inFlight.current || outcome?.ok) return;
+    inFlight.current = true;
+    setPending(true);
+    setOutcome(null);
+    const command: CoreCommand = {
+      command: "respond_waiting",
+      item_id: item.id,
+      choice,
+      ...(answer ? { answer_text: answer } : {}),
+    };
+    try {
+      await (onRespond ?? onDispatch)(command);
+      // The core drops a card it answered; if this one is still mounted the
+      // snapshot has not caught up yet. Say so instead of inviting a second tap.
+      setOutcome({ ok: true, text: "Answered. Refreshing…" });
+      setPending(false);
+    } catch (err) {
+      inFlight.current = false;
+      setOutcome({
+        ok: false,
+        text: err instanceof Error ? err.message : String(err),
+      });
+      setPending(false);
+    }
+  };
+
   return (
     <div
       className="approval-sheet"
       role="region"
       aria-label={item.title}
+      aria-busy={pending}
       data-glass-island={`approval-${item.id}`}
       data-glass-layer="2"
       data-glass-variant="card"
@@ -52,22 +86,22 @@ export function ApprovalSheet({ item, onDispatch }: ApprovalSheetProps) {
             className="input"
             placeholder="Type custom answer or choose an option..."
             value={clarifyInput}
+            disabled={pending || Boolean(outcome?.ok)}
             onChange={(e) => setClarifyInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && clarifyInput.trim()) {
+                void respond("answer", clarifyInput);
+              }
+            }}
           />
           {clarifyInput.trim() && (
             <button
               type="button"
               className="btn btn-accent approval-action-btn"
-              onClick={() =>
-                void onDispatch({
-                  command: "respond_waiting",
-                  item_id: item.id,
-                  choice: "answer",
-                  answer_text: clarifyInput,
-                })
-              }
+              disabled={pending || Boolean(outcome?.ok)}
+              onClick={() => void respond("answer", clarifyInput)}
             >
-              Submit Answer
+              {pending ? "Sending…" : "Submit Answer"}
             </button>
           )}
         </div>
@@ -87,20 +121,23 @@ export function ApprovalSheet({ item, onDispatch }: ApprovalSheetProps) {
               key={opt}
               type="button"
               className={btnClass}
-              onClick={() =>
-                void onDispatch({
-                  command: "respond_waiting",
-                  item_id: item.id,
-                  choice: opt,
-                  answer_text: clarifyInput || opt,
-                })
-              }
+              disabled={pending || Boolean(outcome?.ok)}
+              onClick={() => void respond(opt, isClarify ? clarifyInput || opt : undefined)}
             >
-              {opt}
+              {pending ? "Sending…" : opt}
             </button>
           );
         })}
       </div>
+
+      {outcome && (
+        <div
+          className={outcome.ok ? "approval-outcome ok" : "approval-outcome error"}
+          role="status"
+        >
+          {outcome.text}
+        </div>
+      )}
     </div>
   );
 }

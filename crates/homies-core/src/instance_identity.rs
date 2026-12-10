@@ -15,6 +15,7 @@ use crate::error::CoreResult;
 use crate::message_merge::{retag_conversation, upsert_message};
 use crate::state::{AppState, DirectChatRecord, GatewayRuntimeState};
 use crate::store::ConversationPref;
+use crate::turn_complete::{seal_on_idle_row, unix_now};
 
 type Gateways = BTreeMap<String, GatewayRuntimeState>;
 
@@ -135,6 +136,7 @@ impl AppState {
             .chain(std::iter::once(gateway_id.to_string()))
             .collect();
         let mut migrations = Vec::new();
+        let now = unix_now();
 
         for row in sessions {
             let sid = row.effective_id().to_string();
@@ -174,7 +176,12 @@ impl AppState {
                 chat.needs_resubscribe = true;
             }
             chat.title = title;
-            chat.running = row.running;
+            if row.running {
+                chat.running = true;
+            } else {
+                // The session is idle: end the turn, keeping whatever its stream delivered.
+                seal_on_idle_row(chat, now);
+            }
             if row.model.is_some() {
                 chat.model = row.model;
             }

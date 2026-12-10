@@ -13,7 +13,7 @@ import {
   IconPopOut,
   IconSearch,
 } from "./Icons";
-import { WorkingIndicator } from "./WorkingIndicator";
+import { TypingIndicator } from "./TypingIndicator";
 
 interface TimelineHeaderProps {
   conversation: UnifiedConversationSummary | null;
@@ -93,20 +93,20 @@ export function TimelineHeader({
             {conversation?.transport === "member_copy" && (
               <span className="status-tag accent">BRIDGE COPY</span>
             )}
-            {conversation && (conversation.working || conversation.blocked) && (
-              <WorkingIndicator
-                compact
-                working={conversation.working}
-                blocked={conversation.blocked}
-                label={conversation.live_status_label}
-              />
-            )}
           </div>
           {conversation && (
-            <span className="meta-text">
-              {conversation.kind === "group"
-                ? `${conversation.member_count} members across ${conversation.gateway_labels.join(" + ")}`
-                : `${conversation.gateway_labels[0] ?? conversation.gateway_id} · ${conversation.profile ?? "default"}`}
+            <span className="meta-text timeline-meta">
+              {conversation.working ? (
+                <TypingIndicator
+                  active
+                  variant="header"
+                  label={conversation.live_status_label}
+                />
+              ) : conversation.kind === "group" ? (
+                `${conversation.member_count} members across ${conversation.gateway_labels.join(" + ")}`
+              ) : (
+                `${conversation.gateway_labels[0] ?? conversation.gateway_id} · ${conversation.profile ?? "default"}`
+              )}
             </span>
           )}
         </div>

@@ -333,3 +333,63 @@ pub struct WaitingResponse {
     #[serde(default)]
     pub workstreams: Vec<WaitingItemRaw>,
 }
+
+#[cfg(test)]
+mod waiting_shape_tests {
+    use super::*;
+
+    #[test]
+    fn the_current_waiting_list_parses_rows_with_their_chat_ids() {
+        let response: WaitingResponse = serde_json::from_value(serde_json::json!({
+            "ok": true,
+            "card_answers": true,
+            "waiting": [
+                {
+                    "id": "abc",
+                    "kind": "approval",
+                    "session_ids": ["s1", "rt-1"],
+                    "title": "Release prep",
+                    "summary": "Run the migration?",
+                    "questions": 0,
+                    "at": 10.0,
+                    "command_sha": "a".repeat(64)
+                },
+                {
+                    "id": "def",
+                    "kind": "question",
+                    "session_ids": ["s2"],
+                    "title": "Deploy",
+                    "summary": "Which env?",
+                    "questions": 2,
+                    "at": 11.0,
+                    "decision": {"kind": "clarify", "request_id": "push-a"}
+                }
+            ]
+        }))
+        .unwrap();
+
+        assert_eq!(response.waiting.len(), 2);
+        let approval = &response.waiting[0];
+        assert_eq!(approval.kind.as_deref(), Some("approval"));
+        assert_eq!(approval.session_ids, ["s1", "rt-1"]);
+        assert_eq!(approval.summary.as_deref(), Some("Run the migration?"));
+        assert!(approval
+            .command_sha
+            .as_deref()
+            .is_some_and(|s| s.len() == 64));
+        let question = &response.waiting[1];
+        assert_eq!(question.decision.as_ref().unwrap()["request_id"], "push-a");
+    }
+
+    #[test]
+    fn an_older_split_response_still_parses() {
+        let response: WaitingResponse = serde_json::from_value(serde_json::json!({
+            "ok": true,
+            "approvals": [{"session_id": "s1", "prompt": "Approve?"}]
+        }))
+        .unwrap();
+        assert!(response.waiting.is_empty());
+        assert_eq!(response.approvals.len(), 1);
+        assert_eq!(response.approvals[0].prompt.as_deref(), Some("Approve?"));
+    }
+}

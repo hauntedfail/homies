@@ -57,6 +57,9 @@ pub fn dom_rect_to_appkit_rect(
 /// Zero custom tint colors are ever applied; depth across Layer 0 (window bed),
 /// Layer 1 (primary islands), Layer 2 (nested selection/bubbles/composer), and
 /// Layer 3 (popovers/modals) comes strictly from Apple's compositor materials.
+///
+/// Layer 1 islands stay `Regular` except the ones that host the traffic lights: the `rail`
+/// island (main window) and the `window-controls` capsule of the detached call window.
 pub fn prefers_clear_glass_style(
     variant: &str,
     layer: u8,
@@ -92,7 +95,7 @@ mod tests {
 
     #[test]
     fn glass_layer_defaults_to_one_when_omitted() {
-        let raw = r#"{"id":"rail","x":8,"y":52,"width":74,"height":700,"radius":16,"variant":"rail","interactive":true}"#;
+        let raw = r#"{"id":"rail","x":8,"y":8,"width":74,"height":804,"radius":16,"variant":"rail","interactive":true}"#;
         let parsed: GlassIslandRect = serde_json::from_str(raw).expect("valid json");
         assert_eq!(parsed.layer, 1);
     }
@@ -101,9 +104,25 @@ mod tests {
     fn clear_glass_style_scales_by_layer_and_reduce_transparency() {
         assert!(prefers_clear_glass_style("window", 0, 0.0, false));
         assert!(!prefers_clear_glass_style("window", 0, 0.4, false));
-        assert!(prefers_clear_glass_style("window-controls", 1, 0.0, false));
         assert!(!prefers_clear_glass_style("sidebar", 1, 0.0, false));
         assert!(prefers_clear_glass_style("composer", 2, 0.3, false));
         assert!(!prefers_clear_glass_style("composer", 2, 0.0, true));
+    }
+
+    #[test]
+    fn rail_island_hosting_traffic_lights_renders_clear_at_layer_one() {
+        assert!(prefers_clear_glass_style("rail", 1, 0.0, false));
+        assert!(prefers_clear_glass_style("rail", 1, 0.2, false));
+        assert!(!prefers_clear_glass_style("rail", 1, 0.25, false));
+        assert!(!prefers_clear_glass_style("rail", 1, 0.0, true));
+        for regular in ["sidebar", "stage", "console"] {
+            assert!(!prefers_clear_glass_style(regular, 1, 0.0, false));
+        }
+    }
+
+    #[test]
+    fn call_window_controls_capsule_keeps_clear_style() {
+        assert!(prefers_clear_glass_style("window-controls", 1, 0.0, false));
+        assert!(!prefers_clear_glass_style("window-controls", 1, 0.0, true));
     }
 }

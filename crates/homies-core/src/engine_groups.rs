@@ -177,6 +177,16 @@ impl HomiesEngine {
             .expect("waiting answers lock")
             .was_done(item_id)
         {
+            // A late snapshot can re-list a card that was already answered.
+            // Drop it again instead of leaving a button that quietly no-ops.
+            let mut st = self.state.write().await;
+            let before = st.waiting_items.len();
+            st.waiting_items.retain(|w| w.id != item_id);
+            let removed = st.waiting_items.len() != before;
+            drop(st);
+            if removed {
+                self.emit_state().await;
+            }
             return Ok(());
         }
         let item = {
@@ -341,6 +351,13 @@ impl HomiesEngine {
             .expect("waiting answers lock")
             .finish(item_id, outcome.is_ok());
         outcome?;
+        // Take the answered card off at once: the next snapshot would, and the
+        // click must read as answered before then.
+        {
+            let mut st = self.state.write().await;
+            st.waiting_items.retain(|w| w.id != item_id);
+        }
+        self.emit_state().await;
         let _ = self.sync_one_gateway(&item.gateway_id).await;
         Ok(())
     }

@@ -75,7 +75,8 @@ fn push_waiting_row(
                 .map(str::to_string)
         })
         .or_else(|| row.id.clone())
-        .unwrap_or_else(|| "req".to_string());
+        // Last resort, key by chat so two unnamed rows never share a card id.
+        .unwrap_or_else(|| sid.clone().unwrap_or_else(|| "req".to_string()));
     let question_id = row
         .question_id
         .clone()
@@ -129,6 +130,7 @@ fn push_waiting_row(
             "question_id".to_string(),
             Value::String(question_id.clone()),
         );
+        map.insert("request_id".to_string(), Value::String(req_id.clone()));
     }
 
     out.push(WaitingItemView {
@@ -208,4 +210,130 @@ fn push_waiting_raw(
         },
         metadata: serde_json::to_value(raw).unwrap_or_default(),
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn endpoint() -> AgentEndpoint {
+        AgentEndpoint::new("gw", "Gateway", "http://127.0.0.1")
+    }
+
+    #[test]
+    fn current_waiting_rows_become_answerable_cards() {
+        let response: WaitingResponse = serde_json::from_value(json!({
+            "ok": true,
+            "waiting": [
+                {
+                    "id": "abc",
+                    "kind": "approval",
+                    "session_ids": ["s1", "s2"],
+                    "title": "Release prep",
+                    "summary": "Run the migration?",
+                    "questions": 0,
+                    "at": 1000.0,
+                    "command_sha": "a".repeat(64)
+                },
+                {
+                    "id": "def",
+                    "kind": "question",
+                    "session_ids": ["s3"],
+                    "title": "Deploy",
+                    "summary": "Which env?",
+                    "questions": 2,
+                    "at": 1001.0,
+                    "decision": {
+                        "kind": "clarify",
+                        "request_id": "push-a",
+                        "questions": [{
+                            "qid": "q1",
+                            "question": "Which env?",
+                            "choices": ["staging", "prod"]
+                        }]
+                    }
+                }
+            ]
+        }))
+        .unwrap();
+
+        let mut out = Vec::new();
+        collect_direct_waiting(&endpoint(), &response, &mut out);
+        assert_eq!(out.len(), 2);
+
+        let approval = out
+            .iter()
+            .find(|w| w.kind == WaitingItemKind::Approval)
+            .expect("approval row");
+        assert_eq!(approval.session_id.as_deref(), Some("s1"));
+        assert_eq!(approval.title, "Release prep");
+        assert_eq!(approval.detail, "Run the migration?");
+        assert_eq!(approval.options, ["once", "deny"]);
+        assert_eq!(approval.id, "direct:gw:abc");
+
+        let question = out
+            .iter()
+            .find(|w| w.kind == WaitingItemKind::Clarify)
+            .expect("question row");
+        assert_eq!(question.session_id.as_deref(), Some("s3"));
+        assert_eq!(question.detail, "Which env?");
+        assert_eq!(question.options, ["staging", "prod"]);
+        assert_eq!(question.metadata["request_id"], "push-a");
+        assert_eq!(question.metadata["question_id"], "q1");
+        assert_eq!(question.id, "direct:gw:push-a");
+    }
+
+    #[test]
+    fn a_workstream_row_is_not_a_chat_answer() {
+        let response: WaitingResponse = serde_json::from_value(json!({
+            "waiting": [{
+                "id": "work-1",
+                "kind": "workstream",
+                "session_ids": ["s1"],
+                "title": "Job",
+                "summary": "Approve the plan",
+                "questions": 0,
+                "at": 1.0
+            }]
+        }))
+        .unwrap();
+        let mut out = Vec::new();
+        collect_direct_waiting(&endpoint(), &response, &mut out);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn legacy_split_batches_still_parse() {
+        let response: WaitingResponse = serde_json::from_value(json!({
+            "ok": true,
+            "approvals": [{
+                "session_id": "s9",
+                "prompt": "Approve the command?",
+                "options": ["once", "deny"]
+            }]
+        }))
+        .unwrap();
+        let mut out = Vec::new();
+        collect_direct_waiting(&endpoint(), &response, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].session_id.as_deref(), Some("s9"));
+        assert_eq!(out[0].detail, "Approve the command?");
+        assert_eq!(out[0].id, "direct:gw:req");
+    }
+
+    #[test]
+    fn unnamed_waiting_rows_key_by_their_chat() {
+        let response: WaitingResponse = serde_json::from_value(json!({
+            "waiting": [
+                { "kind": "approval", "session_ids": ["s1"], "title": "One" },
+                { "kind": "approval", "session_ids": ["s2"], "title": "Two" }
+            ]
+        }))
+        .unwrap();
+        let mut out = Vec::new();
+        collect_direct_waiting(&endpoint(), &response, &mut out);
+        let ids: Vec<&str> = out.iter().map(|w| w.id.as_str()).collect();
+        assert_eq!(ids, ["direct:gw:s1", "direct:gw:s2"]);
+    }
 }

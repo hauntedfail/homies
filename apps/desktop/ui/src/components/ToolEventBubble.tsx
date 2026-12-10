@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ToolEventView } from "../types/core";
+import { formatMessageTime } from "../utils/time";
 import { IconTerminal } from "./ActionIcons";
 import { IconChevron } from "./Icons";
 
@@ -7,6 +8,7 @@ interface ToolEventBubbleProps {
   tool: ToolEventView;
   islandId: string;
   streaming?: boolean;
+  timestamp?: number;
 }
 
 function formatSummary(value: unknown): string {
@@ -34,6 +36,7 @@ export function ToolEventBubble({
   tool,
   islandId,
   streaming = false,
+  timestamp,
 }: ToolEventBubbleProps) {
   const [expanded, setExpanded] = useState(false);
   const statusLabel = tool.completed ? (tool.is_error ? "ERROR" : "DONE") : "RUNNING";
@@ -63,6 +66,9 @@ export function ToolEventBubble({
           <IconTerminal size={13} />
           <strong className="tool-bubble-name">{tool.name}</strong>
           <span className="tool-mono-line">{formatSummary(tool.arguments)}</span>
+          {timestamp ? (
+            <span className="event-surface-time">{formatMessageTime(timestamp)}</span>
+          ) : null}
         </span>
         <span className={statusClass}>{statusLabel}</span>
       </button>

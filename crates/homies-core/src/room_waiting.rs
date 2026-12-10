@@ -2,10 +2,7 @@
 
 use std::collections::HashMap;
 
-use homies_hermes::{
-    AgentEndpoint, Room, RoomCopy, RoomDraft, RoomDriverStatus, RoomInvite, WaitingItemRaw,
-    WaitingResponse,
-};
+use homies_hermes::{Room, RoomCopy, RoomDraft, RoomDriverStatus, RoomInvite};
 use serde_json::{json, Value};
 
 use crate::dto_views::{UnifiedRoomMember, WaitingItemKind, WaitingItemView};
@@ -318,80 +315,4 @@ pub(crate) fn collect_waiting_items(
             }),
         });
     }
-}
-
-pub(crate) fn collect_direct_waiting(
-    ep: &AgentEndpoint,
-    wr: &WaitingResponse,
-    out: &mut Vec<WaitingItemView>,
-) {
-    for appr in &wr.approvals {
-        push_waiting_raw(ep, WaitingItemKind::Approval, "Approval needed", appr, out);
-    }
-    for clar in &wr.clarify {
-        push_waiting_raw(
-            ep,
-            WaitingItemKind::Clarify,
-            "Clarification needed",
-            clar,
-            out,
-        );
-    }
-    for q in &wr.questions {
-        push_waiting_raw(ep, WaitingItemKind::Clarify, "Question", q, out);
-    }
-}
-
-fn push_waiting_raw(
-    ep: &AgentEndpoint,
-    kind: WaitingItemKind,
-    fallback_title: &str,
-    raw: &WaitingItemRaw,
-    out: &mut Vec<WaitingItemView>,
-) {
-    let sid = raw.session_id.clone();
-    let conv_id = sid.as_deref().map(|s| format!("dm:{}:{s}", ep.id));
-    let req_id = raw
-        .request_id
-        .clone()
-        .or_else(|| raw.id.clone())
-        .unwrap_or_else(|| "req".to_string());
-    let detail = raw
-        .prompt
-        .clone()
-        .or_else(|| raw.question.clone())
-        .or_else(|| raw.command.clone())
-        .unwrap_or_default();
-    let options = raw
-        .options
-        .iter()
-        .filter_map(|v| {
-            v.as_str()
-                .map(str::to_string)
-                .or_else(|| v.get("label").and_then(|l| l.as_str()).map(str::to_string))
-        })
-        .collect::<Vec<_>>();
-
-    out.push(WaitingItemView {
-        id: format!("direct:{}:{req_id}", ep.id),
-        kind,
-        gateway_id: ep.id.clone(),
-        gateway_label: ep.display_name.clone(),
-        conversation_id: conv_id,
-        room_id: None,
-        session_id: sid,
-        agent_label: ep.display_name.clone(),
-        title: raw
-            .title
-            .clone()
-            .unwrap_or_else(|| fallback_title.to_string()),
-        detail,
-        command: raw.command.clone(),
-        options: if options.is_empty() && kind == WaitingItemKind::Approval {
-            vec!["once".to_string(), "deny".to_string()]
-        } else {
-            options
-        },
-        metadata: serde_json::to_value(raw).unwrap_or_default(),
-    });
 }

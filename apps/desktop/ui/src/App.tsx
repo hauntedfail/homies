@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CallHud } from "./components/CallHud";
 import { CallSheet } from "./components/CallSheet";
+import { CallWindow } from "./components/CallWindow";
 import { ChatTimeline } from "./components/ChatTimeline";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConversationSidebar } from "./components/ConversationSidebar";
@@ -8,6 +9,7 @@ import { FloatingChatWindow } from "./components/FloatingChatWindow";
 import { GatewayManagerModal } from "./components/GatewayManagerModal";
 import { GatewayRail } from "./components/GatewayRail";
 import { InspectorPane } from "./components/InspectorPane";
+import { ImageViewerHost } from "./components/ImageViewer";
 import { LockScreen } from "./components/LockScreen";
 import { NewChatModal } from "./components/NewChatModal";
 import { NewGroupModal } from "./components/NewGroupModal";
@@ -30,6 +32,13 @@ function parseFloatingConversationId(): string | null {
   return params.get("convId") ?? params.get("chatId");
 }
 
+function parseCallConversationId(): string | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("window") !== "call") return null;
+  return params.get("convId");
+}
+
 export function App({ bridge, floatingConversationId }: AppProps) {
   const store = useHomiesStore(bridge);
   const detachedConvId =
@@ -37,6 +46,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
       ? floatingConversationId
       : parseFloatingConversationId();
   const isFloatingWindow = detachedConvId !== null;
+  const callConversationId = parseCallConversationId();
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
 
   const {
@@ -210,6 +220,10 @@ export function App({ bridge, floatingConversationId }: AppProps) {
     ? snapshot.gateways.find((g) => g.gateway_id === personaTarget.gatewayId) ?? null
     : null;
 
+  if (callConversationId) {
+    return <CallWindow bridge={bridge} conversationId={callConversationId} />;
+  }
+
   if (isFloatingWindow) {
     return (
       <FloatingChatWindow
@@ -358,6 +372,8 @@ export function App({ bridge, floatingConversationId }: AppProps) {
         onAccept={() => void acceptIncomingCall()}
         onDecline={() => void declineIncomingCall()}
       />
+
+      <ImageViewerHost />
 
       <PersonaEditorModal
         open={Boolean(personaTarget)}

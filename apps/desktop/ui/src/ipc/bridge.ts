@@ -33,6 +33,7 @@ export interface CoreBridge {
   dispatch(command: CoreCommand): Promise<void>;
   subscribe(listener: (event: CoreEvent) => void): () => void;
   openChatWindow?(conversationId: string, title: string): Promise<string>;
+  openCallWindow?(conversationId: string, title: string): Promise<string>;
   setWindowAlwaysOnTop?(alwaysOnTop: boolean): Promise<void>;
   focusMainWindow?(): Promise<void>;
   getPlatformCapabilities?(): Promise<PlatformCapabilities>;
@@ -69,6 +70,11 @@ class TauriCoreBridge implements CoreBridge {
   async openChatWindow(conversationId: string, title: string): Promise<string> {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<string>("homies_open_chat_window", { conversationId, title });
+  }
+
+  async openCallWindow(conversationId: string, title: string): Promise<string> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<string>("homies_open_call_window", { conversationId, title });
   }
 
   async setWindowAlwaysOnTop(alwaysOnTop: boolean): Promise<void> {

@@ -328,9 +328,16 @@ export function ChatTimeline({
             thinking={streamingThinking}
             open={isReasoningOpen(streamReasoningKey, true)}
             onToggle={() => handleToggleReasoning(streamReasoningKey, true)}
+            timestamp={Math.floor(Date.now() / 1000)}
           />
-          <StreamingTool tools={toolEvents} />
-          <StreamingText text={streamingText} />
+          <StreamingTool
+            tools={toolEvents}
+            timestamp={Math.floor(Date.now() / 1000)}
+          />
+          <StreamingText
+            text={streamingText}
+            timestamp={Math.floor(Date.now() / 1000)}
+          />
 
           {convWaiting.map((item) => (
             <ApprovalSheet key={item.id} item={item} onDispatch={onDispatch} />
@@ -339,8 +346,18 @@ export function ChatTimeline({
       </div>
 
       <ThinkingBubbles
-        active={Boolean(conversation?.working)}
-        label={conversation?.live_status_label || "Thinking..."}
+        active={Boolean(
+          conversation?.working ||
+            conversation?.blocked ||
+            (conversation?.waiting_count ?? 0) > 0,
+        )}
+        label={
+          conversation?.blocked
+            ? "Waiting for approval"
+            : (conversation?.waiting_count ?? 0) > 0
+              ? "Waiting for you"
+              : conversation?.live_status_label || "Thinking..."
+        }
       />
 
       <ChatComposer
@@ -359,7 +376,7 @@ export function ChatTimeline({
             reasoning_effort: reasoningEffort,
           });
         }}
-        onSend={async (text, threadId, model, reasoningEffort) => {
+        onSend={async (text, threadId, model, reasoningEffort, attachments) => {
           if (!conversation) return;
           await onDispatch({
             command: "send_message",
@@ -368,6 +385,11 @@ export function ChatTimeline({
             thread_id: threadId,
             model,
             reasoning_effort: reasoningEffort,
+            attachments: attachments?.map((item) => ({
+              name: item.name,
+              mime: item.mime,
+              data_base64: item.dataBase64,
+            })),
           });
         }}
         onStop={async () => {

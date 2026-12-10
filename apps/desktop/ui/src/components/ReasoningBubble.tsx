@@ -1,5 +1,6 @@
 import { IconSparkles } from "./ActionIcons";
 import { IconChevron } from "./Icons";
+import { formatMessageTime } from "../utils/time";
 
 interface ReasoningBubbleProps {
   id: string;
@@ -8,6 +9,7 @@ interface ReasoningBubbleProps {
   onToggle: () => void;
   streaming?: boolean;
   senderName?: string;
+  timestamp?: number;
 }
 
 function previewSnippet(text: string): string {
@@ -23,6 +25,7 @@ export function ReasoningBubble({
   onToggle,
   streaming = false,
   senderName,
+  timestamp,
 }: ReasoningBubbleProps) {
   const title = streaming ? "Thinking · Reasoning" : "Reasoning";
 
@@ -46,6 +49,9 @@ export function ReasoningBubble({
           <IconSparkles size={13} />
           <span className="event-surface-title">{title}</span>
           {senderName && <span className="meta-text">· {senderName}</span>}
+          {timestamp ? (
+            <span className="event-surface-time">{formatMessageTime(timestamp)}</span>
+          ) : null}
         </span>
         {!open && (
           <span className="event-surface-snippet">{previewSnippet(reasoning)}</span>

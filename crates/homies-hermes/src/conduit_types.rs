@@ -293,6 +293,9 @@ pub struct WaitingItemRaw {
     pub question_id: Option<String>,
     #[serde(default)]
     pub session_id: Option<String>,
+    /// Every id the waiting chat goes by; `/waiting` lists these, not `session_id`.
+    #[serde(default)]
+    pub session_ids: Vec<String>,
     #[serde(default)]
     pub command_sha: Option<String>,
     #[serde(default)]

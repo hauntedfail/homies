@@ -174,6 +174,41 @@ impl LocalIndexStore {
         Ok(())
     }
 
+    pub fn load_gateway_identities(&self) -> CoreResult<HashMap<String, String>> {
+        let blob: Option<Vec<u8>> = self
+            .conn
+            .query_row(
+                "SELECT payload_hmx1 FROM app_meta WHERE meta_key = 'gateway_identities'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match blob {
+            Some(blob) => self.open_json(GATEWAY_IDENTITIES_AAD, &blob),
+            None => Ok(HashMap::new()),
+        }
+    }
+
+    /// Retain the last identity a gateway reported. Disconnected aliases then keep folding into
+    /// the same Hermes conversation even when the remote endpoint is offline at launch.
+    pub fn save_gateway_identity(&self, gateway_id: &str, instance_id: &str) -> CoreResult<()> {
+        let mut identities = self.load_gateway_identities().unwrap_or_default();
+        if identities.get(gateway_id).map(String::as_str) == Some(instance_id) {
+            return Ok(());
+        }
+        identities.insert(gateway_id.to_string(), instance_id.to_string());
+        let sealed = self.seal_json(GATEWAY_IDENTITIES_AAD, &identities)?;
+        self.conn.execute(
+            "INSERT INTO app_meta (meta_key, payload_hmx1, updated_at)
+             VALUES ('gateway_identities', ?1, ?2)
+             ON CONFLICT(meta_key) DO UPDATE SET
+                payload_hmx1 = excluded.payload_hmx1,
+                updated_at = excluded.updated_at",
+            params![sealed, now_unix_secs()],
+        )?;
+        Ok(())
+    }
+
     pub fn save_conversation_pref(&self, pref: &ConversationPref) -> CoreResult<()> {
         let aad = pref_aad(&pref.conversation_id);
         let sealed = self.seal_json(&aad, pref)?;
@@ -184,6 +219,14 @@ impl LocalIndexStore {
                 payload_hmx1 = excluded.payload_hmx1,
                 updated_at = excluded.updated_at",
             params![&pref.conversation_id, sealed, now_unix_secs()],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_conversation_pref(&self, conversation_id: &str) -> CoreResult<()> {
+        self.conn.execute(
+            "DELETE FROM conversation_prefs WHERE conversation_id = ?1",
+            params![conversation_id],
         )?;
         Ok(())
     }
@@ -358,6 +401,8 @@ fn pref_aad(conversation_id: &str) -> Vec<u8> {
 fn draft_aad(conversation_id: &str) -> Vec<u8> {
     format!("homies:index:v1:conversation_drafts:{conversation_id}").into_bytes()
 }
+
+const GATEWAY_IDENTITIES_AAD: &[u8] = b"homies:index:v1:app_meta:gateway_identities";
 
 fn agent_aad(agent_id: &str) -> Vec<u8> {
     format!("homies:index:v1:agent_endpoints:{agent_id}").into_bytes()

@@ -36,7 +36,8 @@ describe("Homies UX Wave 2 Wiring", () => {
       expect.stringContaining("data:image/svg+xml"),
     );
     const trigger = await screen.findByLabelText("Model and reasoning settings");
-    expect(trigger.querySelector("img.chat-avatar-img")).not.toBeNull();
+    expect(trigger.querySelector("img.chat-avatar-img")).toBeNull();
+    expect(trigger.querySelector(".composer-trigger-model")).not.toBeNull();
   });
 
   it("validates persona uploads, dispatches only changed persona sections, and clears avatar", async () => {

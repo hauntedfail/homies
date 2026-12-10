@@ -88,7 +88,21 @@ pub struct ToolEventView {
     pub completed: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// One file attached to a message, addressed by a path on the machine that stored it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentView {
+    pub path: String,
+    pub mime: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// Optional inline image URL (data URL) for immediate display.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UnifiedMessage {
     pub id: String,
     pub conversation_id: String,
@@ -109,6 +123,16 @@ pub struct UnifiedMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery_status: Option<String>,
     pub event_kind: String,
+    /// Client idempotency key of the `prompt.submit` call that produced this row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub submission_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    /// Gateway admission receipt id for an accepted submission.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admission_id: Option<String>,
+    #[serde(default)]
+    pub attachments: Vec<AttachmentView>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +168,9 @@ pub struct WaitingItemView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GatewayView {
     pub gateway_id: String,
+    /// Hermes backend identity from `runtime.describe`; aliases of one backend share it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<String>,
     pub display_name: String,
     pub base_http_url: String,
     pub auth_mode: GatewayAuthMode,

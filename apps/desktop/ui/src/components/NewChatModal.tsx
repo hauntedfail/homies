@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { useModalDismiss } from "../hooks/useModalDismiss";
 import type { CoreCommand, GatewayView } from "../types/core";
-import { IconClose } from "./Icons";
+import { resolveProfileAvatar } from "../utils/avatars";
+import { dedupeGateways } from "../utils/gateways";
+import { Avatar } from "./Avatar";
+import { IconCheck, IconClose } from "./Icons";
 
 interface NewChatModalProps {
   open: boolean;
@@ -11,19 +14,26 @@ interface NewChatModalProps {
 }
 
 export function NewChatModal({ open, gateways, onClose, onDispatch }: NewChatModalProps) {
-  const connected = gateways.filter((g) => g.connected);
+  const connected = dedupeGateways(gateways).filter((g) => g.connected);
   const [gatewayId, setGatewayId] = useState("");
-  const [profile, setProfile] = useState("default");
+  const [profile, setProfile] = useState("");
   const [title, setTitle] = useState("");
   const dismiss = useModalDismiss(open, onClose);
 
   if (!open) return null;
 
-  const activeGwId = gatewayId || connected[0]?.gateway_id || "";
-  const activeGw = connected.find((g) => g.gateway_id === activeGwId);
+  const preferred =
+    connected.find((g) => g.conduit_plugin_available) ?? connected[0] ?? null;
+  const activeGw =
+    connected.find((g) => g.gateway_id === gatewayId) ?? preferred;
+  const activeGwId = activeGw?.gateway_id ?? "";
   const profiles = activeGw?.profiles.length
     ? activeGw.profiles
     : [{ name: "default", display_name: "Default", active: true }];
+  const activeProfile =
+    profiles.find((p) => p.name === profile)?.name ??
+    profiles.find((p) => p.active)?.name ??
+    "default";
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -31,7 +41,7 @@ export function NewChatModal({ open, gateways, onClose, onDispatch }: NewChatMod
     await onDispatch({
       command: "create_direct_chat",
       gateway_id: activeGwId,
-      profile: profile || undefined,
+      profile: activeProfile || undefined,
       title: title.trim() || undefined,
     });
     setTitle("");
@@ -49,55 +59,114 @@ export function NewChatModal({ open, gateways, onClose, onDispatch }: NewChatMod
     >
       <div
         className="modal-card"
-        style={{ width: "min(440px, 92vw)" }}
+        style={{ width: "min(460px, 92vw)" }}
         data-glass-island="modal-new-chat"
         data-glass-layer="3"
         data-glass-variant="overlay"
       >
         <div className="row-between">
-          <h2 className="pane-title">New 1:1 Hermes Chat</h2>
+          <div>
+            <h2 className="pane-title">New 1:1 Chat</h2>
+            <span className="pane-subtitle">
+              {connected.length > 1
+                ? "Pick a Hermes. The best-connected one is already selected."
+                : "Start a direct session with the connected Hermes."}
+            </span>
+          </div>
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
             <IconClose size={15} />
           </button>
         </div>
 
         <form className="stack" onSubmit={handleSubmit}>
-          <select
-            aria-label="Gateway"
-            className="select"
-            value={activeGwId}
-            onChange={(e) => setGatewayId(e.target.value)}
-          >
-            {connected.map((g) => (
-              <option key={g.gateway_id} value={g.gateway_id}>
-                {g.display_name}
-              </option>
-            ))}
-          </select>
+          {connected.length === 0 ? (
+            <div className="banner-alert" role="alert">No connected gateway.</div>
+          ) : connected.length === 1 && activeGw ? (
+            <div className="gateway-choice-single">
+              <Avatar
+                src={resolveProfileAvatar(gateways, activeGw.gateway_id, activeProfile)}
+                name={activeGw.display_name}
+                seed={activeGw.gateway_id}
+                size="sm"
+              />
+              <span className="gateway-choice-copy">
+                <strong>{activeGw.display_name}</strong>
+                <span>{activeGw.connected ? "LIVE" : "OFFLINE"}</span>
+              </span>
+            </div>
+          ) : (
+            <div className="gateway-choice-grid" role="radiogroup" aria-label="Hermes gateway">
+              {connected.map((gw) => {
+                const selected = gw.gateway_id === activeGwId;
+                return (
+                  <button
+                    key={gw.gateway_id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={selected ? "gateway-choice selected" : "gateway-choice"}
+                    onClick={() => {
+                      setGatewayId(gw.gateway_id);
+                      setProfile("");
+                    }}
+                  >
+                    <Avatar
+                      src={resolveProfileAvatar(gateways, gw.gateway_id, "default")}
+                      name={gw.display_name}
+                      seed={gw.gateway_id}
+                      size="sm"
+                    />
+                    <span className="gateway-choice-copy">
+                      <strong>{gw.display_name}</strong>
+                      <span>{gw.profiles.length || 1} agents · {gw.connected ? "LIVE" : "OFFLINE"}</span>
+                    </span>
+                    {selected && <IconCheck size={13} className="gateway-choice-check" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-          <select
-            aria-label="Profile"
-            className="select"
-            value={profile}
-            onChange={(e) => setProfile(e.target.value)}
-          >
-            {profiles.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.display_name || p.name}
-              </option>
-            ))}
-          </select>
+          {profiles.length > 1 ? (
+            <div className="profile-choice-row" role="radiogroup" aria-label="Agent profile">
+              {profiles.map((p) => {
+                const selected = p.name === activeProfile;
+                return (
+                  <button
+                    key={p.name}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={selected ? "profile-choice selected" : "profile-choice"}
+                    onClick={() => setProfile(p.name)}
+                  >
+                    <Avatar
+                      src={resolveProfileAvatar(gateways, activeGwId, p.name)}
+                      name={p.display_name || p.name}
+                      seed={`${activeGwId}:${p.name}`}
+                      size="xs"
+                    />
+                    <span>{p.display_name || p.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="meta-text">
+              Agent: {profiles[0]?.display_name || profiles[0]?.name || "Default"}
+            </div>
+          )}
 
           <input
             aria-label="Chat title"
             className="input"
-            placeholder="Optional chat title"
+            placeholder="Optional name — blank uses the agent name"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
 
           <button type="submit" className="btn btn-accent" disabled={!activeGwId}>
-            Start Chat
+            Start chat
           </button>
         </form>
       </div>

@@ -461,3 +461,91 @@ async fn basic_password_auth_canonical_events_groups_and_conduit_http() {
 
     conn.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn legacy_gateway_mode_omits_canonical_fields_and_parses_id_rows() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        if let Ok((stream, _)) = listener.accept().await {
+            let ws = accept_hdr_async(stream, |_: &Request, mut resp: Response| {
+                resp.headers_mut().insert(
+                    "Sec-WebSocket-Protocol",
+                    HeaderValue::from_static(GATEWAY_SUBPROTOCOL),
+                );
+                Ok(resp)
+            })
+            .await
+            .unwrap();
+            let (mut sink, mut reader) = ws.split();
+            let ready = RpcNotification::new(
+                "event",
+                Some(json!({"type": "gateway.ready", "payload": {"session_authority": false}})),
+            )
+            .to_ndjson_line()
+            .unwrap();
+            sink.send(Message::Text(ready.into())).await.unwrap();
+
+            while let Some(Ok(Message::Text(txt))) = reader.next().await {
+                for frame in parse_ndjson_frames(&txt).unwrap() {
+                    if let IncomingFrame::ServerRequest(req) = frame {
+                        let p = req.params.unwrap_or_default();
+                        let reply = match req.method.as_str() {
+                            "session.list" => {
+                                assert!(
+                                    p.get("scope").is_none(),
+                                    "legacy session.list forbids scope"
+                                );
+                                RpcResponse::ok(
+                                    req.id,
+                                    json!({"sessions": [{"id": "s-legacy", "title": "Legacy Chat", "preview": "hi"}]}),
+                                )
+                            }
+                            "prompt.submit" => {
+                                assert!(
+                                    p.get("submission_id").is_none(),
+                                    "legacy prompt.submit forbids submission_id"
+                                );
+                                assert!(
+                                    p.get("surface").is_none(),
+                                    "legacy prompt.submit forbids surface"
+                                );
+                                RpcResponse::ok(req.id, json!({"status": "streaming"}))
+                            }
+                            _ => RpcResponse::ok(req.id, json!({"ok": true})),
+                        };
+                        sink.send(Message::Text(reply.to_ndjson_line().unwrap().into()))
+                            .await
+                            .unwrap();
+                    }
+                }
+            }
+        }
+    });
+
+    let ep = AgentEndpoint::new("legacy", "Legacy", format!("http://{addr}"));
+    let client = GatewayClient::with_config(GatewayConfig {
+        handshake_timeout: Duration::from_secs(5),
+        request_timeout: Duration::from_secs(5),
+        ..Default::default()
+    })
+    .unwrap();
+    let http = GatewayHttpClient::new(ep, GatewayCredentials::default()).unwrap();
+    let conn = client
+        .connect_with_http(&http, &WsAuth::Token(String::new()))
+        .await
+        .unwrap();
+    assert!(!conn.is_session_authority());
+
+    let sessions = conn.sessions_list("live", 50, false, None).await.unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].effective_id(), "s-legacy");
+    assert_eq!(sessions[0].preview.as_deref(), Some("hi"));
+
+    let sub = conn
+        .prompt_submit("s-legacy", "hello", Some("sub-1"), None)
+        .await
+        .unwrap();
+    assert_eq!(sub["status"], "streaming");
+    conn.close().await.unwrap();
+}

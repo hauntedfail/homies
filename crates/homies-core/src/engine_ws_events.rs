@@ -8,6 +8,21 @@ use serde_json::json;
 
 use crate::dto_views::{ToolEventView, UnifiedMessage};
 use crate::engine::HomiesEngine;
+use crate::state::{AppState, DirectChatRecord};
+
+fn find_direct_chat_mut<'a>(
+    st: &'a mut AppState,
+    gateway_id: &str,
+    sid: &str,
+) -> Option<&'a mut DirectChatRecord> {
+    let exact = format!("dm:{gateway_id}:{sid}");
+    if st.direct_chats.contains_key(&exact) {
+        return st.direct_chats.get_mut(&exact);
+    }
+    st.direct_chats
+        .values_mut()
+        .find(|c| c.gateway_id == gateway_id && c.runtime_session_id.as_deref() == Some(sid))
+}
 
 impl HomiesEngine {
     pub(crate) async fn handle_ws_event(self: &Arc<Self>, gateway_id: &str, event: GatewayEvent) {
@@ -20,8 +35,7 @@ impl HomiesEngine {
                     session_id: Some(sid),
                     ..
                 } => {
-                    let cid = format!("dm:{gateway_id}:{sid}");
-                    if let Some(chat) = st.direct_chats.get_mut(&cid) {
+                    if let Some(chat) = find_direct_chat_mut(&mut st, gateway_id, &sid) {
                         chat.running = true;
                         chat.streaming_thinking.clear();
                         chat.streaming_text.clear();
@@ -34,8 +48,7 @@ impl HomiesEngine {
                     text,
                     ..
                 } => {
-                    let cid = format!("dm:{gateway_id}:{sid}");
-                    if let Some(chat) = st.direct_chats.get_mut(&cid) {
+                    if let Some(chat) = find_direct_chat_mut(&mut st, gateway_id, &sid) {
                         chat.running = true;
                         chat.streaming_thinking.push_str(&text);
                         changed = true;
@@ -47,8 +60,7 @@ impl HomiesEngine {
                     segment_break,
                     ..
                 } => {
-                    let cid = format!("dm:{gateway_id}:{sid}");
-                    if let Some(chat) = st.direct_chats.get_mut(&cid) {
+                    if let Some(chat) = find_direct_chat_mut(&mut st, gateway_id, &sid) {
                         chat.running = true;
                         if segment_break && !chat.streaming_text.is_empty() {
                             chat.streaming_text.push_str("\n\n");
@@ -65,8 +77,7 @@ impl HomiesEngine {
                     arguments,
                     ..
                 } => {
-                    let cid = format!("dm:{gateway_id}:{sid}");
-                    if let Some(chat) = st.direct_chats.get_mut(&cid) {
+                    if let Some(chat) = find_direct_chat_mut(&mut st, gateway_id, &sid) {
                         chat.running = true;
                         if let Some(ex) = chat
                             .tool_events
@@ -96,8 +107,7 @@ impl HomiesEngine {
                     is_error,
                     ..
                 } => {
-                    let cid = format!("dm:{gateway_id}:{sid}");
-                    if let Some(chat) = st.direct_chats.get_mut(&cid) {
+                    if let Some(chat) = find_direct_chat_mut(&mut st, gateway_id, &sid) {
                         if let Some(ex) = chat
                             .tool_events
                             .iter_mut()
@@ -125,8 +135,8 @@ impl HomiesEngine {
                     reasoning,
                     ..
                 } => {
-                    let cid = format!("dm:{gateway_id}:{sid}");
-                    if let Some(chat) = st.direct_chats.get_mut(&cid) {
+                    if let Some(chat) = find_direct_chat_mut(&mut st, gateway_id, &sid) {
+                        let conv_id = chat.conversation_id.clone();
                         chat.running = false;
                         let final_text = if text.is_empty() {
                             std::mem::take(&mut chat.streaming_text)
@@ -150,7 +160,7 @@ impl HomiesEngine {
                             chat.updated_at = ts;
                             chat.messages.push(UnifiedMessage {
                                 id: format!("dm-msg:{sid}:{next_seq}"),
-                                conversation_id: cid,
+                                conversation_id: conv_id,
                                 seq: next_seq,
                                 role: "assistant".to_string(),
                                 sender_name: chat
@@ -176,8 +186,7 @@ impl HomiesEngine {
                     session_id: Some(sid),
                     title,
                 } => {
-                    let cid = format!("dm:{gateway_id}:{sid}");
-                    if let Some(chat) = st.direct_chats.get_mut(&cid) {
+                    if let Some(chat) = find_direct_chat_mut(&mut st, gateway_id, &sid) {
                         chat.title = title;
                         changed = true;
                     }

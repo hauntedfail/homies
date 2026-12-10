@@ -230,17 +230,16 @@ fn build_unified_room(
     let copy_link_id = copy_pair.map(|(_, c)| c.link.clone());
 
     let subject_mismatch_notice = if host_pair.is_none() {
-        if let (Some((dgw, d)), Some((cgw, _))) = (draft_pair, copy_pair) {
-            if d.status == "started" {
-                Some(format!(
-                    "Hosted on {} under a different login subject; Homies is syncing live via {} bridge.",
-                    dgw.display_name, cgw.display_name
-                ))
-            } else {
-                None
-            }
-        } else {
-            None
+        match (draft_pair, copy_pair) {
+            (Some((dgw, d)), Some((cgw, _))) if d.status == "started" => Some(format!(
+                "Hosted on {} under a different login subject; Homies is syncing live via {} bridge.",
+                dgw.display_name, cgw.display_name
+            )),
+            (Some((dgw, d)), None) if d.status == "started" => Some(format!(
+                "Started on {} under another session/owner (not in groups.list). Connect a peer gateway in this group to bridge it live, or create a new group.",
+                dgw.display_name
+            )),
+            _ => None,
         }
     } else {
         None

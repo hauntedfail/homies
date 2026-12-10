@@ -142,7 +142,11 @@ impl HomiesEngine {
             }
         }
 
-        let session_ids: Vec<String> = sessions.iter().map(|s| s.session_id.clone()).collect();
+        let session_ids: Vec<String> = sessions
+            .iter()
+            .map(|s| s.effective_id().to_string())
+            .filter(|id| !id.is_empty())
+            .collect();
         let previews_map = if caps_ok && !session_ids.is_empty() {
             http.post_latest_preview(&session_ids).await.ok()
         } else {
@@ -178,14 +182,19 @@ impl HomiesEngine {
             gw_entry.subagents = subagents;
 
             for row in sessions {
-                let cid = format!("dm:{gateway_id}:{}", row.session_id);
+                let sid = row.effective_id().to_string();
+                if sid.is_empty() {
+                    continue;
+                }
+                let cid = format!("dm:{gateway_id}:{sid}");
                 let preview_text = previews_map
                     .as_ref()
                     .and_then(|pm| pm.get("previews").or(Some(pm)))
-                    .and_then(|m| m.get(&row.session_id))
+                    .and_then(|m| m.get(&sid))
                     .and_then(|v| v.get("text"))
                     .and_then(Value::as_str)
-                    .map(str::to_string);
+                    .map(str::to_string)
+                    .or_else(|| row.preview.clone().filter(|p| !p.trim().is_empty()));
                 let title = if row.title.trim().is_empty() {
                     format!("{gw_label} Chat")
                 } else {
@@ -197,7 +206,8 @@ impl HomiesEngine {
                         .or_insert_with(|| DirectChatRecord {
                             conversation_id: cid,
                             gateway_id: gateway_id.to_string(),
-                            session_id: row.session_id.clone(),
+                            session_id: sid,
+                            runtime_session_id: None,
                             title: title.clone(),
                             profile: None,
                             model: row.model.clone(),

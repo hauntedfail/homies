@@ -20,6 +20,7 @@ pub struct DirectChatRecord {
     pub conversation_id: String,
     pub gateway_id: String,
     pub session_id: String,
+    pub runtime_session_id: Option<String>,
     pub title: String,
     pub profile: Option<String>,
     pub model: Option<String>,
@@ -379,4 +380,61 @@ fn build_gateway_view(
         waiting_count,
         last_error: rt.and_then(|g| g.last_error.clone()),
     }
+}
+
+pub(crate) fn parse_history_row(
+    conv_id: &str,
+    seq: i64,
+    row: &serde_json::Value,
+) -> Option<UnifiedMessage> {
+    use serde_json::Value;
+    let role = row
+        .get("role")
+        .and_then(Value::as_str)
+        .unwrap_or("assistant")
+        .to_string();
+    let text = row
+        .get("text")
+        .or_else(|| row.get("content"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    if text.is_empty() {
+        return None;
+    }
+    let id = row
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("hist:{conv_id}:{seq}"));
+    let ts = row
+        .get("timestamp")
+        .or_else(|| row.get("created_at"))
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let is_outgoing = role == "user";
+    Some(UnifiedMessage {
+        id,
+        conversation_id: conv_id.to_string(),
+        seq,
+        role: role.clone(),
+        sender_name: if is_outgoing {
+            "You".into()
+        } else {
+            "Hermes".into()
+        },
+        sender_handle: None,
+        sender_gateway_label: None,
+        is_outgoing,
+        text,
+        reasoning: row
+            .get("reasoning")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        tool_events: Vec::new(),
+        timestamp: ts,
+        thread_id: None,
+        delivery_status: Some("delivered".to_string()),
+        event_kind: format!("message.{role}"),
+    })
 }

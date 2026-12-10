@@ -12,11 +12,14 @@ use crate::protocol::{
 /// Session list row returned by canonical `session.list`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SessionListRow {
+    #[serde(default)]
     pub session_id: String,
     #[serde(default)]
     pub id: String,
     #[serde(default)]
     pub title: String,
+    #[serde(default)]
+    pub preview: Option<String>,
     #[serde(default)]
     pub source: Option<String>,
     #[serde(default)]
@@ -33,7 +36,22 @@ pub struct SessionListRow {
     pub root_title: Option<String>,
 }
 
+impl SessionListRow {
+    /// Returns the non-empty stored or runtime identifier returned by either canonical or legacy gateways.
+    pub fn effective_id(&self) -> &str {
+        if !self.session_id.is_empty() {
+            &self.session_id
+        } else {
+            &self.id
+        }
+    }
+}
+
 impl GatewayConnection {
+    pub fn is_session_authority(&self) -> bool {
+        self.ready_payload().session_authority
+    }
+
     pub async fn gateway_ping(&self) -> Result<bool> {
         let val = self.call_rpc("gateway.ping", None).await?;
         Ok(val.get("ok").and_then(Value::as_bool).unwrap_or(true))
@@ -54,10 +72,12 @@ impl GatewayConnection {
         profile: Option<&str>,
     ) -> Result<Vec<SessionListRow>> {
         let mut params = json!({
-            "scope": scope,
             "limit": limit,
             "include_hidden": include_hidden,
         });
+        if self.is_session_authority() && !scope.trim().is_empty() {
+            params["scope"] = Value::String(scope.trim().to_string());
+        }
         if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
             params["profile"] = Value::String(p.to_string());
         }
@@ -98,8 +118,12 @@ impl GatewayConnection {
     ) -> Result<Value> {
         let mut params = json!({
             "session_id": session_id,
-            "last_sequence": last_sequence,
         });
+        if self.is_session_authority() {
+            params["last_sequence"] = Value::from(last_sequence);
+        } else {
+            params["last_seen"] = Value::from(last_sequence);
+        }
         if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
             params["profile"] = Value::String(p.to_string());
         }
@@ -112,10 +136,10 @@ impl GatewayConnection {
         execution_generation: i64,
         profile: Option<&str>,
     ) -> Result<Value> {
-        let mut params = json!({
-            "session_id": session_id,
-            "execution_generation": execution_generation,
-        });
+        let mut params = json!({ "session_id": session_id });
+        if self.is_session_authority() {
+            params["execution_generation"] = Value::from(execution_generation);
+        }
         if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
             params["profile"] = Value::String(p.to_string());
         }
@@ -132,10 +156,12 @@ impl GatewayConnection {
         let mut params = json!({
             "session_id": session_id,
             "text": text,
-            "surface": "desktop",
         });
-        if let Some(sid) = submission_id {
-            params["submission_id"] = Value::String(sid.to_string());
+        if self.is_session_authority() {
+            params["surface"] = Value::String("desktop".to_string());
+            if let Some(sid) = submission_id {
+                params["submission_id"] = Value::String(sid.to_string());
+            }
         }
         if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
             params["profile"] = Value::String(p.to_string());
@@ -150,16 +176,21 @@ impl GatewayConnection {
         prompt_id: &str,
         choice: &str,
     ) -> Result<Value> {
-        self.call_rpc(
-            "approval.respond",
-            Some(json!({
+        let params = if self.is_session_authority() {
+            json!({
                 "session_id": session_id,
                 "execution_generation": execution_generation,
                 "prompt_id": prompt_id,
                 "choice": choice,
-            })),
-        )
-        .await
+            })
+        } else {
+            json!({
+                "session_id": session_id,
+                "choice": choice,
+                "request_id": prompt_id,
+            })
+        };
+        self.call_rpc("approval.respond", Some(params)).await
     }
 
     pub async fn clarify_respond(
@@ -169,16 +200,28 @@ impl GatewayConnection {
         prompt_id: &str,
         answer: &str,
     ) -> Result<Value> {
-        self.call_rpc(
-            "clarify.respond",
-            Some(json!({
-                "session_id": session_id,
-                "execution_generation": execution_generation,
-                "prompt_id": prompt_id,
-                "answer": answer,
-            })),
-        )
-        .await
+        if self.is_session_authority() {
+            self.call_rpc(
+                "clarify.respond",
+                Some(json!({
+                    "session_id": session_id,
+                    "execution_generation": execution_generation,
+                    "prompt_id": prompt_id,
+                    "answer": answer,
+                })),
+            )
+            .await
+        } else {
+            self.call_rpc(
+                "clarify.lock",
+                Some(json!({
+                    "request_id": prompt_id,
+                    "question_id": prompt_id,
+                    "answer": answer,
+                })),
+            )
+            .await
+        }
     }
 
     pub async fn send_message(&self, session_id: Option<&str>, text: &str) -> Result<Value> {

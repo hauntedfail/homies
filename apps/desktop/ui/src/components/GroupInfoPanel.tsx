@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   CoreCommand,
   GatewayView,
@@ -22,6 +22,12 @@ export function GroupInfoPanel({
   const [toolsTier, setToolsTier] = useState("look");
   const [dailyLimit, setDailyLimit] = useState("40");
   const [armedDisband, setArmedDisband] = useState(false);
+
+  useEffect(() => {
+    setRenameText(conversation.title);
+    setEditingMember(null);
+    setArmedDisband(false);
+  }, [conversation.id, conversation.title]);
 
   const roomId = conversation.room_id ?? "";
   const isHost = conversation.transport === "host_rpc";

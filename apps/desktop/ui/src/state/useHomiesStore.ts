@@ -74,6 +74,7 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
         await bridge.dispatch(command);
         if (command.command === "open_conversation") {
           setReplyTarget(null);
+          setBannerError(null);
         }
       } catch (err) {
         setBannerError(err instanceof Error ? err.message : String(err));

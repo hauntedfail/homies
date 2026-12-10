@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { CoreBridge, RenderMode, ThemeMode } from "../ipc/bridge";
+import { isTauriEnvironment, type CoreBridge, type RenderMode, type ThemeMode } from "../ipc/bridge";
 
 const THEME_STORAGE_KEY = "homies-theme";
 const RENDER_MODE_STORAGE_KEY = "homies-render-mode";
@@ -53,10 +53,11 @@ export function useThemeAndRenderMode(bridge: CoreBridge) {
       .getPlatformCapabilities()
       .then((caps) => {
         if (!active) return;
+        document.documentElement.dataset.platform = caps.os;
         const mac = caps.os === "macos";
         setIsMacOs(mac);
         setSupportsLiquidGlass(mac && caps.supports_liquid_glass);
-        if (mac) {
+        if (mac && (isTauriEnvironment() || caps.supports_liquid_glass)) {
           document.documentElement.dataset.macosOverlay = "true";
         } else {
           delete document.documentElement.dataset.macosOverlay;
@@ -68,7 +69,7 @@ export function useThemeAndRenderMode(bridge: CoreBridge) {
         } else {
           const stored = readStoredRenderMode();
           if (!stored) {
-            setRenderMode(caps.native_mode_default && theme === "glass" ? "native" : "standard");
+            setRenderMode(caps.native_mode_default && readStoredTheme() === "glass" ? "native" : "standard");
           }
         }
       })
@@ -79,7 +80,7 @@ export function useThemeAndRenderMode(bridge: CoreBridge) {
     return () => {
       active = false;
     };
-  }, [bridge, theme]);
+  }, [bridge]);
 
   useEffect(() => {
     let active = true;

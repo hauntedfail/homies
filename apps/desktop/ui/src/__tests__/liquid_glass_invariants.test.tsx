@@ -31,6 +31,7 @@ class StandardPlatformMockBridge extends MockCoreBridge {
 
 afterEach(() => {
   cleanup();
+  delete document.documentElement.dataset.platform;
   delete document.documentElement.dataset.theme;
   delete document.documentElement.dataset.renderMode;
   delete document.documentElement.dataset.macosOverlay;
@@ -47,6 +48,40 @@ describe("Liquid Glass & Zero-Fill Invariants", () => {
       expect(file.content.length, `${file.name} should be non-empty`).toBeGreaterThan(20);
       expect(file.content, `pure white fill found in ${file.name}`).not.toMatch(pureWhiteRegex);
     }
+  });
+
+  it("reads the Windows platform once across theme changes and keeps standard rendering", async () => {
+    const bridge = new StandardPlatformMockBridge();
+    const capabilities = vi.spyOn(bridge, "getPlatformCapabilities").mockResolvedValue({
+      os: "windows", supports_liquid_glass: false, native_mode_default: false,
+    });
+    await renderApp(bridge);
+    await waitFor(() => expect(document.documentElement.dataset.platform).toBe("windows"));
+    fireEvent.click(screen.getByLabelText(/^Theme: /));
+    expect(capabilities).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.dataset.renderMode).toBe("standard");
+    expect(screen.queryByLabelText("Toggle Liquid Glass Theme")).toBeNull();
+  });
+
+  it("gives Windows islands a neutral translucent fill and respects transparency preferences", async () => {
+    const files = await readAllCssFiles();
+    const css = files.find((file) => file.name === "tokens_windows.css")?.content ?? "";
+    const [material, fallback] = css.split("@media (prefers-reduced-transparency: reduce), (forced-colors: active)");
+    expect(material).toContain(':root[data-platform="windows"][data-render-mode="standard"]');
+    expect(material).toContain("--windows-backdrop: blur(24px) saturate(1.25)");
+    for (const token of ["--bg-rail", "--bg-sidebar", "--bg-stage", "--bg-composer-island", "--bg-popover"]) {
+      const fill = material.split(`${token}: `)[1]?.split(";")[0] ?? "";
+      const colors = [...fill.matchAll(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/g)];
+      expect(colors).toHaveLength(2);
+      for (const [, red, green, blue, alpha] of colors) {
+        expect([green, blue]).toEqual([red, red]);
+        expect(Number(alpha)).toBeGreaterThan(0);
+        expect(Number(alpha)).toBeLessThan(1);
+      }
+      expect(fallback).toContain(`${token}: var(--chrome-solid)`);
+    }
+    expect(fallback).toContain("--windows-backdrop: none");
+    expect(fallback).toContain("mask-image: none");
   });
 
   it("uses a single uncolored glass theme block without per-theme native duplicates", async () => {

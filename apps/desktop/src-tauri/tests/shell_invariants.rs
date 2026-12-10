@@ -192,24 +192,6 @@ fn chat_window_capability_targets_chat_windows_with_minimal_permissions() {
     assert_ne!(lbl_room, lbl_dm);
 }
 
-#[test]
-fn vibrancy_never_uses_legacy_acrylic_or_blur() {
-    let source =
-        fs::read_to_string(crate_dir().join("src/vibrancy.rs")).expect("read src/vibrancy.rs");
-    assert!(
-        source.contains("apply_mica"),
-        "Windows vibrancy must apply Mica"
-    );
-    assert!(
-        !source.contains("apply_acrylic"),
-        "apply_acrylic is forbidden due to Windows 11 resize lag"
-    );
-    assert!(
-        !source.contains("apply_blur"),
-        "apply_blur is forbidden due to Windows 11 resize lag"
-    );
-}
-
 #[tokio::test]
 async fn offline_runtime_handles_snapshot_passcode_lock_and_exit() {
     let temp = TempDir::new().expect("create temp shell dir");

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type {
   CoreCommand,
   GatewayView,
@@ -6,6 +7,7 @@ import type {
   WaitingItemView,
 } from "../types/core";
 import { ActivityPanel } from "./ActivityPanel";
+import { useChromeHeight } from "../hooks/useChromeHeight";
 import { DirectInspectorPanel } from "./DirectInspectorPanel";
 import { GroupInfoPanel } from "./GroupInfoPanel";
 import { IconClose } from "./Icons";
@@ -39,6 +41,8 @@ export function InspectorPane({
   onClose,
   onDispatch,
 }: InspectorPaneProps) {
+  const { chromeRef, chromeHeight } = useChromeHeight<HTMLDivElement>();
+
   if (!conversation && activeTab !== "activity") return null;
 
   const gateway = conversation
@@ -54,52 +58,55 @@ export function InspectorPane({
       data-glass-island="inspector"
       data-glass-layer="1"
       data-glass-variant="inspector"
+      style={{ "--pane-chrome-height": `${chromeHeight}px` } as CSSProperties}
     >
-      <header className="pane-header">
-        <div className="stack" style={{ gap: 1 }}>
-          <h2 className="pane-title">
-            {activeTab === "activity"
-              ? "Activity"
-              : conversation?.kind === "group"
-                ? "Group Info"
-                : "Session Info"}
-          </h2>
-          <span className="meta-text">
-            {activeTab === "activity"
-              ? `${activityTotal} active tasks`
-              : `${waitingItems.length} pending across fleet`}
-          </span>
-        </div>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Close inspector"
-          onClick={onClose}
-        >
-          <IconClose size={15} />
-        </button>
-      </header>
+      <div className="pane-chrome" ref={chromeRef}>
+        <header className="pane-header">
+          <div className="stack" style={{ gap: 1 }}>
+            <h2 className="pane-title">
+              {activeTab === "activity"
+                ? "Activity"
+                : conversation?.kind === "group"
+                  ? "Group Info"
+                  : "Session Info"}
+            </h2>
+            <span className="meta-text">
+              {activeTab === "activity"
+                ? `${activityTotal} active tasks`
+                : `${waitingItems.length} pending across fleet`}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Close inspector"
+            onClick={onClose}
+          >
+            <IconClose size={15} />
+          </button>
+        </header>
 
-      <div className="inspector-tab-bar">
-        <div className="segmented-bar" role="tablist" aria-label="Inspector views">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "info"}
-            className={activeTab === "info" ? "segmented-item active" : "segmented-item"}
-            onClick={() => onSelectTab("info")}
-          >
-            Overview
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "activity"}
-            className={activeTab === "activity" ? "segmented-item active" : "segmented-item"}
-            onClick={() => onSelectTab("activity")}
-          >
-            Activity{activityTotal > 0 ? ` (${activityTotal})` : ""}
-          </button>
+        <div className="inspector-tab-bar">
+          <div className="segmented-bar" role="tablist" aria-label="Inspector views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "info"}
+              className={activeTab === "info" ? "segmented-item active" : "segmented-item"}
+              onClick={() => onSelectTab("info")}
+            >
+              Overview
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "activity"}
+              className={activeTab === "activity" ? "segmented-item active" : "segmented-item"}
+              onClick={() => onSelectTab("activity")}
+            >
+              Activity{activityTotal > 0 ? ` (${activityTotal})` : ""}
+            </button>
+          </div>
         </div>
       </div>
 

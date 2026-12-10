@@ -112,6 +112,30 @@
   --radius-md: 10px;
   --radius-lg: 14px;
   --radius-bubble: 18px;
+
+  /* Chat rhythm — 4pt base grid, one reading column, grouping by proximity.
+     Turn gap separates one agent turn from the next; cluster gap keeps
+     reasoning / tool / text parts of a single turn legible as one unit. */
+  --rhythm-1: 4px;
+  --rhythm-2: 8px;
+  --rhythm-3: 12px;
+  --rhythm-4: 16px;
+  --rhythm-5: 20px;
+  --rhythm-6: 24px;
+  --rhythm-8: 32px;
+  --chat-gutter: clamp(20px, 2.6vw, 32px);
+  --chat-turn-gap: 14px;
+  --chat-cluster-gap: 6px;
+  --chat-burst-gap: 3px;
+  --chat-bubble-pad-y: 10px;
+  --chat-bubble-pad-x: 14px;
+  --chat-max-width: min(72%, 560px);
+
+  /* Floating header scrim: tint + graduated blur, never a solid bar. */
+  --chrome-scrim: rgba(23, 24, 29, 0.72);
+  --chrome-scrim-soft: rgba(23, 24, 29, 0.28);
+  --chrome-solid: #17181d;
+  --chrome-fade: 30px;
   --radius-pill: 999px;
 
   /* Secret Fingerprint & Monochrome-Slate Avatars */
@@ -131,6 +155,9 @@
 
 /* Standard Light Theme — Cool Silver-Slate Tonal Luminance (Zero White Glare) */
 :root[data-theme="light"] {
+  --chrome-scrim: rgba(226, 230, 237, 0.78);
+  --chrome-scrim-soft: rgba(226, 230, 237, 0.3);
+  --chrome-solid: #e1e4eb;
   --accent: #2563eb;
   --accent-hover: #3b82f6;
   --accent-soft: #2563eb;
@@ -223,6 +250,9 @@
 
 /* Black Theme — Pure OLED #000000 Canvas with Crisp Specular Edges */
 :root[data-theme="black"] {
+  --chrome-scrim: rgba(6, 6, 8, 0.82);
+  --chrome-scrim-soft: rgba(6, 6, 8, 0.34);
+  --chrome-solid: #050506;
   --cta-bg: #1c1d24;
   --cta-hover: #262831;
   --cta-text: #eceef2;

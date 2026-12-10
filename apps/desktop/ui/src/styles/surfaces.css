@@ -190,7 +190,7 @@
   flex-direction: column;
   align-items: flex-start;
   align-self: flex-start;
-  gap: 5px;
+  gap: var(--chat-cluster-gap);
   width: 100%;
   max-width: 100%;
 }
@@ -217,8 +217,10 @@
 
 /* Separate Semantic Event Surfaces: ReasoningBubble & ToolEventBubble */
 .event-surface {
-  max-width: min(76%, 560px);
-  border-radius: 13px;
+  width: fit-content;
+  min-width: min(100%, 320px);
+  max-width: var(--chat-max-width);
+  border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
   background: var(--fill-1);
   box-shadow: var(--island-specular);
@@ -247,18 +249,28 @@
 .event-surface-head {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--rhythm-2);
+  overflow: hidden;
   min-width: 0;
   flex: 1;
+}
+
+.event-surface-head > svg {
+  flex: 0 0 auto;
 }
 
 .event-surface-title {
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .event-surface-snippet {
+  flex: 0 1 auto;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-muted);

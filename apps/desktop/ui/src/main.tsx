@@ -19,6 +19,7 @@ import "./styles/panels.css";
 import "./styles/media.css";
 import "./styles/surfaces.css";
 import "./styles/calls_activity.css";
+import "./styles/identity.css";
 import "./styles/call_window.css";
 import "./styles/effects.css";
 import "./styles/typing.css";

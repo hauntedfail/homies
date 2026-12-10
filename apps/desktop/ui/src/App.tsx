@@ -50,41 +50,14 @@ export function App({ bridge, floatingConversationId }: AppProps) {
   } = useThemeAndRenderMode(store.bridge);
 
   const {
-    snapshot,
-    scopeFilter,
-    setScopeFilter,
-    gatewayFilterId,
-    setGatewayFilterId,
-    inspectorOpen,
-    setInspectorOpen,
-    inspectorTab,
-    setInspectorTab,
-    personaTarget,
-    setPersonaTarget,
-    reasoningExpandedById,
-    toggleReasoningExpanded,
-    incomingCall,
-    outgoingCall,
-    activeCall,
-    requestCall,
-    cancelOutgoingCall,
-    acceptIncomingCall,
-    declineIncomingCall,
-    endActiveCall,
-    toggleCallMute,
-    toggleCallSpeaker,
-    gatewayManagerOpen,
-    setGatewayManagerOpen,
-    newGroupOpen,
-    setNewGroupOpen,
-    newChatOpen,
-    setNewChatOpen,
-    paletteOpen,
-    setPaletteOpen,
-    searchOpen,
-    setSearchOpen,
-    replyTarget,
-    setReplyTarget,
+    snapshot, scopeFilter, setScopeFilter, gatewayFilterId, setGatewayFilterId,
+    inspectorOpen, setInspectorOpen, inspectorTab, setInspectorTab,
+    personaTarget, setPersonaTarget, reasoningExpandedById, toggleReasoningExpanded,
+    incomingCall, outgoingCall, activeCall, requestCall, cancelOutgoingCall,
+    acceptIncomingCall, declineIncomingCall, endActiveCall, toggleCallMute, toggleCallSpeaker,
+    gatewayManagerOpen, setGatewayManagerOpen, newGroupOpen, setNewGroupOpen,
+    newChatOpen, setNewChatOpen, paletteOpen, setPaletteOpen,
+    searchOpen, setSearchOpen, replyTarget, setReplyTarget,
   } = store;
   const submit = store.dispatch;
   const submitStrict = store.dispatchStrict;
@@ -155,21 +128,9 @@ export function App({ bridge, floatingConversationId }: AppProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
-    shellActive,
-    isFloatingWindow,
-    paletteOpen,
-    personaTarget,
-    gatewayManagerOpen,
-    newGroupOpen,
-    newChatOpen,
-    searchOpen,
-    setPaletteOpen,
-    setPersonaTarget,
-    setSearchOpen,
-    setInspectorOpen,
-    setGatewayManagerOpen,
-    setNewGroupOpen,
-    setNewChatOpen,
+    shellActive, isFloatingWindow, paletteOpen, personaTarget, gatewayManagerOpen,
+    newGroupOpen, newChatOpen, searchOpen, setPaletteOpen, setPersonaTarget,
+    setSearchOpen, setInspectorOpen, setGatewayManagerOpen, setNewGroupOpen, setNewChatOpen,
   ]);
 
   if (!snapshot) {
@@ -340,10 +301,12 @@ export function App({ bridge, floatingConversationId }: AppProps) {
             waitingItems={snapshot.waiting_items}
             activeTab={inspectorTab}
             onSelectTab={setInspectorTab}
+            bridge={store.bridge}
             onEditPersona={(gatewayId, profile) => setPersonaTarget({ gatewayId, profile })}
             onPopOutChat={handlePopOut}
             onClose={() => setInspectorOpen(false)}
             onDispatch={dispatch}
+            onDispatchStrict={submitStrict}
           />
         )}
       </div>

@@ -13,6 +13,7 @@ mod engine_config;
 mod engine_gateways;
 mod engine_groups;
 mod engine_history;
+pub mod engine_identity;
 mod engine_messaging;
 mod engine_sync;
 mod engine_ws_events;
@@ -39,6 +40,7 @@ pub use dto::{
     WaitingItemView,
 };
 pub use engine::HomiesEngine;
+pub use engine_identity::{IdentityFileKind, IdentityFileReadResult, IdentityFileWriteResult};
 pub use error::{CoreError, CoreResult};
 pub use room_aggregator::{aggregate_rooms, GatewayRawSnapshot, UnifiedRoomState};
 pub use state::{AppState, DirectChatRecord, GatewayRuntimeState};

@@ -5,6 +5,7 @@
 //! its own `impl GatewayHttpClient` block.
 
 mod calls;
+pub mod identity;
 mod messaging;
 mod rooms;
 

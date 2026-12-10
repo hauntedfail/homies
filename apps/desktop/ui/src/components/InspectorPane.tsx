@@ -1,17 +1,21 @@
 import type { CSSProperties } from "react";
+import type { CoreBridge } from "../ipc/bridge";
 import type {
   CoreCommand,
   GatewayView,
+  InspectorTab,
   SubagentInfo,
   UnifiedConversationSummary,
   WaitingItemView,
 } from "../types/core";
-import { ActivityPanel } from "./ActivityPanel";
 import { useChromeHeight } from "../hooks/useChromeHeight";
+import { resolveActiveProfileName } from "../utils/identityMemory";
+import { IconActivity } from "./ActionIcons";
+import { ActivityPanel } from "./ActivityPanel";
 import { DirectInspectorPanel } from "./DirectInspectorPanel";
 import { GroupInfoPanel } from "./GroupInfoPanel";
-import { IconClose } from "./Icons";
-import { SoulPanel } from "./SoulPanel";
+import { IconClose, IconIdentity, IconInfo } from "./Icons";
+import { IdentityPane } from "./IdentityPane";
 
 interface InspectorPaneProps {
   conversation: UnifiedConversationSummary | null;
@@ -20,12 +24,14 @@ interface InspectorPaneProps {
   subagents: SubagentInfo[];
   subagentTail: { gatewayId: string; subagentId: string; tail: unknown } | null;
   waitingItems: WaitingItemView[];
-  activeTab: "info" | "activity" | "soul";
-  onSelectTab: (tab: "info" | "activity" | "soul") => void;
+  activeTab: InspectorTab;
+  onSelectTab: (tab: InspectorTab) => void;
+  bridge?: CoreBridge;
   onEditPersona?: (gatewayId: string, profile: string) => void;
   onPopOutChat?: (conversationId: string, title: string) => void;
   onClose: () => void;
   onDispatch: (command: CoreCommand) => Promise<void>;
+  onDispatchStrict?: (command: CoreCommand) => Promise<void>;
 }
 
 export function InspectorPane({
@@ -37,10 +43,12 @@ export function InspectorPane({
   waitingItems,
   activeTab,
   onSelectTab,
+  bridge,
   onEditPersona,
   onPopOutChat,
   onClose,
   onDispatch,
+  onDispatchStrict,
 }: InspectorPaneProps) {
   const { chromeRef, chromeHeight } = useChromeHeight<HTMLDivElement>();
 
@@ -51,6 +59,10 @@ export function InspectorPane({
     : null;
   const workingCount = conversations.filter((c) => c.working).length;
   const activityTotal = subagents.length + workingCount;
+  const isDirect = conversation?.kind === "direct";
+  const effectiveTab: InspectorTab =
+    !isDirect && activeTab === "identity" ? "overview" : activeTab;
+  const activeProfileName = isDirect ? resolveActiveProfileName(conversation, gateway) : null;
 
   return (
     <aside
@@ -65,19 +77,19 @@ export function InspectorPane({
         <header className="pane-header" data-tauri-drag-region="deep">
           <div className="stack" style={{ gap: 1 }}>
             <h2 className="pane-title">
-              {activeTab === "activity"
+              {effectiveTab === "activity"
                 ? "Activity"
-                : activeTab === "soul"
-                  ? "SOUL"
+                : effectiveTab === "identity"
+                  ? "Identity"
                   : conversation?.kind === "group"
                     ? "Group Info"
                     : "Session Info"}
             </h2>
             <span className="meta-text">
-              {activeTab === "activity"
+              {effectiveTab === "activity"
                 ? `${activityTotal} active tasks`
-                : activeTab === "soul"
-                  ? `${conversation?.profile ?? "default"} · markdown`
+                : effectiveTab === "identity"
+                  ? `${gateway?.display_name ?? conversation?.gateway_id ?? ""}${activeProfileName ? ` · ${activeProfileName}` : ""}`
                   : `${waitingItems.length} pending across fleet`}
             </span>
           </div>
@@ -96,38 +108,40 @@ export function InspectorPane({
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === "info"}
-              className={activeTab === "info" ? "segmented-item active" : "segmented-item"}
-              onClick={() => onSelectTab("info")}
+              aria-selected={effectiveTab === "overview"}
+              className={effectiveTab === "overview" ? "segmented-item active" : "segmented-item"}
+              onClick={() => onSelectTab("overview")}
             >
-              Overview
+              <IconInfo size={13} />
+              <span>Overview</span>
             </button>
-            {conversation?.kind === "direct" && (
+            {isDirect && (
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeTab === "soul"}
-                className={activeTab === "soul" ? "segmented-item active" : "segmented-item"}
-                onClick={() => onSelectTab("soul")}
+                aria-selected={effectiveTab === "identity"}
+                className={effectiveTab === "identity" ? "segmented-item active" : "segmented-item"}
+                onClick={() => onSelectTab("identity")}
               >
-                SOUL
+                <IconIdentity size={13} />
+                <span>Identity</span>
               </button>
             )}
             <button
               type="button"
               role="tab"
-              aria-selected={activeTab === "activity"}
-              className={activeTab === "activity" ? "segmented-item active" : "segmented-item"}
+              aria-selected={effectiveTab === "activity"}
+              className={effectiveTab === "activity" ? "segmented-item active" : "segmented-item"}
               onClick={() => onSelectTab("activity")}
             >
-              Activity{activityTotal > 0 ? ` (${activityTotal})` : ""}
+              <IconActivity size={13} />
+              <span>Activity{activityTotal > 0 ? ` (${activityTotal})` : ""}</span>
             </button>
           </div>
         </div>
-
       </div>
 
-      {activeTab === "activity" ? (
+      {effectiveTab === "activity" ? (
         <ActivityPanel
           conversation={conversation}
           conversations={conversations}
@@ -137,12 +151,14 @@ export function InspectorPane({
           onPopOutChat={onPopOutChat}
           onDispatch={onDispatch}
         />
-      ) : activeTab === "soul" && conversation?.kind === "direct" ? (
-        <SoulPanel
+      ) : effectiveTab === "identity" && isDirect && conversation ? (
+        <IdentityPane
+          key={`${conversation.id}:${gateway?.gateway_id}:${activeProfileName}`}
           conversation={conversation}
           gateway={gateway}
-          onEditPersona={onEditPersona}
+          bridge={bridge}
           onDispatch={onDispatch}
+          onDispatchStrict={onDispatchStrict}
         />
       ) : conversation?.kind === "group" ? (
         <GroupInfoPanel

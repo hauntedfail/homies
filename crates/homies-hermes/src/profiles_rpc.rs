@@ -60,6 +60,43 @@ impl GatewayConnection {
         if let Some(title) = title {
             params["ui_meta"] = json!({"hermes-bots": {"title": title}});
         }
-        self.call_rpc("profiles.configure", Some(params)).await
+        let response = self.call_rpc("profiles.configure", Some(params)).await?;
+        for (field, requested) in [
+            ("soul", soul.is_some()),
+            ("description", description.is_some()),
+        ] {
+            if requested {
+                require_applied(&response, field)?;
+            }
+        }
+        Ok(response)
+    }
+}
+
+/// The RPC can succeed even when a requested section failed to reach disk.
+fn require_applied(response: &Value, field: &str) -> Result<()> {
+    if response["applied"][field].as_bool() == Some(true) {
+        return Ok(());
+    }
+    Err(HermesError::Protocol(format!(
+        "Gateway did not confirm the {field} update"
+    )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn configure_requires_an_acknowledgement_for_the_submitted_field() {
+        assert!(require_applied(&json!({"ok": true, "applied": {"soul": true}}), "soul").is_ok());
+        assert!(
+            require_applied(&json!({"ok": false, "applied": {"soul": false}}), "soul").is_err()
+        );
+        assert!(require_applied(
+            &json!({"ok": true, "applied": {"soul": true}}),
+            "description"
+        )
+        .is_err());
     }
 }

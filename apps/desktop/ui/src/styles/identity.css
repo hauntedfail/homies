@@ -1,0 +1,427 @@
+/* Muse-Structured Identity Tab, Avatar Lightbox & Full-Panel Inspector Editor */
+
+.inspector-tab-bar .segmented-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 5px 8px;
+}
+
+.identity-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+.identity-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: calc(var(--pane-chrome-height, 52px) + 12px) 10px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.identity-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.identity-avatar-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.identity-avatar-shell {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  flex-shrink: 0;
+}
+
+.identity-avatar-frame {
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 1px solid var(--border-control);
+  background: var(--fill-2);
+  box-shadow: var(--island-specular), var(--control-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.identity-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.identity-avatar-fallback.chat-avatar {
+  width: 128px;
+  height: 128px;
+  font-size: 38px;
+  border: none;
+}
+
+.identity-avatar-options-btn {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--separator-strong);
+  background: var(--bg-popover);
+  color: var(--text-primary);
+  box-shadow: var(--island-specular), var(--control-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 120ms ease, border-color 120ms ease, transform 100ms ease;
+}
+
+.identity-avatar-options-btn:hover:not(:disabled) {
+  background: var(--bg-elevated);
+  border-color: var(--overlay-border);
+}
+
+.identity-avatar-options-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.identity-avatar-options-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.identity-avatar-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 132px;
+  padding: 5px;
+  border-radius: var(--radius-md);
+  background: var(--overlay-surface);
+  border: 1px solid var(--overlay-border);
+  box-shadow: var(--island-specular), var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.identity-avatar-menu .row-context-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.identity-inline-alert {
+  width: 100%;
+  text-align: left;
+}
+
+.identity-name {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.identity-status-line {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* Description ("VIBE") Block */
+.identity-vibe-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  background: var(--fill-1);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--island-specular);
+}
+
+.identity-eyebrow {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.identity-vibe-text,
+.identity-vibe-empty {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.identity-vibe-text {
+  color: var(--text-primary);
+}
+
+.identity-vibe-empty {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.identity-edit-btn {
+  width: 100%;
+  margin-top: 2px;
+}
+
+/* File Cards Grid (2 columns ~157x140, 9px gap, wraps to 1 column under 300px) */
+.identity-files-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.identity-file-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+@container (max-width: 299px) {
+  .identity-file-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.identity-file-card {
+  min-height: 140px;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle);
+  background: var(--fill-1);
+  box-shadow: var(--island-specular);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  text-align: left;
+  gap: 8px;
+  transition: background 120ms ease, border-color 120ms ease, transform 100ms ease;
+}
+
+.identity-file-card:hover:not(:disabled) {
+  background: var(--fill-2);
+  border-color: var(--separator-strong);
+}
+
+.identity-file-card:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.identity-file-card.unavailable {
+  opacity: 0.56;
+  cursor: default;
+}
+
+.identity-card-glyph {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--fill-2);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.identity-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  width: 100%;
+}
+
+.identity-card-label {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--text-primary);
+}
+
+.identity-card-notice {
+  font-size: 10.5px;
+  font-weight: 550;
+  letter-spacing: 0.03em;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.identity-card-date {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Avatar Lightbox Overlay */
+.identity-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  background: color-mix(in srgb, var(--scrim), rgba(0, 0, 0, 0.76));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.identity-lightbox-frame {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: min(72vh, 640px);
+  max-height: min(72vh, 640px);
+}
+
+.identity-lightbox-img {
+  display: block;
+  max-width: min(72vh, 640px);
+  max-height: min(72vh, 640px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--overlay-border);
+  box-shadow: var(--shadow-modal);
+}
+
+.identity-lightbox-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: var(--overlay-surface);
+  border-color: var(--overlay-border);
+  color: var(--text-primary);
+}
+
+/* Full-Panel Inspector Editor Overlay */
+.identity-editor-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  background: var(--bg-console);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+:root[data-theme="glass"] .identity-editor-overlay,
+:root[data-render-mode="native"] .identity-editor-overlay {
+  background: var(--overlay-surface);
+}
+
+.identity-editor-header {
+  height: var(--chrome-height);
+  min-height: var(--chrome-height);
+  padding: 0 12px;
+  border-bottom: 1px solid var(--separator);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.identity-editor-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-control);
+  background: var(--fill-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.identity-editor-state {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.identity-editor-state.dirty {
+  color: var(--accent-text);
+}
+
+.identity-editor-state.saved {
+  color: var(--ok);
+}
+
+.identity-editor-banner {
+  margin: 8px 10px 0;
+  flex-shrink: 0;
+}
+
+.identity-editor-body {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.identity-md-editor {
+  flex: 1;
+  min-height: 0;
+}
+
+.identity-md-editor .md-textarea {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  resize: none;
+}
+
+.identity-editor-footer {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--separator);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}

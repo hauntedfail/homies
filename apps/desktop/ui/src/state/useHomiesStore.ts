@@ -5,6 +5,7 @@ import type {
   AppStateSnapshot,
   CoreCommand,
   CoreEvent,
+  InspectorTab,
   ScopeFilter,
   UnifiedMessage,
 } from "../types/core";
@@ -15,7 +16,7 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("all");
   const [gatewayFilterId, setGatewayFilterId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [inspectorTab, setInspectorTab] = useState<"info" | "activity" | "soul">("info");
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("overview");
   const [personaTarget, setPersonaTarget] = useState<{
     gatewayId: string;
     profile: string;

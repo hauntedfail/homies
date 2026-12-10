@@ -3,7 +3,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use homies_core::{AppStateSnapshot, CoreCommand, CoreEvent};
+use homies_core::{
+    AppStateSnapshot, CoreCommand, CoreEvent, IdentityFileKind, IdentityFileReadResult,
+    IdentityFileWriteResult,
+};
 use tauri::{
     AppHandle, Emitter, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
@@ -98,6 +101,35 @@ pub async fn homies_dispatch(
         .dispatch(command)
         .await
         .map(|_| ())
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn homies_read_identity_file(
+    state: State<'_, ShellState>,
+    gateway_id: String,
+    profile: String,
+    file: IdentityFileKind,
+) -> Result<IdentityFileReadResult, String> {
+    state
+        .runtime()
+        .read_identity_file(&gateway_id, &profile, file)
+        .await
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn homies_write_identity_file(
+    state: State<'_, ShellState>,
+    gateway_id: String,
+    profile: String,
+    file: IdentityFileKind,
+    content: String,
+) -> Result<IdentityFileWriteResult, String> {
+    state
+        .runtime()
+        .write_identity_file(&gateway_id, &profile, file, &content)
+        .await
         .map_err(|err| err.to_string())
 }
 

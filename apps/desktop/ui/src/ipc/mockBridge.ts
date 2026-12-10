@@ -3,10 +3,14 @@ import type {
   CallRing,
   CoreCommand,
   CoreEvent,
+  IdentityFileId,
+  IdentityFileReadResult,
+  IdentityFileWriteResult,
   UnifiedMessage,
 } from "../types/core";
 import type { CoreBridge } from "./bridge";
 import { createInitialMockData } from "./mockData";
+import { MockIdentityStore } from "./mockIdentity";
 import {
   applyPersonaUpdate,
   createDefaultCallRing,
@@ -23,6 +27,7 @@ export class MockCoreBridge implements CoreBridge {
   private listeners = new Set<(event: CoreEvent) => void>();
   private pendingRingsByGateway: Record<string, CallRing[]> = {};
   public readonly dispatchedCommands: CoreCommand[] = [];
+  public readonly identityStore = new MockIdentityStore();
   private seq = 100;
 
   constructor(initial?: AppStateSnapshot) {
@@ -36,6 +41,19 @@ export class MockCoreBridge implements CoreBridge {
 
   async getSnapshot(): Promise<AppStateSnapshot> {
     return structuredClone(this.snapshot);
+  }
+
+  async readIdentityFile(gwId: string, profile: string, file: IdentityFileId): Promise<IdentityFileReadResult> {
+    return this.identityStore.readFile(this.snapshot, gwId, profile, file);
+  }
+
+  async writeIdentityFile(
+    gwId: string,
+    profile: string,
+    file: IdentityFileId,
+    content: string,
+  ): Promise<IdentityFileWriteResult> {
+    return this.identityStore.writeFile(this.snapshot, () => this.emitState(), gwId, profile, file, content);
   }
 
   subscribe(listener: (event: CoreEvent) => void): () => void {

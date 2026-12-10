@@ -35,21 +35,27 @@ impl HomiesEngine {
             ws.profiles_set_asset(profile, edit.avatar_data_url.as_deref(), edit.clear_avatar)
                 .await?;
         }
-        let configured = ws
-            .profiles_configure(
-                profile,
-                edit.display_name.as_deref(),
-                edit.description.as_deref(),
-                edit.soul.as_deref(),
-                edit.title.as_deref(),
-            )
-            .await;
-        if edit_avatar && configured.is_err() {
-            // The gateway already applied the avatar even if it rejected the persona edit.
-            self.sync_one_gateway(gateway_id).await?;
-            self.emit_state().await;
+        let has_profile_fields = edit.display_name.is_some()
+            || edit.description.is_some()
+            || edit.soul.is_some()
+            || edit.title.is_some();
+        if has_profile_fields || !edit_avatar {
+            let configured = ws
+                .profiles_configure(
+                    profile,
+                    edit.display_name.as_deref(),
+                    edit.description.as_deref(),
+                    edit.soul.as_deref(),
+                    edit.title.as_deref(),
+                )
+                .await;
+            if edit_avatar && configured.is_err() {
+                // The gateway already applied the avatar even if it rejected the persona edit.
+                self.sync_one_gateway(gateway_id).await?;
+                self.emit_state().await;
+            }
+            configured?;
         }
-        configured?;
         self.sync_one_gateway(gateway_id).await
     }
 

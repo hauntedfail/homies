@@ -359,3 +359,41 @@ export function IconSparkModel({ size = 13, className }: IconProps) {
     </svg>
   );
 }
+
+export function IconIdentity({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3" y="3.5" width="14" height="13" rx="2.6" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="8" cy="8.6" r="1.9" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M5.4 13.8a3 3 0 0 1 5.2 0M12.2 8.2h2.6M12.2 11.2h2.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconMemory({ size = 15, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M4.2 6.8L10 3.6l5.8 3.2L10 10 4.2 6.8Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M4.2 10.2L10 13.4l5.8-3.2M4.2 13.4L10 16.6l5.8-3.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function IconUser({ size = 15, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <circle cx="10" cy="7.2" r="3" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M4.5 16.2a5.5 5.5 0 0 1 11 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconMoreHorizontal({ size = 15, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden="true">
+      <circle cx="5" cy="10" r="1.5" />
+      <circle cx="10" cy="10" r="1.5" />
+      <circle cx="15" cy="10" r="1.5" />
+    </svg>
+  );
+}

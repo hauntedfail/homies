@@ -20,6 +20,9 @@ pub mod ticket;
 
 pub use auth::{AuthSessionInfo, GatewayCredentials, GatewayHttpClient, WsAuth};
 pub use client::{GatewayClient, GatewayConfig, GatewayConnection};
+pub use conduit_api::identity::{
+    parse_memory_context_blocks, MemoryContextResponse, ParsedMemoryContext, PersonalityResponse,
+};
 pub use conduit_types::{
     ConduitCapabilities, ConduitLink, ConduitLinkInvite, CreateLinkInviteResponse,
     DraftMemberInput, LinksResponse, OwnBotEntry, OwnBotsLinkEntry, OwnBotsResponse,

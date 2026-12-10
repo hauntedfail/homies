@@ -1,4 +1,11 @@
-import type { AppStateSnapshot, CoreCommand, CoreEvent } from "../types/core";
+import type {
+  AppStateSnapshot,
+  CoreCommand,
+  CoreEvent,
+  IdentityFileId,
+  IdentityFileReadResult,
+  IdentityFileWriteResult,
+} from "../types/core";
 import { MockCoreBridge } from "./mockBridge";
 
 export type ThemeMode = "light" | "dark" | "black" | "glass";
@@ -32,6 +39,17 @@ export interface CoreBridge {
   getSnapshot(): Promise<AppStateSnapshot>;
   dispatch(command: CoreCommand): Promise<void>;
   subscribe(listener: (event: CoreEvent) => void): () => void;
+  readIdentityFile?(
+    gatewayId: string,
+    profile: string,
+    file: IdentityFileId,
+  ): Promise<IdentityFileReadResult>;
+  writeIdentityFile?(
+    gatewayId: string,
+    profile: string,
+    file: IdentityFileId,
+    content: string,
+  ): Promise<IdentityFileWriteResult>;
   openChatWindow?(conversationId: string, title: string): Promise<string>;
   openCallWindow?(conversationId: string, title: string): Promise<string>;
   setWindowAlwaysOnTop?(alwaysOnTop: boolean): Promise<void>;
@@ -65,6 +83,34 @@ class TauriCoreBridge implements CoreBridge {
   async dispatch(command: CoreCommand): Promise<void> {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke<void>("homies_dispatch", { command });
+  }
+
+  async readIdentityFile(
+    gatewayId: string,
+    profile: string,
+    file: IdentityFileId,
+  ): Promise<IdentityFileReadResult> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<IdentityFileReadResult>("homies_read_identity_file", {
+      gatewayId,
+      profile,
+      file,
+    });
+  }
+
+  async writeIdentityFile(
+    gatewayId: string,
+    profile: string,
+    file: IdentityFileId,
+    content: string,
+  ): Promise<IdentityFileWriteResult> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<IdentityFileWriteResult>("homies_write_identity_file", {
+      gatewayId,
+      profile,
+      file,
+      content,
+    });
   }
 
   async openChatWindow(conversationId: string, title: string): Promise<string> {

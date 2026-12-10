@@ -27,6 +27,7 @@ export function GatewayManagerModal({
   const [linkHost, setLinkHost] = useState("");
   const [linkTarget, setLinkTarget] = useState("");
   const [markOwn, setMarkOwn] = useState(true);
+  const [signInSecrets, setSignInSecrets] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
 
   if (!open) return null;
@@ -91,9 +92,18 @@ export function GatewayManagerModal({
               Connect multiple Hermes gateways on one screen and pair them for group chats.
             </span>
           </div>
-          <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
-            <IconClose size={15} />
-          </button>
+          <div className="row" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void onDispatch({ command: "auto_import_local" })}
+            >
+              Auto-Import Local / Conduit
+            </button>
+            <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+              <IconClose size={15} />
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -157,6 +167,40 @@ export function GatewayManagerModal({
                 {gw.identity_words.length > 0 ? ` · Words: ${gw.identity_words.join(" ")}` : ""}
               </span>
               {gw.last_error && <span className="status-tag danger">{gw.last_error}</span>}
+              {!gw.connected && (
+                <div className="row" style={{ gap: 6 }}>
+                  <input
+                    aria-label={`Password or token for ${gw.display_name}`}
+                    className="input"
+                    type="password"
+                    placeholder="Enter password or token to connect..."
+                    value={signInSecrets[gw.gateway_id] ?? ""}
+                    onChange={(e) =>
+                      setSignInSecrets((prev) => ({
+                        ...prev,
+                        [gw.gateway_id]: e.target.value,
+                      }))
+                    }
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-accent"
+                    disabled={!(signInSecrets[gw.gateway_id] ?? "").trim()}
+                    onClick={() => {
+                      const secretValue = (signInSecrets[gw.gateway_id] ?? "").trim();
+                      if (!secretValue) return;
+                      void onDispatch({
+                        command: "update_gateway_secret",
+                        gateway_id: gw.gateway_id,
+                        secret: secretValue,
+                      });
+                      setSignInSecrets((prev) => ({ ...prev, [gw.gateway_id]: "" }));
+                    }}
+                  >
+                    Sign In
+                  </button>
+                </div>
+              )}
               {gw.links.length > 0 && (
                 <div className="row-wrap">
                   {gw.links.map((lk) => (

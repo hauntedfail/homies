@@ -113,6 +113,52 @@ impl HomiesEngine {
         self.register_gateway(ep, &secret, None).await
     }
 
+    pub(crate) async fn update_gateway_secret(
+        self: &Arc<Self>,
+        gateway_id: &str,
+        secret: &str,
+        cf_access_client_secret: Option<&str>,
+    ) -> CoreResult<()> {
+        let trimmed = secret.trim();
+        if trimmed.is_empty() {
+            return Err(CoreError::InvalidCommand(
+                "password or token cannot be empty".to_string(),
+            ));
+        }
+        let mut endpoint = self
+            .fleet
+            .lock()
+            .expect("fleet lock")
+            .find(gateway_id)
+            .cloned()
+            .ok_or_else(|| CoreError::NotFound(format!("gateway '{gateway_id}' not found")))?;
+
+        self.keystore
+            .set_secret(&gateway_secret_account(gateway_id), trimmed)?;
+        if let Some(cf_sec) = cf_access_client_secret
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            self.keystore
+                .set_secret(&gateway_cf_secret_account(gateway_id), cf_sec)?;
+        }
+
+        endpoint.enabled = true;
+        self.store
+            .lock()
+            .expect("store lock")
+            .save_agent_endpoint(&endpoint)?;
+        self.fleet.lock().expect("fleet lock").upsert(endpoint)?;
+
+        {
+            let mut st = self.state.write().await;
+            if let Some(gw) = st.gateways.get_mut(gateway_id) {
+                gw.last_error = None;
+            }
+        }
+        self.connect_gateway(gateway_id).await
+    }
+
     pub(crate) async fn remove_gateway(&self, gateway_id: &str) -> CoreResult<()> {
         let _ = self.disconnect_gateway(gateway_id).await;
         self.fleet.lock().expect("fleet lock").remove(gateway_id);

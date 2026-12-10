@@ -76,11 +76,14 @@ impl EngineRuntime {
         })
     }
 
-    /// Starts the background sync loop and auto-connects enabled gateways.
+    /// Starts the background sync loop, auto-imports local gateways on first run, and connects enabled gateways.
     pub async fn start_live_services(&self, _config: &ShellConfig) {
         self.engine.start_background_sync();
         let eng = Arc::clone(&self.engine);
         tokio::spawn(async move {
+            if eng.gateway_count() == 0 {
+                let _ = eng.auto_import_local_sources().await;
+            }
             eng.auto_connect_gateways().await;
         });
     }

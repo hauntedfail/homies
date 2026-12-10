@@ -230,6 +230,13 @@ export type CoreCommand =
       gateway_id?: string;
       display_name?: string;
     }
+  | { command: "auto_import_local" }
+  | {
+      command: "update_gateway_secret";
+      gateway_id: string;
+      secret: string;
+      cf_access_client_secret?: string;
+    }
   | { command: "remove_gateway"; gateway_id: string }
   | { command: "connect_gateway"; gateway_id: string }
   | { command: "disconnect_gateway"; gateway_id: string }

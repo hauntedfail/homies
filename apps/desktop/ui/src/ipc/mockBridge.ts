@@ -137,6 +137,54 @@ export class MockCoreBridge implements CoreBridge {
         );
         this.emitState();
         return;
+      case "auto_import_local": {
+        if (!this.snapshot.gateways.some((g) => g.gateway_id === "yumeko")) {
+          this.snapshot.gateways.push({
+            gateway_id: "yumeko",
+            display_name: "Yumeko",
+            base_http_url: "https://yumeko.haunted.fail",
+            auth_mode: "password",
+            username: "vvx",
+            role_tag: "Conduit.app",
+            accent_color: "#3390EC",
+            cf_access_client_id: null,
+            enabled: false,
+            connected: false,
+            connecting: false,
+            server_version: null,
+            authenticated_user: null,
+            conduit_plugin_available: false,
+            rooms_supported: false,
+            rooms_setup_ready: false,
+            identity_words: [],
+            profiles: [],
+            seatable_profiles: [],
+            links: [],
+            direct_chat_count: 0,
+            group_count: 0,
+            waiting_count: 0,
+            last_error: "Imported from Conduit.app — enter password or token to connect.",
+          });
+        }
+        this.emitState();
+        return;
+      }
+      case "update_gateway_secret": {
+        this.snapshot.gateways = this.snapshot.gateways.map((g) =>
+          g.gateway_id === command.gateway_id
+            ? {
+                ...g,
+                enabled: true,
+                connected: true,
+                last_error: null,
+                server_version: g.server_version ?? "0.24.0",
+                authenticated_user: g.username ?? "local",
+              }
+            : g,
+        );
+        this.emitState();
+        return;
+      }
       case "open_conversation":
         this.snapshot.open_conversation_id = command.conversation_id;
         this.emitState();

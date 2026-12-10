@@ -163,6 +163,10 @@ impl HomiesEngine {
         });
     }
 
+    pub fn gateway_count(&self) -> usize {
+        self.fleet.lock().expect("fleet lock").list().len()
+    }
+
     /// Auto-connect all enabled gateways on startup in parallel.
     pub async fn auto_connect_gateways(self: &Arc<Self>) {
         if self.state.read().await.locked {
@@ -219,6 +223,21 @@ impl HomiesEngine {
             } => {
                 self.import_conduit_uri(&uri, gateway_id.as_deref(), display_name.as_deref())
                     .await?;
+            }
+            CoreCommand::AutoImportLocal => {
+                let _ = self.auto_import_local_sources().await?;
+            }
+            CoreCommand::UpdateGatewaySecret {
+                gateway_id,
+                secret,
+                cf_access_client_secret,
+            } => {
+                self.update_gateway_secret(
+                    &gateway_id,
+                    &secret,
+                    cf_access_client_secret.as_deref(),
+                )
+                .await?;
             }
             CoreCommand::RemoveGateway { gateway_id } => self.remove_gateway(&gateway_id).await?,
             CoreCommand::ConnectGateway { gateway_id } => self.connect_gateway(&gateway_id).await?,

@@ -44,5 +44,6 @@ pub use registry::{
 pub use session_rpc::SessionListRow;
 pub use ticket::{
     build_cookie_http_client, build_http_client, ensure_rustls_provider, mint_gateway_ticket,
-    TicketResponse, CONDUIT_CLIENT_HEADER, CONDUIT_PLATFORM_HEADER, SESSION_TOKEN_HEADER,
+    probe_gateway_health, HealthProbeStatus, TicketResponse, CONDUIT_CLIENT_HEADER,
+    CONDUIT_PLATFORM_HEADER, SESSION_TOKEN_HEADER,
 };

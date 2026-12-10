@@ -42,6 +42,13 @@ pub enum CoreCommand {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         display_name: Option<String>,
     },
+    AutoImportLocal,
+    UpdateGatewaySecret {
+        gateway_id: String,
+        secret: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cf_access_client_secret: Option<String>,
+    },
     RemoveGateway {
         gateway_id: String,
     },
@@ -186,6 +193,13 @@ impl fmt::Debug for CoreCommand {
                 .field("uri", &"[REDACTED]")
                 .field("gateway_id", gateway_id)
                 .field("display_name", display_name)
+                .finish(),
+            Self::AutoImportLocal => f.write_str("AutoImportLocal"),
+            Self::UpdateGatewaySecret { gateway_id, .. } => f
+                .debug_struct("UpdateGatewaySecret")
+                .field("gateway_id", gateway_id)
+                .field("secret", &"[REDACTED]")
+                .field("cf_access_client_secret", &"[REDACTED]")
                 .finish(),
             Self::RespondWaiting {
                 item_id, choice, ..

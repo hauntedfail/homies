@@ -77,5 +77,14 @@ describe("Multiplayer @mentions, IME guard, waiting cards, and modals", () => {
 
     expect(commandsOf(bridge, "import_conduit_uri")).toHaveLength(1);
     expect(await within(gwDialog).findAllByText("imported-gw")).not.toHaveLength(0);
+
+    fireEvent.click(within(gwDialog).getByRole("button", { name: "Auto-Import Local / Conduit" }));
+    expect(commandsOf(bridge, "auto_import_local")).toHaveLength(1);
+    expect(await within(gwDialog).findAllByText("Yumeko")).not.toHaveLength(0);
+
+    const passField = within(gwDialog).getByLabelText("Password or token for Yumeko");
+    fireEvent.change(passField, { target: { value: "demo-secret-123" } });
+    fireEvent.click(within(gwDialog).getByRole("button", { name: "Sign In" }));
+    expect(commandsOf(bridge, "update_gateway_secret")).toHaveLength(1);
   });
 });

@@ -1,5 +1,7 @@
 //! UI-agnostic multi-gateway Hermes Conduit domain engine and encrypted store.
 
+pub mod auto_import;
+mod auto_import_parsers;
 pub mod dto;
 mod dto_commands;
 mod dto_views;

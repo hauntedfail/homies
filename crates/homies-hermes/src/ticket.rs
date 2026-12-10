@@ -141,6 +141,35 @@ pub async fn mint_gateway_ticket(
     })
 }
 
+/// Response payload returned by `GET /api/health`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct HealthProbeStatus {
+    #[serde(default)]
+    pub ok: bool,
+    #[serde(default)]
+    pub auth_required: bool,
+}
+
+/// Probe `<base_http_url>/api/health` with a short timeout (1.5s) to detect live gateways.
+pub async fn probe_gateway_health(base_http_url: &str) -> Result<HealthProbeStatus> {
+    ensure_rustls_provider();
+    let trimmed = base_http_url.trim().trim_end_matches('/');
+    let url = format!("{trimmed}/api/health");
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_millis(1500))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|err| {
+            HermesError::WebSocket(format!("failed to initialize probe client: {err}"))
+        })?;
+    let req = client
+        .get(&url)
+        .header(ACCEPT, "application/json")
+        .header(CONDUIT_CLIENT_HEADER, CONDUIT_CLIENT_VALUE)
+        .header(CONDUIT_PLATFORM_HEADER, CONDUIT_PLATFORM_VALUE);
+    execute_json(req, "/api/health").await
+}
+
 pub(crate) async fn execute_json<T: DeserializeOwned>(
     req: RequestBuilder,
     path: &str,

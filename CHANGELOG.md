@@ -2,13 +2,21 @@
 
 All notable changes to Homies are documented in this file.
 
-## [Unreleased]
-
-### Changed
-- **Brand mark redrawn in Apple's emoji language, iced out:** the face now uses a hue-shifting rim, crescent gloss cap, brown eyes and a teeth-band mouth with no outlines, wearing an eleven-link pavé chain and staggered silver signet rings with recessed crosses; the ring construction is documented in `docs/brand.md` with the reference photograph.
+## [0.2.1] - 2026-12-11
 
 ### Added
-- **Brand source and icon pipeline:** Tracked the Homies logo as `assets/brand/homies-logo.svg`, derived every desktop icon from it through `scripts/build-icons.sh` (`rsvg-convert` + `iconutil` + `magick`), documented the mark in `docs/brand.md`, and added the centered logo header to `README.md`.
+- **Floating pane chrome:** Pane headers now float over their scrolling views on a masked blur scrim (`useChromeHeight` reserves `--pane-chrome-height` / `--timeline-chrome-height`) instead of owning an opaque strip, and the chat rhythm was retuned to a single 4pt/8pt scale.
+- **Detached call window:** The call window is a projection of the main window's call state machine and syncs accept/decline/cancel/mute/speaker/end back to it.
+- **Standard-mode glass fallback:** Web/Windows/Linux standard rendering now paints a neutral translucent material (fills, hairlines, `backdrop-filter`) with no hue and no per-theme glass tint.
+- **Brand source and icon pipeline:** Tracked the Homies logo as `assets/brand/homies-logo.svg`, derived every desktop icon from it through `scripts/build-icons.sh`, and documented the mark in `docs/brand.md`.
+
+### Changed
+- **Brand mark redrawn in Apple's emoji language, iced out:** Hue-shifting rim, crescent gloss cap, brown eyes and a teeth-band mouth with no outlines, wearing an eleven-link pave chain and staggered silver signet rings with recessed crosses.
+- **Conduit HTTP client split into domain modules (`homies-hermes`):** `conduit_api` is now a directory of focused modules instead of one god file, with shared wire types in `conduit_types.rs`.
+
+### Fixed
+- **Idempotent wait answers and truthful turn state:** Duplicate clicks, resends and snapshot replays of `/waiting` answers all converge, `message.complete` seals the turn regardless of status, and late deltas no longer revive the working indicator.
+- **Legible headers at narrow widths:** Header controls keep their hit areas and labels instead of collapsing when the timeline narrows.
 
 ## [0.2.0] - 2026-12-10
 

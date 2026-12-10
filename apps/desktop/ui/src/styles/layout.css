@@ -19,11 +19,15 @@
   background: transparent;
 }
 
-/* Independent macOS Window-Controls Capsule Island (no empty header strip) */
+/* Single Rail Island: the rail hosts the macOS traffic lights in its own top drag strip */
+:root {
+  /* Traffic lights are centered at y=26: 8px island pad + half of this strip. */
+  --window-controls-strip: 36px;
+}
+
 .rail-column {
   display: flex;
   flex-direction: column;
-  gap: var(--island-gap);
   min-height: 0;
   min-width: 0;
 }
@@ -32,7 +36,30 @@
   flex: 1;
 }
 
-.window-controls-island {
+.rail-drag-strip {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--window-controls-strip);
+  -webkit-app-region: drag;
+}
+
+:root[data-macos-overlay="true"] .rail-drag-strip {
+  display: block;
+}
+
+:root[data-macos-overlay="true"] .pane-rail {
+  padding-top: var(--window-controls-strip);
+}
+
+.pane-rail :is(button, input, a, [role="button"], [data-no-drag]) {
+  -webkit-app-region: no-drag;
+}
+
+/* Detached call window has no rail, so CallWindow.tsx keeps its own controls capsule */
+.call-window-shell .window-controls-island {
   display: none;
   height: 36px;
   min-height: 36px;
@@ -45,13 +72,8 @@
   flex-shrink: 0;
 }
 
-:root[data-macos-overlay="true"] .window-controls-island {
+:root[data-macos-overlay="true"] .call-window-shell .window-controls-island {
   display: block;
-}
-
-.floating-chat-shell .window-controls-island {
-  width: 74px;
-  margin-bottom: var(--island-gap);
 }
 
 .homies-root > .banner-alert {
@@ -100,6 +122,7 @@
 }
 
 .pane-rail {
+  position: relative;
   background: var(--bg-rail);
   display: flex;
   flex-direction: column;
@@ -151,16 +174,24 @@
   user-select: none;
 }
 
-.pane-header button,
-.pane-header input,
-.timeline-header button,
-.timeline-header input,
-.timeline-header a {
+.pane-header :is(button, input, a, [role="button"], [data-no-drag]),
+.timeline-header :is(button, input, a, [role="button"], [data-no-drag]) {
+  -webkit-app-region: no-drag;
+}
+
+/* Only header chrome drags the window; the message list and composer stay selectable */
+.timeline-messages,
+.composer-island {
   -webkit-app-region: no-drag;
 }
 
 .timeline-header {
   padding: 0 16px;
+}
+
+/* Floating chat: the stage is the only island, so its header clears the traffic lights */
+:root[data-macos-overlay="true"] .floating-chat-shell > .timeline-stage > .timeline-header {
+  padding-left: var(--rail-width);
 }
 
 .timeline-subbar {

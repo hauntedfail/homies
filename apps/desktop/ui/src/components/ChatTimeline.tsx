@@ -70,6 +70,8 @@ interface ChatTimelineProps {
   onFocusMainWindow?: () => void;
   onPopOutChat?: (conversationId: string, title: string) => void;
   onDispatch: (command: CoreCommand) => Promise<void>;
+  /** Rejects on failure, so a waiting card can show why it did not go. */
+  onRespondWaiting?: (command: CoreCommand) => Promise<void>;
 }
 
 export function ChatTimeline({
@@ -103,6 +105,7 @@ export function ChatTimeline({
   onFocusMainWindow,
   onPopOutChat,
   onDispatch,
+  onRespondWaiting,
 }: ChatTimelineProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -340,24 +343,19 @@ export function ChatTimeline({
           />
 
           {convWaiting.map((item) => (
-            <ApprovalSheet key={item.id} item={item} onDispatch={onDispatch} />
+            <ApprovalSheet
+              key={item.id}
+              item={item}
+              onDispatch={onDispatch}
+              onRespond={onRespondWaiting}
+            />
           ))}
         </div>
       </div>
 
       <ThinkingBubbles
-        active={Boolean(
-          conversation?.working ||
-            conversation?.blocked ||
-            (conversation?.waiting_count ?? 0) > 0,
-        )}
-        label={
-          conversation?.blocked
-            ? "Waiting for approval"
-            : (conversation?.waiting_count ?? 0) > 0
-              ? "Waiting for you"
-              : conversation?.live_status_label || "Thinking..."
-        }
+        active={Boolean(conversation?.working)}
+        label={conversation?.live_status_label || "Thinking..."}
       />
 
       <ChatComposer

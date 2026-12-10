@@ -485,19 +485,19 @@
 .thinking-bubble:nth-child(4) { --tb-d: 14px; --tb-x: 45px; animation-name: thinkingBubbleBirth4; }
 
 @keyframes thinkingBubbleBirth1 {
-  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.3, 0.3); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  0% { opacity: 0.45; transform: translate3d(0, 0, 0) scale(1, 1); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
   5% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.04, 1.04); }
   8%, 9% { opacity: 1; transform: translate3d(0, 0, 0) scale(1, 1); }
   11% { transform: translate3d(0, 0, 0) scale(1.081, 1.02); }
   14%, 36% { transform: translate3d(0, 0, 0) scale(1, 1); }
   50% { transform: translate3d(0, 0, 0) scale(1.02, 1.02); }
   64%, 80% { opacity: 1; transform: translate3d(0, 0, 0) scale(1, 1); }
-  100% { opacity: 0; transform: translate3d(0, 0, 0) scale(0.92, 0.92); }
+  88%, 100% { opacity: 0.45; transform: translate3d(0, 0, 0) scale(1, 1); }
 }
 
 @keyframes thinkingBubbleBirth2 {
-  0%, 9% { opacity: 0; transform: translate3d(-7.5px, 0, 0) scale(0.3, 0.3); }
-  11% { opacity: 0.92; transform: translate3d(-6px, 0, 0) scale(0.6, 0.6); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  0%, 9% { opacity: 0; transform: translate3d(-5px, 0, 0) scale(0.3, 0.3); }
+  11% { opacity: 0.92; transform: translate3d(-4px, 0, 0) scale(0.6, 0.6); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
   15% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.102, 1.04); }
   17%, 18% { opacity: 1; transform: translate3d(0, 0, 0) scale(1, 1); }
   20% { transform: translate3d(0, 0, 0) scale(1.081, 1.02); }
@@ -508,8 +508,8 @@
 }
 
 @keyframes thinkingBubbleBirth3 {
-  0%, 18% { opacity: 0; transform: translate3d(-8.2px, 0, 0) scale(0.3, 0.3); }
-  20% { opacity: 0.92; transform: translate3d(-6.4px, 0, 0) scale(0.6, 0.6); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  0%, 18% { opacity: 0; transform: translate3d(-5px, 0, 0) scale(0.3, 0.3); }
+  20% { opacity: 0.92; transform: translate3d(-4px, 0, 0) scale(0.6, 0.6); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
   24% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.102, 1.04); }
   26%, 27% { opacity: 1; transform: translate3d(0, 0, 0) scale(1, 1); }
   29% { transform: translate3d(0, 0, 0) scale(1.081, 1.02); }
@@ -520,8 +520,8 @@
 }
 
 @keyframes thinkingBubbleBirth4 {
-  0%, 27% { opacity: 0; transform: translate3d(-8.9px, 0, 0) scale(0.3, 0.3); }
-  29% { opacity: 0.92; transform: translate3d(-6.8px, 0, 0) scale(0.6, 0.6); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+  0%, 27% { opacity: 0; transform: translate3d(-5px, 0, 0) scale(0.3, 0.3); }
+  29% { opacity: 0.92; transform: translate3d(-4px, 0, 0) scale(0.6, 0.6); animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
   33% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.102, 1.04); }
   35%, 48% { opacity: 1; transform: translate3d(0, 0, 0) scale(1, 1); }
   62% { transform: translate3d(0, 0, 0) scale(1.02, 1.02); }

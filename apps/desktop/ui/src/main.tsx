@@ -19,6 +19,7 @@ import "./styles/surfaces.css";
 import "./styles/calls_activity.css";
 import "./styles/call_window.css";
 import "./styles/effects.css";
+import "./styles/typing.css";
 
 try {
   const storedTheme = window.localStorage.getItem("homies-theme");

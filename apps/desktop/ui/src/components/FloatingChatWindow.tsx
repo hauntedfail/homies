@@ -70,14 +70,6 @@ export function FloatingChatWindow({
 }: FloatingChatWindowProps) {
   return (
     <div className="floating-chat-shell" data-testid="floating-chat-window">
-      <div
-        className="window-controls-island"
-        data-glass-island="window-controls"
-        data-glass-layer="1"
-        data-glass-variant="window-controls"
-        data-glass-interactive="false"
-        data-tauri-drag-region
-      />
       <ChatTimeline
         conversation={openConversation}
         gateways={snapshot.gateways}

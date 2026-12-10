@@ -10,7 +10,7 @@ import { dedupeGateways } from "../utils/gateways";
 import { IconPhone } from "./ActionIcons";
 import { Avatar } from "./Avatar";
 import { IconPin, IconPlus, IconPopOut, IconSearch, IconUsers } from "./Icons";
-import { WorkingIndicator } from "./WorkingIndicator";
+import { TypingIndicator } from "./TypingIndicator";
 
 interface ConversationSidebarProps {
   conversations: UnifiedConversationSummary[];
@@ -100,7 +100,7 @@ export function ConversationSidebar({
       data-glass-layer="1"
       data-glass-variant="sidebar"
     >
-      <div className="pane-header">
+      <div className="pane-header" data-tauri-drag-region="deep">
         <div className="sidebar-search-bar">
           <div className="chat-search-wrap">
             <IconSearch size={14} className="chat-search-icon" />
@@ -164,7 +164,7 @@ export function ConversationSidebar({
             conv.kind === "group"
               ? `${conv.gateway_labels.join(" · ")} · ${conv.member_count} bots`
               : displayGatewayLabel(conv.gateway_id, conv.gateway_labels.join(" · "));
-          const showWorking = (conv.working || conv.blocked) && !conv.draft_text;
+          const showWorking = conv.working && !conv.draft_text;
 
           return (
             <div
@@ -220,10 +220,9 @@ export function ConversationSidebar({
                           {conv.draft_text}
                         </>
                       ) : showWorking ? (
-                        <WorkingIndicator
-                          compact
-                          working={conv.working}
-                          blocked={conv.blocked}
+                        <TypingIndicator
+                          active
+                          variant="row"
                           label={conv.live_status_label}
                         />
                       ) : (

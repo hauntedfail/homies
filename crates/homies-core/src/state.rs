@@ -8,12 +8,12 @@ use homies_hermes::{
     SubagentInfo,
 };
 
+use crate::direct_waiting::collect_direct_waiting;
 use crate::dto_views::{
     AppStateSnapshot, ConversationKind, FleetHealth, GatewayView, GroupCreationProgress,
     ToolEventView, UnifiedConversationSummary, UnifiedMessage, WaitingItemView,
 };
 use crate::room_aggregator::{aggregate_rooms, GatewayRawSnapshot, UnifiedRoomState};
-use crate::room_waiting::collect_direct_waiting;
 pub(crate) use crate::state_views::build_gateway_view;
 use crate::store::ConversationPref;
 

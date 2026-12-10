@@ -104,6 +104,9 @@ impl ServerPromptResponse {
 pub enum GatewayEvent {
     Ready(GatewayReadyPayload),
     MessageStart {
+        /// The run this turn belongs to, when the gateway names one.
+        #[serde(default)]
+        run_id: Option<String>,
         session_id: Option<String>,
         display_kind: Option<String>,
         text: Option<String>,
@@ -286,6 +289,7 @@ fn convert_typed_event(
             Ok(GatewayEvent::Ready(ready))
         }
         "message.start" => Ok(GatewayEvent::MessageStart {
+            run_id: str_field(&payload, &["run_id"]),
             session_id,
             display_kind: str_field(&payload, &["display_kind"]),
             text: str_field(&payload, &["text", "display_text"]),

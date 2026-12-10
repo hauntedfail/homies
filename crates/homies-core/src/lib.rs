@@ -3,6 +3,7 @@
 mod attachments;
 pub mod auto_import;
 mod auto_import_parsers;
+mod direct_waiting;
 pub mod dto;
 mod dto_commands;
 mod dto_commands_debug;

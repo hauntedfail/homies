@@ -1,18 +1,136 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { App } from "../App";
 import { MockCoreBridge } from "../ipc/mockBridge";
 import { renderApp } from "../test/renderApp";
 
+/** Vitest stubs CSS imports, so the layout rules are read from disk (jsdom cannot lay them out). */
+async function readLayoutCss(): Promise<string> {
+  const fsMod = ["node", "fs"].join(":");
+  const pathMod = ["node", "path"].join(":");
+  const fs = (await import(/* @vite-ignore */ fsMod)) as {
+    readFileSync(file: string, encoding: "utf8"): string;
+  };
+  const path = (await import(/* @vite-ignore */ pathMod)) as {
+    resolve(...parts: string[]): string;
+  };
+  const cwd = (globalThis as { process?: { cwd?: () => string } }).process?.cwd?.() ?? ".";
+  return fs.readFileSync(path.resolve(cwd, "src/styles/layout.css"), "utf8");
+}
+
 describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header Shell", () => {
-  it("renders zero empty header drag bar and places window-controls-island inside rail-column", async () => {
+  it("renders zero empty header drag bar and hosts the window controls in the single rail island", async () => {
     const bridge = new MockCoreBridge();
     const { container } = await renderApp(bridge);
     expect(screen.getByLabelText("Homies mark")).toBeInTheDocument();
 
     expect(container.querySelector(".window-drag-bar")).toBeNull();
+    expect(container.querySelector(".window-controls-island")).toBeNull();
+    expect(container.querySelector('[data-glass-island="window-controls"]')).toBeNull();
+
     const railCol = container.querySelector(".rail-column");
     expect(railCol).not.toBeNull();
-    expect(railCol?.querySelector(".window-controls-island")).not.toBeNull();
+    expect(railCol?.children).toHaveLength(1);
+    expect(railCol?.querySelectorAll('[data-glass-layer="1"]')).toHaveLength(1);
+
+    const rail = railCol?.firstElementChild;
+    expect(rail).toHaveClass("pane-rail");
+    expect(rail).toHaveAttribute("data-glass-island", "rail");
+
+    const strip = rail?.querySelector("[data-window-drag-strip]");
+    expect(strip).not.toBeNull();
+    expect(rail?.firstElementChild).toBe(strip);
+    expect(strip).toHaveAttribute("data-tauri-drag-region");
+    expect(strip?.childElementCount).toBe(0);
+    expect(within(rail as HTMLElement).getAllByRole("button").length).toBeGreaterThan(4);
+  });
+
+  it("reserves the traffic-light strip inside the rail only for the macOS overlay title bar", async () => {
+    const layoutCss = await readLayoutCss();
+    const overlayRail = layoutCss.match(
+      /:root\[data-macos-overlay="true"\] \.pane-rail\s*\{([^}]*)\}/,
+    );
+    expect(overlayRail?.[1]).toMatch(/padding-top:\s*var\(--window-controls-strip\)/);
+    expect(layoutCss).toMatch(/--window-controls-strip:\s*36px/);
+
+    const strip = layoutCss.match(/\n\.rail-drag-strip\s*\{([^}]*)\}/);
+    expect(strip?.[1]).toMatch(/display:\s*none/);
+    expect(strip?.[1]).toMatch(/-webkit-app-region:\s*drag/);
+    expect(layoutCss).toMatch(
+      /\.pane-rail :is\(button, input, a, \[role="button"\], \[data-no-drag\]\)\s*\{\s*-webkit-app-region:\s*no-drag/,
+    );
+    expect(layoutCss).not.toMatch(/\.floating-chat-shell \.window-controls-island/);
+    expect(layoutCss).not.toMatch(/\.rail-column\s*\{[^}]*gap:/);
+  });
+
+  it("makes the sidebar and chat headers window drag regions without capturing their controls", async () => {
+    const bridge = new MockCoreBridge();
+    const { container } = await renderApp(bridge);
+
+    const sidebarHeader = container.querySelector(".pane-sidebar > .pane-header");
+    expect(sidebarHeader).toHaveAttribute("data-tauri-drag-region", "deep");
+
+    const header = screen.getByTestId("timeline-header");
+    fireEvent.mouseDown(within(header).getByRole("heading", { level: 1 }));
+    expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
+    for (const control of within(header).getAllByRole("button")) {
+      expect(control).not.toHaveAttribute("data-tauri-drag-region");
+    }
+
+    const composer = await screen.findByLabelText("Message composer");
+    fireEvent.mouseDown(composer);
+    expect(composer.closest("[data-tauri-drag-region]")).toBeNull();
+    const messages = container.querySelector(".timeline-messages");
+    expect(messages).not.toBeNull();
+    fireEvent.mouseDown(messages as Element);
+    expect(messages?.closest("[data-tauri-drag-region]")).toBeNull();
+
+    const layoutCss = await readLayoutCss();
+    const noDrag = "button, input, a, [role=\"button\"], [data-no-drag]";
+    expect(layoutCss).toContain(`.pane-header :is(${noDrag})`);
+    expect(layoutCss).toContain(`.timeline-header :is(${noDrag})`);
+    expect(layoutCss).toMatch(
+      /\.timeline-messages,\s*\.composer-island\s*\{\s*-webkit-app-region:\s*no-drag/,
+    );
+  });
+
+  it("opts [data-no-drag] descendants out of a header drag region", async () => {
+    const bridge = new MockCoreBridge();
+    await renderApp(bridge);
+
+    const header = screen.getByTestId("timeline-header");
+    const chip = document.createElement("span");
+    chip.setAttribute("data-no-drag", "");
+    header.appendChild(chip);
+    fireEvent.mouseDown(chip);
+
+    expect(chip).toHaveAttribute("data-tauri-drag-region", "false");
+    expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
+    chip.remove();
+  });
+
+  it("keeps the floating chat window to one island with no separate controls capsule", async () => {
+    const bridge = new MockCoreBridge();
+    const { container } = render(
+      <App bridge={bridge} floatingConversationId="room:conduit-ops-council" />,
+    );
+    const shell = await screen.findByTestId("floating-chat-window");
+    await screen.findByRole("region", { name: "Chat Timeline" });
+
+    expect(container.querySelector(".window-controls-island")).toBeNull();
+    expect(container.querySelector('[data-glass-island="window-controls"]')).toBeNull();
+    expect(shell.firstElementChild).toHaveClass("timeline-stage");
+    expect(shell.querySelectorAll(':scope > [data-glass-layer="1"]')).toHaveLength(1);
+
+    const header = within(shell).getByTestId("timeline-header");
+    expect(header.parentElement).toBe(shell.firstElementChild);
+    expect(header.parentElement?.firstElementChild).toBe(header);
+    fireEvent.mouseDown(header);
+    expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
+
+    expect(await readLayoutCss()).toMatch(
+      /:root\[data-macos-overlay="true"\] \.floating-chat-shell > \.timeline-stage > \.timeline-header\s*\{\s*padding-left:\s*var\(--rail-width\)/,
+    );
   });
 
   it("renders markdown code blocks, tables, lists, and mentions inside message bubbles", async () => {

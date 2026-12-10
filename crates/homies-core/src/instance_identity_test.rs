@@ -248,3 +248,44 @@ fn removing_an_alias_keeps_chats_reachable_through_the_other() {
     assert!(!st.direct_chats.contains_key("dm:inst-other:s2"));
     assert_eq!(st.direct_chats.len(), 1);
 }
+
+#[test]
+fn session_row_decides_whether_a_turn_is_still_running() {
+    let mut st = aliased_state();
+    st.ingest_sessions("local", "Local", vec![session("s1", "Chat")], None);
+    let key = direct_conversation_key(&st.gateways, "local", "s1");
+    {
+        let chat = st.direct_chats.get_mut(&key).unwrap();
+        chat.running = true;
+        chat.run_id = Some("run-1".into());
+        chat.streaming_thinking = "hmm".into();
+        chat.streaming_text = "half an answer".into();
+    }
+
+    // A row that still runs keeps the open turn untouched.
+    let mut running = session("s1", "Chat");
+    running.running = true;
+    st.ingest_sessions("local", "Local", vec![running.clone()], None);
+    assert!(st.direct_chats[&key].running);
+    assert_eq!(st.direct_chats[&key].streaming_text, "half an answer");
+
+    // An idle row ends the turn and keeps what was streamed as a message.
+    for _ in 0..2 {
+        st.ingest_sessions("local", "Local", vec![session("s1", "Chat")], None);
+        let chat = &st.direct_chats[&key];
+        assert!(!chat.running);
+        assert!(chat.streaming_text.is_empty() && chat.streaming_thinking.is_empty());
+        assert_eq!(chat.last_completed_run.as_deref(), Some("run-1"));
+        assert_eq!(chat.messages.len(), 1);
+        assert_eq!(chat.messages[0].text, "half an answer");
+    }
+
+    // The sync stays the authority: a row that runs again reopens the chat.
+    st.ingest_sessions("local", "Local", vec![running], None);
+    assert!(st.direct_chats[&key].running);
+
+    // A turn that began a moment ago is not ended by a list fetched before it started.
+    st.direct_chats.get_mut(&key).unwrap().updated_at = crate::turn_complete::unix_now();
+    st.ingest_sessions("local", "Local", vec![session("s1", "Chat")], None);
+    assert!(st.direct_chats[&key].running);
+}

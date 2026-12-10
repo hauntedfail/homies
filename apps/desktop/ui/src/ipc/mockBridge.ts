@@ -200,6 +200,8 @@ export class MockCoreBridge implements CoreBridge {
           gateway_labels: [gw?.display_name ?? command.gateway_id],
           participating_gateway_ids: [command.gateway_id],
           profile: command.profile ?? "default",
+          model: command.model ?? null,
+          reasoning_effort: command.reasoning_effort ?? null,
           session_id: `sess-${this.seq}`,
           is_own_fleet: true,
           member_count: 1,
@@ -238,7 +240,14 @@ export class MockCoreBridge implements CoreBridge {
         this.messagesByConv[command.conversation_id] = [...list, msg];
         this.snapshot.conversations = this.snapshot.conversations.map((c) =>
           c.id === command.conversation_id
-            ? { ...c, last_message_preview: command.text, draft_text: null, latest_seq: msg.seq }
+            ? {
+                ...c,
+                last_message_preview: command.text,
+                draft_text: null,
+                latest_seq: msg.seq,
+                model: command.model ?? c.model ?? null,
+                reasoning_effort: command.reasoning_effort ?? c.reasoning_effort ?? null,
+              }
             : c,
         );
         this.emitState();

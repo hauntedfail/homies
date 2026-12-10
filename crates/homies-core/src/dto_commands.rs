@@ -93,12 +93,20 @@ pub enum CoreCommand {
         profile: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reasoning_effort: Option<String>,
     },
     SendMessage {
         conversation_id: String,
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         thread_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reasoning_effort: Option<String>,
     },
     StopConversation {
         conversation_id: String,
@@ -273,21 +281,29 @@ impl fmt::Debug for CoreCommand {
                 gateway_id,
                 profile,
                 title,
+                model,
+                reasoning_effort,
             } => f
                 .debug_struct("CreateDirectChat")
                 .field("gateway_id", gateway_id)
                 .field("profile", profile)
                 .field("title", title)
+                .field("model", model)
+                .field("reasoning_effort", reasoning_effort)
                 .finish(),
             Self::SendMessage {
                 conversation_id,
                 text,
                 thread_id,
+                model,
+                reasoning_effort,
             } => f
                 .debug_struct("SendMessage")
                 .field("conversation_id", conversation_id)
                 .field("text_len", &text.len())
                 .field("thread_id", thread_id)
+                .field("model", model)
+                .field("reasoning_effort", reasoning_effort)
                 .finish(),
             Self::StopConversation { conversation_id } => f
                 .debug_struct("StopConversation")

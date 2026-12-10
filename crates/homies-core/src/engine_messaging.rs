@@ -11,6 +11,12 @@ use crate::error::{CoreError, CoreResult};
 use crate::state::{parse_history_row, DirectChatRecord};
 use crate::store::ConversationPref;
 
+fn normalize_opt(opt: Option<&str>) -> Option<String> {
+    opt.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
 impl HomiesEngine {
     pub(crate) async fn open_conversation(&self, conversation_id: &str) -> CoreResult<()> {
         {
@@ -130,9 +136,13 @@ impl HomiesEngine {
         gateway_id: &str,
         profile: Option<&str>,
         title: Option<&str>,
+        model: Option<&str>,
+        reasoning_effort: Option<&str>,
     ) -> CoreResult<()> {
         let ws = self.clone_ws(gateway_id).await?;
-        let res = ws.session_create(title, profile).await?;
+        let res = ws
+            .session_create(title, profile, model, reasoning_effort)
+            .await?;
         let runtime_sid = res
             .get("session_id")
             .and_then(Value::as_str)
@@ -147,11 +157,7 @@ impl HomiesEngine {
             .unwrap_or(&runtime_sid)
             .to_string();
         let conv_id = format!("dm:{gateway_id}:{stored_sid}");
-        let chat_title = title
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| format!("{gateway_id} Chat"));
+        let chat_title = normalize_opt(title).unwrap_or_else(|| format!("{gateway_id} Chat"));
         {
             let mut st = self.state.write().await;
             st.direct_chats
@@ -162,8 +168,9 @@ impl HomiesEngine {
                     session_id: stored_sid,
                     runtime_session_id: Some(runtime_sid),
                     title: chat_title,
-                    profile: profile.map(str::to_string),
-                    model: None,
+                    profile: normalize_opt(profile),
+                    model: normalize_opt(model),
+                    reasoning_effort: normalize_opt(reasoning_effort),
                     running: false,
                     updated_at: now_secs(),
                     last_preview: None,
@@ -186,6 +193,8 @@ impl HomiesEngine {
         conversation_id: &str,
         text: &str,
         thread_id: Option<&str>,
+        model: Option<&str>,
+        reasoning_effort: Option<&str>,
     ) -> CoreResult<()> {
         let clean = text.trim();
         if clean.is_empty() {
@@ -207,11 +216,7 @@ impl HomiesEngine {
                     .ok_or_else(|| CoreError::NotFound(format!("group '{rid}' not found")))?
             };
             let event_id = format!("u-{}", Uuid::new_v4());
-            let tid = thread_id
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-                .unwrap_or_else(|| format!("thr-{}", Uuid::new_v4()));
+            let tid = normalize_opt(thread_id).unwrap_or_else(|| format!("thr-{}", Uuid::new_v4()));
 
             match room.transport {
                 RoomTransportKind::HostRpc => {
@@ -238,7 +243,9 @@ impl HomiesEngine {
             return Ok(());
         }
 
-        let (gw_id, stored_sid, existing_runtime_sid, profile) = {
+        let requested_model = normalize_opt(model);
+        let requested_effort = normalize_opt(reasoning_effort);
+        let (gw_id, stored_sid, existing_runtime_sid, profile, effective_model, effective_effort) = {
             let st = self.state.read().await;
             let chat = st.direct_chats.get(conversation_id).ok_or_else(|| {
                 CoreError::NotFound(format!("chat '{conversation_id}' not found"))
@@ -248,6 +255,10 @@ impl HomiesEngine {
                 chat.session_id.clone(),
                 chat.runtime_session_id.clone(),
                 chat.profile.clone(),
+                requested_model.clone().or_else(|| chat.model.clone()),
+                requested_effort
+                    .clone()
+                    .or_else(|| chat.reasoning_effort.clone()),
             )
         };
         let ws = self.clone_ws(&gw_id).await?;
@@ -283,6 +294,12 @@ impl HomiesEngine {
             if let Some(chat) = st.direct_chats.get_mut(conversation_id) {
                 let ts = now_secs();
                 let next_seq = (chat.messages.len() as i64) + 1;
+                if let Some(m) = requested_model {
+                    chat.model = Some(m);
+                }
+                if let Some(r) = requested_effort {
+                    chat.reasoning_effort = Some(r);
+                }
                 chat.running = true;
                 chat.last_preview = Some(clean.to_string());
                 chat.updated_at = ts;
@@ -308,7 +325,14 @@ impl HomiesEngine {
         self.set_conversation_draft(conversation_id, "").await?;
         self.emit_state().await;
         if let Err(err) = ws
-            .prompt_submit(&target_sid, clean, Some(&sub_id), profile.as_deref())
+            .prompt_submit(
+                &target_sid,
+                clean,
+                Some(&sub_id),
+                profile.as_deref(),
+                effective_model.as_deref(),
+                effective_effort.as_deref(),
+            )
             .await
         {
             if let Some(chat) = self

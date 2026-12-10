@@ -1,26 +1,47 @@
 import { useEffect, useRef, useState } from "react";
 import type {
   CoreCommand,
+  GatewayView,
   ToolEventView,
   UnifiedConversationSummary,
   UnifiedMessage,
   WaitingItemView,
 } from "../types/core";
+import { ApprovalSheet } from "./ApprovalSheet";
 import { ChatComposer } from "./ChatComposer";
 import {
   IconHomeWindow,
-  IconInfo,
   IconPanelRight,
   IconPin,
   IconPopOut,
   IconSearch,
-  IconShield,
 } from "./Icons";
 import { InChatSearchBar } from "./InChatSearchBar";
-import { MessageBubble } from "./MessageBubble";
+import { MessageBubble, type BurstPosition } from "./MessageBubble";
+import { RichMarkdown } from "./RichMarkdown";
+
+const BURST_WINDOW_SECS = 120;
+
+function computeBurstPosition(messages: UnifiedMessage[], idx: number): BurstPosition {
+  const cur = messages[idx];
+  if (!cur || cur.role === "system") return "single";
+  const sameSender = (a: UnifiedMessage, b?: UnifiedMessage) =>
+    Boolean(b) &&
+    b!.role !== "system" &&
+    b!.is_outgoing === a.is_outgoing &&
+    b!.sender_name === a.sender_name &&
+    Math.abs(b!.timestamp - a.timestamp) <= BURST_WINDOW_SECS;
+  const hasPrev = idx > 0 && sameSender(cur, messages[idx - 1]);
+  const hasNext = idx + 1 < messages.length && sameSender(cur, messages[idx + 1]);
+  if (hasPrev && hasNext) return "middle";
+  if (!hasPrev && hasNext) return "first";
+  if (hasPrev && !hasNext) return "last";
+  return "single";
+}
 
 interface ChatTimelineProps {
   conversation: UnifiedConversationSummary | null;
+  gateways?: GatewayView[];
   messages: UnifiedMessage[];
   hasMoreHistory: boolean;
   streamingThinking: string;
@@ -48,6 +69,7 @@ interface ChatTimelineProps {
 
 export function ChatTimeline({
   conversation,
+  gateways = [],
   messages,
   hasMoreHistory,
   streamingThinking,
@@ -73,7 +95,6 @@ export function ChatTimeline({
   onDispatch,
 }: ChatTimelineProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [clarifyInputs, setClarifyInputs] = useState<Record<string, string>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
 
@@ -281,18 +302,29 @@ export function ChatTimeline({
             </button>
           )}
 
-          {visibleMessages.map((msg) => (
+          {visibleMessages.map((msg, idx) => (
             <MessageBubble
               key={msg.id}
               message={msg}
               isGroup={conversation?.kind === "group"}
+              burstPosition={computeBurstPosition(visibleMessages, idx)}
               onReply={onSetReplyTarget}
             />
           ))}
 
-          {(streamingThinking || streamingText || toolEvents.length > 0) && (
+          {(streamingThinking || streamingText || toolEvents.length > 0 || conversation?.working) && (
             <div className="msg-group">
-              <article className="msg-bubble" aria-label="Streaming response">
+              <article className="msg-bubble burst-single" aria-label="Streaming response">
+                {conversation?.working && !streamingText && (
+                  <div className="row" style={{ gap: 8 }}>
+                    <span className="typing-pulse-bars" aria-hidden="true">
+                      <span className="typing-pulse-bar" />
+                      <span className="typing-pulse-bar" />
+                      <span className="typing-pulse-bar" />
+                    </span>
+                    <span className="pane-subtitle">Thinking...</span>
+                  </div>
+                )}
                 {streamingThinking && (
                   <pre className="pre-code-block">
                     <span className="pre-code-lang">Thinking</span>
@@ -305,117 +337,32 @@ export function ChatTimeline({
                     <span className="tool-mono-line">{JSON.stringify(t.arguments)}</span>
                   </div>
                 ))}
-                {streamingText && <div className="stream-output">{streamingText}</div>}
+                {streamingText && <RichMarkdown text={streamingText} />}
               </article>
             </div>
           )}
 
-          {convWaiting.map((item) => {
-            const isClarify = item.kind === "clarify";
-            const isDenyOpt = (opt: string) => opt === "deny" || opt === "decline";
-            const orderedOptions = isClarify
-              ? item.options
-              : [
-                  ...item.options.filter(isDenyOpt),
-                  ...item.options.filter((o) => !isDenyOpt(o)),
-                ];
-            const firstAllowOpt = orderedOptions.find((o) => !isDenyOpt(o));
-
-            return (
-              <div key={item.id} className="approval-sheet" role="region" aria-label={item.title}>
-                <div className="approval-header">
-                  <div className="approval-eyebrow">
-                    {isClarify ? <IconInfo size={13} /> : <IconShield size={13} />}
-                    <span>
-                      {item.gateway_label} · {isClarify ? "Input needed" : "Command approval"}
-                    </span>
-                  </div>
-                  <div className="approval-title">{item.title}</div>
-                  {item.detail && <div className="approval-detail">{item.detail}</div>}
-                </div>
-
-                {item.command && (
-                  <pre className="approval-command">
-                    <span className="approval-prompt-sigil" aria-hidden="true">$</span>
-                    <code>{item.command}</code>
-                  </pre>
-                )}
-
-                {isClarify && (
-                  <div className="approval-clarify-row">
-                    <input
-                      className="input"
-                      placeholder="Type custom answer or choose an option..."
-                      value={clarifyInputs[item.id] ?? ""}
-                      onChange={(e) =>
-                        setClarifyInputs((prev) => ({ ...prev, [item.id]: e.target.value }))
-                      }
-                    />
-                    {clarifyInputs[item.id]?.trim() && (
-                      <button
-                        type="button"
-                        className="btn btn-accent approval-action-btn"
-                        onClick={() =>
-                          void onDispatch({
-                            command: "respond_waiting",
-                            item_id: item.id,
-                            choice: "answer",
-                            answer_text: clarifyInputs[item.id],
-                          })
-                        }
-                      >
-                        Submit Answer
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                <div className={isClarify ? "approval-footer clarify" : "approval-footer"}>
-                  {orderedOptions.map((opt) => {
-                    const btnClass = isClarify
-                      ? "btn approval-choice-btn"
-                      : isDenyOpt(opt)
-                        ? "btn approval-action-btn approval-btn-deny"
-                        : opt === firstAllowOpt
-                          ? "btn btn-accent approval-action-btn"
-                          : "btn approval-action-btn";
-                    return (
-                      <button
-                        key={opt}
-                        type="button"
-                        className={btnClass}
-                        onClick={() =>
-                          void onDispatch({
-                            command: "respond_waiting",
-                            item_id: item.id,
-                            choice: opt,
-                            answer_text: clarifyInputs[item.id] || opt,
-                          })
-                        }
-                      >
-                        {opt}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
+          {convWaiting.map((item) => (
+            <ApprovalSheet key={item.id} item={item} onDispatch={onDispatch} />
+          ))}
         </div>
       </div>
 
       <ChatComposer
         conversation={conversation}
+        gateways={gateways}
         replyTarget={replyTarget}
         overlayActive={searchOpen || paletteOpen || modalOpen}
         onClearReply={() => onSetReplyTarget(null)}
-        onSend={async (text, threadId) => {
+        onSend={async (text, threadId, model, reasoningEffort) => {
           if (!conversation) return;
           await onDispatch({
             command: "send_message",
             conversation_id: conversation.id,
             text,
             thread_id: threadId,
+            model,
+            reasoning_effort: reasoningEffort,
           });
         }}
         onStop={async () => {

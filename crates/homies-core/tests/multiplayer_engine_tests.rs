@@ -475,9 +475,22 @@ async fn engine_orchestrates_cross_gateway_group_and_sends_message() {
             conversation_id: "room:conduit-orch-1".into(),
             text: "@beta check status".into(),
             thread_id: None,
+            model: None,
+            reasoning_effort: None,
         })
         .await
         .unwrap();
+
+    let serialized = serde_json::to_value(CoreCommand::SendMessage {
+        conversation_id: "dm:gw-alpha:s-1".into(),
+        text: "analyze diff".into(),
+        thread_id: None,
+        model: Some("gpt-5.4".into()),
+        reasoning_effort: Some("high".into()),
+    })
+    .unwrap();
+    assert_eq!(serialized["model"], "gpt-5.4");
+    assert_eq!(serialized["reasoning_effort"], "high");
 
     assert_eq!(
         st_host.lock().await.sent_host_texts,

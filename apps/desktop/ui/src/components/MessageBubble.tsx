@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { UnifiedMessage } from "../types/core";
 import { IconCheck, IconChecks } from "./Icons";
+import { RichMarkdown } from "./RichMarkdown";
+
+export type BurstPosition = "single" | "first" | "middle" | "last";
 
 interface MessageBubbleProps {
   message: UnifiedMessage;
   isGroup: boolean;
+  burstPosition?: BurstPosition;
   onReply: (message: UnifiedMessage) => void;
 }
 
@@ -16,7 +20,12 @@ function formatMessageTime(unixSecs: number): string {
   return `${hh}:${mm}`;
 }
 
-export function MessageBubble({ message, isGroup, onReply }: MessageBubbleProps) {
+export function MessageBubble({
+  message,
+  isGroup,
+  burstPosition = "single",
+  onReply,
+}: MessageBubbleProps) {
   const [showReasoning, setShowReasoning] = useState(false);
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
@@ -38,11 +47,19 @@ export function MessageBubble({ message, isGroup, onReply }: MessageBubbleProps)
   }
 
   const isOut = message.is_outgoing;
+  const showSenderHeader =
+    !isOut &&
+    (burstPosition === "single" || burstPosition === "first") &&
+    (isGroup || Boolean(message.sender_handle) || Boolean(message.sender_gateway_label));
+  const showTail = burstPosition === "single" || burstPosition === "last";
+  const tightBurst = burstPosition === "middle" || burstPosition === "last";
+  const groupClass = `${isOut ? "msg-group outgoing" : "msg-group"}${tightBurst ? " burst-tight" : ""}`;
+  const bubbleClass = `${isOut ? "msg-bubble outgoing" : "msg-bubble"} burst-${burstPosition}`;
 
   return (
-    <div className={isOut ? "msg-group outgoing" : "msg-group"}>
+    <div className={groupClass}>
       <article
-        className={isOut ? "msg-bubble outgoing" : "msg-bubble"}
+        className={bubbleClass}
         aria-label={`Message from ${message.sender_name}`}
       >
         <div className="msg-actions" role="toolbar" aria-label="Message actions">
@@ -79,7 +96,7 @@ export function MessageBubble({ message, isGroup, onReply }: MessageBubbleProps)
           </button>
         </div>
 
-        {!isOut && (isGroup || message.sender_handle || message.sender_gateway_label) && (
+        {showSenderHeader && (
           <div className="row-wrap" style={{ gap: 6 }}>
             <span className="msg-sender-name">
               {message.sender_name}
@@ -127,7 +144,7 @@ export function MessageBubble({ message, isGroup, onReply }: MessageBubbleProps)
           </div>
         )}
 
-        <div className="msg-body-text">{message.text}</div>
+        <RichMarkdown text={message.text} />
 
         <div className="msg-footer">
           <span className="msg-meta">
@@ -139,6 +156,19 @@ export function MessageBubble({ message, isGroup, onReply }: MessageBubbleProps)
             )}
           </span>
         </div>
+
+        {showTail && (
+          <svg
+            className={isOut ? "msg-tail outgoing" : "msg-tail incoming"}
+            viewBox="0 0 11 15"
+            aria-hidden="true"
+          >
+            <path
+              d="M11 0C11 6.8 8.2 11.4 0.6 14.5C3.4 14.8 7.5 14.1 11 11.6V0Z"
+              fill="currentColor"
+            />
+          </svg>
+        )}
       </article>
     </div>
   );

@@ -406,7 +406,7 @@ async fn basic_password_auth_canonical_events_groups_and_conduit_http() {
 
     let mut events = conn.subscribe();
     let _ = conn
-        .prompt_submit("s-42", "check", None, None)
+        .prompt_submit("s-42", "check", None, None, Some("gpt-5.4"), Some("high"))
         .await
         .unwrap();
 
@@ -543,7 +543,7 @@ async fn legacy_gateway_mode_omits_canonical_fields_and_parses_id_rows() {
     assert_eq!(sessions[0].preview.as_deref(), Some("hi"));
 
     let sub = conn
-        .prompt_submit("s-legacy", "hello", Some("sub-1"), None)
+        .prompt_submit("s-legacy", "hello", Some("sub-1"), None, None, None)
         .await
         .unwrap();
     assert_eq!(sub["status"], "streaming");

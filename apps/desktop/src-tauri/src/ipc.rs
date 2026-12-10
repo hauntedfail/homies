@@ -12,8 +12,8 @@ use tracing::{debug, info, warn};
 
 use crate::config::ShellConfig;
 use crate::macos_glass::{
-    platform_capabilities, set_window_appearance, sync_glass_islands, GlassIslandRect,
-    PlatformCapabilities,
+    platform_capabilities, read_glass_environment, set_window_appearance, sync_glass_islands,
+    GlassEnvironment, GlassIslandRect, PlatformCapabilities,
 };
 use crate::runtime::EngineRuntime;
 use crate::vibrancy::apply_window_vibrancy;
@@ -137,7 +137,7 @@ pub fn homies_open_chat_window(
     let builder = builder
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(16.0, 19.0));
+        .traffic_light_position(tauri::LogicalPosition::new(19.0, 26.0));
     let window = builder.build().map_err(|err| err.to_string())?;
 
     apply_window_vibrancy(&window);
@@ -168,6 +168,11 @@ pub fn homies_focus_main_window(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn homies_platform_capabilities() -> PlatformCapabilities {
     platform_capabilities()
+}
+
+#[tauri::command]
+pub fn homies_glass_environment() -> GlassEnvironment {
+    read_glass_environment()
 }
 
 #[tauri::command]

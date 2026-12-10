@@ -40,6 +40,7 @@ export function useThemeAndRenderMode(bridge: CoreBridge) {
     () => readStoredRenderMode() ?? "standard",
   );
   const [supportsLiquidGlass, setSupportsLiquidGlass] = useState(false);
+  const [glassEnv, setGlassEnv] = useState({ tint_amount: 0.35, reduce_transparency: false });
   const [isMacOs, setIsMacOs] = useState(
     () => document.documentElement.dataset.macosOverlay === "true",
   );
@@ -71,6 +72,36 @@ export function useThemeAndRenderMode(bridge: CoreBridge) {
 
     return () => {
       active = false;
+    };
+  }, [bridge]);
+
+  useEffect(() => {
+    let active = true;
+    if (!bridge.getGlassEnvironment) return;
+
+    const refreshGlassEnv = () => {
+      void bridge
+        .getGlassEnvironment?.()
+        .then((env) => {
+          if (!active) return;
+          setGlassEnv({
+            tint_amount: env.tint_amount,
+            reduce_transparency: env.reduce_transparency,
+          });
+          document.documentElement.style.setProperty(
+            "--glass-tint-amount",
+            String(env.tint_amount),
+          );
+          document.documentElement.dataset.reduceTransparency = String(env.reduce_transparency);
+        })
+        .catch(() => {});
+    };
+
+    refreshGlassEnv();
+    window.addEventListener("focus", refreshGlassEnv);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshGlassEnv);
     };
   }, [bridge]);
 
@@ -112,5 +143,6 @@ export function useThemeAndRenderMode(bridge: CoreBridge) {
     toggleRenderMode,
     supportsLiquidGlass,
     isMacOs,
+    glassEnvKey: `${glassEnv.tint_amount.toFixed(2)}:${String(glassEnv.reduce_transparency)}`,
   };
 }

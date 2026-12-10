@@ -1,48 +1,17 @@
 //! macOS native window appearance and per-island Liquid Glass synchronization.
 //!
-//! On macOS 26+ (Tahoe and newer), each UI island (`rail`, `sidebar`, `stage`,
-//! `composer`, `inspector`, `overlay`) is backed by its own `NSGlassEffectView`
-//! inside an `NSGlassEffectContainerView` positioned beneath the transparent
-//! `WKWebView`. On older macOS releases, `HudWindow` vibrancy is used instead.
+//! On macOS 26+ (Tahoe and newer), each UI island (`window-controls`, `rail`,
+//! `sidebar`, `stage`, `composer`, `inspector`, `overlay`) is backed by its own
+//! `NSGlassEffectView` inside an `NSGlassEffectContainerView` positioned beneath
+//! the transparent `WKWebView`, synchronized with macOS 27 `NSGlassTintAmount`
+//! and `NSWorkspace.accessibilityDisplayShouldReduceTransparency`.
 
-use serde::{Deserialize, Serialize};
 use tauri::{Runtime, WebviewWindow};
 
-/// Logical DOM bounding rectangle for a single Liquid Glass UI island.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct GlassIslandRect {
-    pub id: String,
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-    pub radius: f64,
-    pub variant: String,
-    pub interactive: bool,
-}
-
-/// Platform rendering capabilities reported to the frontend shell.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-pub struct PlatformCapabilities {
-    pub os: String,
-    pub supports_liquid_glass: bool,
-    pub native_mode_default: bool,
-}
-
-/// Converts a top-left CSS logical rectangle into a bottom-left AppKit `NSRect`.
-pub fn dom_rect_to_appkit_rect(
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-    container_height: f64,
-) -> (f64, f64, f64, f64) {
-    let clamped_w = width.max(0.0);
-    let clamped_h = height.max(0.0);
-    let clamped_x = x.max(0.0);
-    let flipped_y = (container_height - y - clamped_h).max(0.0);
-    (clamped_x, flipped_y, clamped_w, clamped_h)
-}
+pub use crate::macos_glass_policy::{
+    compute_glass_tint_rgba, dom_rect_to_appkit_rect, prefers_clear_glass_style, GlassEnvironment,
+    GlassIslandRect, PlatformCapabilities,
+};
 
 /// Returns host OS capabilities and whether Native Liquid Glass mode should default on.
 pub fn platform_capabilities() -> PlatformCapabilities {
@@ -62,6 +31,23 @@ pub fn platform_capabilities() -> PlatformCapabilities {
             os: std::env::consts::OS.to_string(),
             supports_liquid_glass: false,
             native_mode_default: false,
+        }
+    }
+}
+
+/// Reads the live macOS Liquid Glass tint and accessibility preferences.
+pub fn read_glass_environment() -> GlassEnvironment {
+    #[cfg(target_os = "macos")]
+    {
+        macos_impl::read_glass_environment()
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        GlassEnvironment {
+            tint_amount: 0.35,
+            reduce_transparency: false,
+            supports_liquid_glass: false,
         }
     }
 }
@@ -129,12 +115,15 @@ mod macos_impl {
         NSAppKitVersionNumber, NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua,
         NSAppearanceNameDarkAqua, NSAutoresizingMaskOptions, NSColor, NSGlassEffectContainerView,
         NSGlassEffectView, NSGlassEffectViewStyle, NSUserInterfaceItemIdentification, NSView,
-        NSWindow, NSWindowOrderingMode,
+        NSWindow, NSWindowOrderingMode, NSWorkspace,
     };
-    use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+    use objc2_foundation::{NSPoint, NSRect, NSSize, NSString, NSUserDefaults};
     use tracing::debug;
 
-    use super::{dom_rect_to_appkit_rect, GlassIslandRect};
+    use super::{
+        compute_glass_tint_rgba, dom_rect_to_appkit_rect, prefers_clear_glass_style,
+        GlassEnvironment, GlassIslandRect,
+    };
 
     const MIN_APPKIT_VERSION_LIQUID_GLASS: f64 = 2685.0;
     const GLASS_CONTAINER_ID: &str = "homies-glass-container";
@@ -142,6 +131,40 @@ mod macos_impl {
 
     pub fn supports_liquid_glass() -> bool {
         unsafe { NSAppKitVersionNumber >= MIN_APPKIT_VERSION_LIQUID_GLASS }
+    }
+
+    pub fn read_glass_environment() -> GlassEnvironment {
+        let tint_amount = read_glass_tint_amount();
+        let reduce_transparency = read_reduce_transparency();
+        GlassEnvironment {
+            tint_amount,
+            reduce_transparency,
+            supports_liquid_glass: supports_liquid_glass(),
+        }
+    }
+
+    fn read_glass_tint_amount() -> f64 {
+        let defaults = NSUserDefaults::standardUserDefaults();
+        let key = NSString::from_str("NSGlassTintAmount");
+        if defaults.objectForKey(&key).is_some() {
+            defaults.doubleForKey(&key).clamp(0.0, 1.0)
+        } else {
+            0.35
+        }
+    }
+
+    fn read_reduce_transparency() -> bool {
+        let workspace = NSWorkspace::sharedWorkspace();
+        let supported: bool = unsafe {
+            msg_send![
+                &*workspace,
+                respondsToSelector: sel!(accessibilityDisplayShouldReduceTransparency)
+            ]
+        };
+        if !supported {
+            return false;
+        }
+        unsafe { msg_send![&*workspace, accessibilityDisplayShouldReduceTransparency] }
     }
 
     fn ns_window_ref<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>) -> Option<&NSWindow> {
@@ -174,17 +197,20 @@ mod macos_impl {
         ns_window.setBackgroundColor(Some(&clear));
     }
 
-    fn island_tint_color(theme: &str, variant: &str) -> Retained<NSColor> {
-        let is_stage = variant == "stage" || variant == "overlay";
-        let (r, g, b, a) = match (theme, is_stage) {
-            ("light", true) => (255.0, 255.0, 255.0, 0.16),
-            ("light", false) => (255.0, 255.0, 255.0, 0.10),
-            ("black", true) => (4.0, 4.0, 6.0, 0.68),
-            ("black", false) => (6.0, 6.0, 9.0, 0.50),
-            (_, true) => (20.0, 21.0, 27.0, 0.34),
-            (_, false) => (20.0, 21.0, 27.0, 0.22),
-        };
-        NSColor::colorWithRed_green_blue_alpha(r / 255.0, g / 255.0, b / 255.0, a)
+    fn island_tint_color(
+        theme: &str,
+        variant: &str,
+        tint_amount: f64,
+        reduce_transparency: bool,
+    ) -> Option<Retained<NSColor>> {
+        let (r, g, b, a) =
+            compute_glass_tint_rgba(theme, variant, tint_amount, reduce_transparency)?;
+        Some(NSColor::colorWithRed_green_blue_alpha(
+            r / 255.0,
+            g / 255.0,
+            b / 255.0,
+            a,
+        ))
     }
 
     fn view_identifier(view: &NSView) -> Option<String> {
@@ -262,6 +288,7 @@ mod macos_impl {
 
         let _ = window_vibrancy::clear_liquid_glass(window);
         let _ = window_vibrancy::clear_vibrancy(window);
+        let env = read_glass_environment();
 
         let bounds = content_view.bounds();
         let container = match find_glass_container(&content_view) {
@@ -346,15 +373,24 @@ mod macos_impl {
                 }
             };
 
-            let style = if island.variant == "composer" || island.variant == "pill" {
+            let style = if prefers_clear_glass_style(
+                &island.variant,
+                env.tint_amount,
+                env.reduce_transparency,
+            ) {
                 NSGlassEffectViewStyle::Clear
             } else {
                 NSGlassEffectViewStyle::Regular
             };
             glass_view.setStyle(style);
             glass_view.setCornerRadius(island.radius);
-            let tint = island_tint_color(theme, &island.variant);
-            glass_view.setTintColor(Some(&tint));
+            let tint = island_tint_color(
+                theme,
+                &island.variant,
+                env.tint_amount,
+                env.reduce_transparency,
+            );
+            glass_view.setTintColor(tint.as_deref());
             set_interactive_if_supported(&glass_view, island.interactive);
         }
 
@@ -365,22 +401,5 @@ mod macos_impl {
                 }
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::dom_rect_to_appkit_rect;
-
-    #[test]
-    fn converts_top_left_dom_rect_to_bottom_left_appkit_rect() {
-        let (x, y, w, h) = dom_rect_to_appkit_rect(12.0, 40.0, 300.0, 760.0, 820.0);
-        assert_eq!((x, y, w, h), (12.0, 20.0, 300.0, 760.0));
-    }
-
-    #[test]
-    fn clamps_negative_coordinates_and_dimensions() {
-        let (x, y, w, h) = dom_rect_to_appkit_rect(-4.0, 800.0, -10.0, 50.0, 820.0);
-        assert_eq!((x, y, w, h), (0.0, 0.0, 0.0, 50.0));
     }
 }

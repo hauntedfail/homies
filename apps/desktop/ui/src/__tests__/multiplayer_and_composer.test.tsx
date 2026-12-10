@@ -25,7 +25,8 @@ describe("Multiplayer @mentions, IME guard, waiting cards, and modals", () => {
 
     fireEvent.keyDown(composerInput, { key: "Enter" });
     const timeline = screen.getByRole("region", { name: "Chat Timeline" });
-    expect(await within(timeline).findByText("@meari")).toBeInTheDocument();
+    const mentions = await within(timeline).findAllByText("@meari");
+    expect(mentions.length).toBeGreaterThanOrEqual(3);
     expect(commandsOf(bridge, "send_message")).toHaveLength(1);
   });
 

@@ -46,6 +46,10 @@ pub struct UnifiedConversationSummary {
     pub gateway_labels: Vec<String>,
     pub participating_gateway_ids: Vec<String>,
     pub profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
     pub session_id: Option<String>,
     pub room_id: Option<String>,
     pub authority_gateway_id: Option<String>,

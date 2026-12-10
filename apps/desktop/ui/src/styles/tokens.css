@@ -15,8 +15,8 @@
   --accent-border: rgba(96, 165, 250, 0.36);
 
   /* Monochrome Primary Controls & Active Surfaces (Dark Graphite Default) */
-  --cta-bg: #f3f4f6;
-  --cta-hover: #ffffff;
+  --cta-bg: #e5e7ec;
+  --cta-hover: #f1f2f5;
   --cta-text: #0b0c0e;
 
   --bg-window: #0a0b0d;
@@ -99,7 +99,7 @@
   --island-gap: 8px;
   --island-pad: 8px;
   --chrome-height: 52px;
-  --rail-width: 60px;
+  --rail-width: 74px;
   --sidebar-width: 292px;
   --inspector-width: 340px;
   --radius-island: 16px;
@@ -139,28 +139,28 @@
 
   --cta-bg: #141518;
   --cta-hover: #262930;
-  --cta-text: #ffffff;
+  --cta-text: #f3f4f7;
 
-  --bg-window: #eaecf0;
-  --window-bed: rgba(234, 236, 240, 0.36);
-  --bg-rail: #f5f6f8;
-  --bg-sidebar: #f7f8fa;
-  --bg-stage: #ffffff;
-  --bg-canvas: #f5f6f8;
-  --bg-chrome: rgba(255, 255, 255, 0.9);
-  --bg-console: #f7f8fa;
-  --bg-elevated: #ffffff;
-  --bg-selected: #ffffff;
+  --bg-window: #e1e3e8;
+  --window-bed: rgba(225, 227, 232, 0.36);
+  --bg-rail: #e7e9ee;
+  --bg-sidebar: #eceef2;
+  --bg-stage: #f2f3f6;
+  --bg-canvas: #ebedf1;
+  --bg-chrome: rgba(239, 241, 245, 0.92);
+  --bg-console: #eceef2;
+  --bg-elevated: #f5f6f8;
+  --bg-selected: #f7f8fa;
   --bg-hover: rgba(17, 19, 22, 0.048);
-  --bg-active-row: #ffffff;
-  --bg-composer-island: #ffffff;
-  --bg-input: #f1f3f6;
-  --bg-input-focus: #ffffff;
-  --bg-bubble-in: #ffffff;
-  --bg-bubble-out: #eceef2;
-  --bg-modal: rgba(255, 255, 255, 0.95);
-  --bg-popover: rgba(255, 255, 255, 0.97);
-  --bg-subbar: rgba(17, 19, 22, 0.025);
+  --bg-active-row: #f6f7f9;
+  --bg-composer-island: #f4f5f7;
+  --bg-input: #e5e7ec;
+  --bg-input-focus: #f7f8fa;
+  --bg-bubble-in: #f5f6f8;
+  --bg-bubble-out: #e3e5eb;
+  --bg-modal: rgba(242, 244, 247, 0.96);
+  --bg-popover: rgba(245, 246, 248, 0.98);
+  --bg-subbar: rgba(17, 19, 22, 0.028);
 
   --fill-1: rgba(17, 19, 22, 0.032);
   --fill-2: rgba(17, 19, 22, 0.058);
@@ -173,14 +173,14 @@
   --bubble-out-text: #111316;
   --bubble-out-meta: #5a6270;
   --bubble-out-link: #1d5cc5;
-  --bubble-in-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(17, 19, 22, 0.07), 0 0 0 1px rgba(17, 19, 22, 0.06);
-  --bubble-out-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(17, 19, 22, 0.05), 0 0 0 1px rgba(17, 19, 22, 0.06);
+  --bubble-in-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.9), 0 1px 3px rgba(17, 19, 22, 0.07), 0 0 0 1px rgba(17, 19, 22, 0.06);
+  --bubble-out-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.7), 0 1px 2px rgba(17, 19, 22, 0.05), 0 0 0 1px rgba(17, 19, 22, 0.06);
 
-  --island-border: rgba(17, 19, 22, 0.085);
-  --island-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --island-border: rgba(17, 19, 22, 0.095);
+  --island-specular: inset 0 1px 0 rgba(247, 248, 250, 0.9);
   --island-shadow: 0 6px 22px rgba(17, 19, 22, 0.07), 0 1px 2px rgba(17, 19, 22, 0.05);
   --composer-shadow: 0 8px 24px rgba(17, 19, 22, 0.09), 0 1px 2px rgba(17, 19, 22, 0.06);
-  --control-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(17, 19, 22, 0.08);
+  --control-shadow: inset 0 1px 0 rgba(247, 248, 250, 0.85), 0 1px 2px rgba(17, 19, 22, 0.08);
   --separator: rgba(17, 19, 22, 0.08);
   --separator-strong: rgba(17, 19, 22, 0.15);
   --border-subtle: rgba(17, 19, 22, 0.08);
@@ -221,9 +221,9 @@
 
 /* Black Theme — Pure OLED #000000 Canvas with Crisp Specular Layering */
 :root[data-theme="black"] {
-  --cta-bg: #ffffff;
-  --cta-hover: #e4e5e9;
-  --cta-text: #000000;
+  --cta-bg: #e6e7eb;
+  --cta-hover: #d8dae0;
+  --cta-text: #040406;
 
   --bg-window: #000000;
   --window-bed: rgba(0, 0, 0, 0.72);
@@ -252,7 +252,7 @@
   --inset: rgba(255, 255, 255, 0.04);
   --scrim: rgba(0, 0, 0, 0.72);
 
-  --bubble-out-text: #ffffff;
+  --bubble-out-text: #f1f2f5;
   --bubble-out-meta: rgba(228, 228, 236, 0.64);
   --bubble-in-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
   --bubble-out-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
@@ -273,44 +273,66 @@
   color-scheme: dark;
 }
 
-/* Native macOS Liquid Glass Mode: crisp translucent web veils over per-island NSGlassEffectViews */
+/* Native macOS 27 Liquid Glass Mode: web luminance follows NSGlassTintAmount */
 :root[data-render-mode="native"] {
+  --glass-tint: var(--glass-tint-amount, 0.35);
   --bg-window: transparent;
-  --bg-rail: rgba(18, 19, 24, 0.16);
-  --bg-sidebar: rgba(19, 20, 26, 0.22);
-  --bg-stage: rgba(20, 21, 27, 0.46);
+  --bg-rail: rgba(16, 17, 22, calc(0.06 + var(--glass-tint) * 0.22));
+  --bg-sidebar: rgba(17, 18, 24, calc(0.08 + var(--glass-tint) * 0.26));
+  --bg-stage: rgba(19, 20, 26, calc(0.18 + var(--glass-tint) * 0.38));
   --bg-canvas: transparent;
-  --bg-chrome: rgba(22, 23, 29, 0.24);
-  --bg-console: rgba(19, 20, 26, 0.24);
-  --bg-composer-island: rgba(28, 30, 38, 0.34);
-  --island-border: rgba(255, 255, 255, 0.16);
-  --island-specular: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --bg-chrome: rgba(20, 21, 27, calc(0.10 + var(--glass-tint) * 0.26));
+  --bg-console: rgba(18, 19, 25, calc(0.10 + var(--glass-tint) * 0.26));
+  --bg-composer-island: rgba(24, 26, 33, calc(0.16 + var(--glass-tint) * 0.28));
+  --island-border: rgba(235, 238, 245, 0.14);
+  --island-specular: inset 0 1px 0 rgba(242, 244, 248, 0.16);
 }
 
 :root[data-theme="light"][data-render-mode="native"] {
   --bg-window: transparent;
-  --bg-rail: rgba(246, 247, 249, 0.18);
-  --bg-sidebar: rgba(249, 250, 252, 0.24);
-  --bg-stage: rgba(255, 255, 255, 0.54);
+  --bg-rail: rgba(235, 237, 242, calc(0.10 + var(--glass-tint) * 0.26));
+  --bg-sidebar: rgba(239, 241, 245, calc(0.12 + var(--glass-tint) * 0.28));
+  --bg-stage: rgba(243, 244, 248, calc(0.24 + var(--glass-tint) * 0.38));
   --bg-canvas: transparent;
-  --bg-chrome: rgba(255, 255, 255, 0.28);
-  --bg-console: rgba(248, 249, 251, 0.26);
-  --bg-composer-island: rgba(255, 255, 255, 0.42);
-  --island-border: rgba(255, 255, 255, 0.72);
-  --island-specular: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --bg-chrome: rgba(240, 241, 245, calc(0.14 + var(--glass-tint) * 0.28));
+  --bg-console: rgba(238, 240, 244, calc(0.14 + var(--glass-tint) * 0.26));
+  --bg-composer-island: rgba(244, 245, 248, calc(0.20 + var(--glass-tint) * 0.30));
+  --island-border: rgba(17, 19, 22, 0.12);
+  --island-specular: inset 0 1px 0 rgba(244, 245, 248, 0.65);
 }
 
 :root[data-theme="black"][data-render-mode="native"] {
   --bg-window: transparent;
-  --bg-rail: rgba(4, 4, 6, 0.46);
-  --bg-sidebar: rgba(6, 6, 8, 0.5);
-  --bg-stage: rgba(3, 3, 5, 0.68);
+  --bg-rail: rgba(4, 4, 6, calc(0.24 + var(--glass-tint) * 0.36));
+  --bg-sidebar: rgba(5, 5, 7, calc(0.28 + var(--glass-tint) * 0.38));
+  --bg-stage: rgba(3, 3, 5, calc(0.42 + var(--glass-tint) * 0.42));
   --bg-canvas: transparent;
-  --bg-chrome: rgba(8, 8, 10, 0.48);
-  --bg-console: rgba(6, 6, 8, 0.5);
-  --bg-composer-island: rgba(14, 14, 18, 0.58);
-  --island-border: rgba(255, 255, 255, 0.14);
-  --island-specular: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  --bg-chrome: rgba(6, 6, 9, calc(0.28 + var(--glass-tint) * 0.36));
+  --bg-console: rgba(5, 5, 7, calc(0.28 + var(--glass-tint) * 0.36));
+  --bg-composer-island: rgba(10, 10, 14, calc(0.36 + var(--glass-tint) * 0.34));
+  --island-border: rgba(235, 238, 245, 0.13);
+  --island-specular: inset 0 1px 0 rgba(240, 242, 248, 0.14);
+}
+
+:root[data-render-mode="native"][data-reduce-transparency="true"] {
+  --bg-rail: #131418;
+  --bg-sidebar: #14151a;
+  --bg-stage: #17181d;
+  --bg-composer-island: #1c1e24;
+}
+
+:root[data-theme="light"][data-render-mode="native"][data-reduce-transparency="true"] {
+  --bg-rail: #e7e9ee;
+  --bg-sidebar: #eceef2;
+  --bg-stage: #f2f3f6;
+  --bg-composer-island: #f4f5f7;
+}
+
+:root[data-theme="black"][data-render-mode="native"][data-reduce-transparency="true"] {
+  --bg-rail: #08080a;
+  --bg-sidebar: #09090b;
+  --bg-stage: #050506;
+  --bg-composer-island: #0f0f12;
 }
 
 * { box-sizing: border-box; }

@@ -21,6 +21,12 @@ export interface PlatformCapabilities {
   native_mode_default: boolean;
 }
 
+export interface GlassEnvironment {
+  tint_amount: number;
+  reduce_transparency: boolean;
+  supports_liquid_glass: boolean;
+}
+
 export interface CoreBridge {
   getSnapshot(): Promise<AppStateSnapshot>;
   dispatch(command: CoreCommand): Promise<void>;
@@ -29,6 +35,7 @@ export interface CoreBridge {
   setWindowAlwaysOnTop?(alwaysOnTop: boolean): Promise<void>;
   focusMainWindow?(): Promise<void>;
   getPlatformCapabilities?(): Promise<PlatformCapabilities>;
+  getGlassEnvironment?(): Promise<GlassEnvironment>;
   setWindowAppearance?(theme: ThemeMode): Promise<void>;
   syncGlassIslands?(
     islands: GlassIslandRect[],
@@ -76,6 +83,11 @@ class TauriCoreBridge implements CoreBridge {
   async getPlatformCapabilities(): Promise<PlatformCapabilities> {
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke<PlatformCapabilities>("homies_platform_capabilities");
+  }
+
+  async getGlassEnvironment(): Promise<GlassEnvironment> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<GlassEnvironment>("homies_glass_environment");
   }
 
   async setWindowAppearance(theme: ThemeMode): Promise<void> {

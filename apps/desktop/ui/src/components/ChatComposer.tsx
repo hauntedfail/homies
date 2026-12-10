@@ -1,17 +1,31 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useImeGuard } from "../state/useImeGuard";
-import type { UnifiedConversationSummary, UnifiedMessage } from "../types/core";
+import type { GatewayView, UnifiedConversationSummary, UnifiedMessage } from "../types/core";
 import { IconClose, IconSend, IconStop } from "./Icons";
+import { ModelEffortBar } from "./ModelEffortBar";
 
 interface ChatComposerProps {
   conversation: UnifiedConversationSummary | null;
+  gateways?: GatewayView[];
   replyTarget: UnifiedMessage | null;
   overlayActive?: boolean;
   onClearReply: () => void;
-  onSend: (text: string, threadId?: string) => Promise<void>;
+  onSend: (
+    text: string,
+    threadId?: string,
+    model?: string,
+    reasoningEffort?: string,
+  ) => Promise<void>;
   onStop: () => Promise<void>;
   onDraftChange: (text: string) => void;
 }
+
+const DEFAULT_MODELS = [
+  "gpt-5.4",
+  "claude-sonnet-4-6",
+  "gemini-2.5-pro",
+  "deepseek-chat",
+];
 
 const SLASH_COMMANDS = [
   { cmd: "/status", desc: "Inspect active session & workspace status" },
@@ -22,6 +36,7 @@ const SLASH_COMMANDS = [
 
 export function ChatComposer({
   conversation,
+  gateways = [],
   replyTarget,
   overlayActive = false,
   onClearReply,
@@ -30,6 +45,8 @@ export function ChatComposer({
   onDraftChange,
 }: ChatComposerProps) {
   const [text, setText] = useState(conversation?.draft_text ?? "");
+  const [selectedModel, setSelectedModel] = useState(conversation?.model ?? "");
+  const [selectedEffort, setSelectedEffort] = useState(conversation?.reasoning_effort ?? "");
   const [sending, setSending] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [popoverDismissed, setPopoverDismissed] = useState(false);
@@ -38,10 +55,24 @@ export function ChatComposer({
   const composerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  const availableModels = useMemo(() => {
+    const set = new Set<string>(DEFAULT_MODELS);
+    if (conversation?.model) set.add(conversation.model);
+    for (const gw of gateways) {
+      if (conversation && gw.gateway_id !== conversation.gateway_id) continue;
+      for (const p of gw.profiles) {
+        if (p.model) set.add(p.model);
+      }
+    }
+    return Array.from(set);
+  }, [conversation, gateways]);
+
   useEffect(() => {
     if (prevConvId.current !== (conversation?.id ?? null)) {
       prevConvId.current = conversation?.id ?? null;
       setText(conversation?.draft_text ?? "");
+      setSelectedModel(conversation?.model ?? "");
+      setSelectedEffort(conversation?.reasoning_effort ?? "");
       setActiveSuggestion(0);
       setPopoverDismissed(false);
       if (conversation && !overlayActive) {
@@ -119,7 +150,12 @@ export function ChatComposer({
     if (!clean || !conversation || sending) return;
     setSending(true);
     try {
-      await onSend(clean, replyTarget?.thread_id ?? undefined);
+      await onSend(
+        clean,
+        replyTarget?.thread_id ?? undefined,
+        selectedModel || undefined,
+        selectedEffort || undefined,
+      );
       setText("");
       setPopoverDismissed(false);
       onClearReply();
@@ -284,6 +320,15 @@ export function ChatComposer({
           <IconSend size={15} />
         </button>
       </div>
+
+      <ModelEffortBar
+        model={selectedModel}
+        effort={selectedEffort}
+        availableModels={availableModels}
+        disabled={!conversation || sending}
+        onChangeModel={setSelectedModel}
+        onChangeEffort={setSelectedEffort}
+      />
     </div>
   );
 }

@@ -211,6 +211,7 @@ impl HomiesEngine {
                             title: title.clone(),
                             profile: None,
                             model: row.model.clone(),
+                            reasoning_effort: None,
                             running: row.running,
                             updated_at: row.started_at.unwrap_or(0.0) as i64,
                             last_preview: preview_text.clone(),

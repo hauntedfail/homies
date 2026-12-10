@@ -40,6 +40,7 @@ export function useGlassIslands(
   theme: ThemeMode,
   renderMode: RenderMode,
   layoutKey: string,
+  glassEnvKey = "",
 ) {
   const lastSignatureRef = useRef<string>("");
 
@@ -52,7 +53,7 @@ export function useGlassIslands(
     const flush = () => {
       rafId = 0;
       const islands = nativeActive ? collectIslandRects() : [];
-      const signature = JSON.stringify({ islands, theme, nativeActive });
+      const signature = JSON.stringify({ islands, theme, nativeActive, glassEnvKey });
       if (signature === lastSignatureRef.current) return;
       lastSignatureRef.current = signature;
       void bridge.syncGlassIslands?.(islands, theme, nativeActive).catch(() => {});
@@ -104,5 +105,5 @@ export function useGlassIslands(
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
     };
-  }, [bridge, theme, renderMode, layoutKey]);
+  }, [bridge, theme, renderMode, layoutKey, glassEnvKey]);
 }

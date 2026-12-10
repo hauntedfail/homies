@@ -72,6 +72,8 @@ export interface UnifiedConversationSummary {
   gateway_labels: string[];
   participating_gateway_ids: string[];
   profile?: string | null;
+  model?: string | null;
+  reasoning_effort?: string | null;
   session_id?: string | null;
   room_id?: string | null;
   authority_gateway_id?: string | null;
@@ -257,8 +259,22 @@ export type CoreCommand =
   | { command: "unlink_gateway"; gateway_id: string; link_id: string }
   | { command: "open_conversation"; conversation_id: string }
   | { command: "load_more_messages"; conversation_id: string }
-  | { command: "create_direct_chat"; gateway_id: string; profile?: string; title?: string }
-  | { command: "send_message"; conversation_id: string; text: string; thread_id?: string }
+  | {
+      command: "create_direct_chat";
+      gateway_id: string;
+      profile?: string;
+      title?: string;
+      model?: string;
+      reasoning_effort?: string;
+    }
+  | {
+      command: "send_message";
+      conversation_id: string;
+      text: string;
+      thread_id?: string;
+      model?: string;
+      reasoning_effort?: string;
+    }
   | { command: "stop_conversation"; conversation_id: string }
   | { command: "toggle_pin_conversation"; conversation_id: string; is_pinned: boolean }
   | { command: "toggle_archive_conversation"; conversation_id: string; is_archived: boolean }

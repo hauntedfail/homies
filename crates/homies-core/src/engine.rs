@@ -285,17 +285,33 @@ impl HomiesEngine {
                 gateway_id,
                 profile,
                 title,
+                model,
+                reasoning_effort,
             } => {
-                self.create_direct_chat(&gateway_id, profile.as_deref(), title.as_deref())
-                    .await?;
+                self.create_direct_chat(
+                    &gateway_id,
+                    profile.as_deref(),
+                    title.as_deref(),
+                    model.as_deref(),
+                    reasoning_effort.as_deref(),
+                )
+                .await?;
             }
             CoreCommand::SendMessage {
                 conversation_id,
                 text,
                 thread_id,
+                model,
+                reasoning_effort,
             } => {
-                self.send_message(&conversation_id, &text, thread_id.as_deref())
-                    .await?;
+                self.send_message(
+                    &conversation_id,
+                    &text,
+                    thread_id.as_deref(),
+                    model.as_deref(),
+                    reasoning_effort.as_deref(),
+                )
+                .await?;
             }
             CoreCommand::StopConversation { conversation_id } => {
                 self.stop_conversation(&conversation_id).await?;

@@ -191,14 +191,23 @@
 }
 
 .status-tag.accent,
-.badge-accent {
+.badge-accent,
+.status-tag.ok {
   background: var(--fill-2);
-  color: var(--accent-text);
+  color: var(--text-primary);
 }
 
-.status-tag.ok { background: var(--fill-2); color: var(--ok); }
-.status-tag.warn, .badge-warn { background: var(--fill-2); color: var(--warn-text); }
-.status-tag.danger, .badge-danger { background: var(--danger-wash); color: var(--danger-text); }
+.status-tag.warn,
+.badge-warn {
+  background: var(--fill-2);
+  color: var(--text-secondary);
+}
+
+.status-tag.danger,
+.badge-danger {
+  background: var(--danger-wash);
+  color: var(--danger-text);
+}
 
 /* Inputs & Styled Selects */
 .input,

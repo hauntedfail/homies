@@ -42,6 +42,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
     renderMode,
     toggleRenderMode,
     supportsLiquidGlass,
+    glassEnvKey,
   } = useThemeAndRenderMode(store.bridge);
 
   const {
@@ -84,7 +85,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
   const modalOpen = gatewayManagerOpen || newGroupOpen || newChatOpen;
 
   const layoutKey = `${shellActive ? "1" : "0"}:${isFloatingWindow ? "float" : "main"}:${showInspector ? "split" : "std"}:${paletteOpen ? "pal" : ""}:${modalOpen ? "mod" : ""}`;
-  useGlassIslands(store.bridge, theme, renderMode, layoutKey);
+  useGlassIslands(store.bridge, theme, renderMode, layoutKey, glassEnvKey);
 
   useEffect(() => {
     if (!shellActive || detachedConvId === null) return;
@@ -170,9 +171,16 @@ export function App({ bridge, floatingConversationId }: AppProps) {
   if (isFloatingWindow) {
     return (
       <div className="floating-chat-shell" data-testid="floating-chat-window">
-        <div className="window-drag-bar" data-tauri-drag-region />
+        <div
+          className="window-controls-island"
+          data-glass-island="window-controls"
+          data-glass-variant="window-controls"
+          data-glass-interactive="false"
+          data-tauri-drag-region
+        />
         <ChatTimeline
           conversation={openConversation}
+          gateways={snapshot.gateways}
           messages={
             snapshot.open_conversation_id === targetConvId ? snapshot.open_messages : []
           }
@@ -204,7 +212,6 @@ export function App({ bridge, floatingConversationId }: AppProps) {
 
   return (
     <div className="homies-root">
-      <div className="window-drag-bar" data-tauri-drag-region />
       {snapshot.salvaged_from_corruption && (
         <div className="banner-alert banner-warn" role="status">
           <span>
@@ -215,7 +222,15 @@ export function App({ bridge, floatingConversationId }: AppProps) {
       )}
 
       <div className={showInspector ? "homies-shell mode-split" : "homies-shell"}>
-        <GatewayRail
+        <div className="rail-column">
+          <div
+            className="window-controls-island"
+            data-glass-island="window-controls"
+            data-glass-variant="window-controls"
+            data-glass-interactive="false"
+            data-tauri-drag-region
+          />
+          <GatewayRail
           gateways={snapshot.gateways}
           scopeFilter={scopeFilter}
           gatewayFilterId={gatewayFilterId}
@@ -231,6 +246,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
           onOpenNewGroup={() => setNewGroupOpen(true)}
           onDispatch={dispatch}
         />
+        </div>
 
         <ConversationSidebar
           conversations={snapshot.conversations}
@@ -248,6 +264,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
 
         <ChatTimeline
           conversation={openConversation}
+          gateways={snapshot.gateways}
           messages={snapshot.open_messages}
           hasMoreHistory={snapshot.open_has_more}
           streamingThinking={snapshot.open_streaming_thinking}

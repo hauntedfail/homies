@@ -4,8 +4,8 @@ name: Homies Native Desktop
 description: Component-level floating island desktop shell with monochrome luminance depth, Light/Dark/OLED Black themes, icon-only rail navigation, and macOS Liquid Glass native mode.
 colors:
   primary: "#3B82F6"
-  primary-solid: "#F3F4F6"
-  primary-solid-hover: "#FFFFFF"
+  primary-solid: "#E5E7EC"
+  primary-solid-hover: "#F1F2F5"
   primary-text: "#7AAEF8"
   primary-surface: "#2A2D36"
   bg-window: "#0A0B0D"
@@ -66,7 +66,7 @@ components:
   folder-rail:
     backgroundColor: "{colors.bg-rail}"
     textColor: "{colors.text-secondary}"
-    width: 60px
+    width: 74px
   chat-sidebar:
     backgroundColor: "{colors.bg-sidebar}"
     textColor: "{colors.text-primary}"
@@ -131,16 +131,17 @@ Homies is a native macOS-first multi-gateway Hermes Conduit desktop shell built 
 
 ## Monochrome Depth & Three Themes
 
-- **Minimal Primary Accent:** Reserve cool slate-blue (`#3B82F6` / `#2563EB`) strictly for keyboard focus outlines, hyperlinks, `@mention` references, and active stream badges. Primary CTAs, selected conversation rows, active rail tabs, and outgoing message bubbles use monochrome luminance inversion and 3D layer elevation.
+- **Achromatic Luminance & Minimal Primary Accent:** Zero pure white (`#FFFFFF`) fills appear anywhere across Dark, Light, or OLED Black themes. Cool slate-blue (`#3B82F6` / `#2563EB`) is reserved strictly for keyboard focus outlines, hyperlinks, and `@mention` references. Primary CTAs, selected conversation rows, active rail tabs, and outgoing message bubbles use monochrome luminance inversion and 3D layer elevation.
 - **Dark (Graphite, default):** Neutral obsidian/graphite steps (`#0A0B0D` window bed, `#131418` rail, `#14151A` sidebar/inspector, `#17181D` timeline stage) with crisp `1px` specular top highlights (`inset 0 1px 0`) and soft ambient shadows.
-- **Light (Paper):** Crisp alabaster surfaces (`#EAECF0` window bed, `#F5F6F8` rail/sidebar, `#FFFFFF` stage and elevated selected rows) with dark `#141518` primary CTAs.
+- **Light (Paper):** Tonal alabaster surfaces (`#E1E3E8` window bed, `#E7E9EE` rail, `#ECEEF2` sidebar, `#F2F3F6` stage, `#F7F8FA` elevated selected rows) with dark `#141518` primary CTAs.
 - **Black (OLED):** True `#000000` canvas and window bed with `#08080A`–`#09090B` islands separated by subtle specular edges (`rgba(255, 255, 255, 0.105)`).
 
 ## Component-Level Islands & Native Liquid Glass
 
-- **Spatial Island Grid:** Rail (`60px`), conversation sidebar (`292px`), timeline stage (`1fr`), and optional inspector (`340px`) render as distinct `16px`-rounded islands separated by `8px` gutters beneath a `36px` macOS overlay drag bar (`titleBarStyle: "Overlay"`, traffic lights at `16, 19`).
-- **Floating Composer Island:** Docks inside the bottom of the timeline stage with `18px` radius and subtle elevation so the transcript scrolls cleanly behind a gentle fade edge.
-- **macOS Native Mode:** On macOS 26+, `macos_glass.rs` mounts an `NSGlassEffectContainerView` beneath the transparent `WKWebView` and tracks every `[data-glass-island]` element with its own `NSGlassEffectView` (falling back to `HudWindow` vibrancy on older macOS). Users can toggle Native Liquid Glass in the rail or Command Palette.
+- **Zero-Header Spatial Island Grid:** The `74px` left column places a `36px` floating `.window-controls-island` capsule directly above the icon rail (`titleBarStyle: "Overlay"`, traffic lights centered at `19, 26`), aligned flush at the top edge alongside the sidebar (`292px`), timeline stage (`1fr`), and optional inspector (`340px`) with `8px` gutters and draggable panel headers (`-webkit-app-region: drag`).
+- **Floating Composer, Model & Effort Bar:** Docks inside the bottom of the timeline stage with `18px` radius, auto-sizing input, model picker, and `Auto`/`Low`/`Medium`/`High`/`Max` reasoning effort selector.
+- **Rich Markdown & iMessage Bubbles:** Renders fenced code blocks with Copy, tables, lists, links, and `@mentions` in `14.5px` / `1.68` body text with `"palt"` kerning on headings. Consecutive same-sender messages within 120s group into bursts with continuous outer corners, curved Bézier tails on `single`/`last` bubbles, and spring arrival animation.
+- **macOS Native Mode:** On macOS 26+, `macos_glass.rs` mounts an `NSGlassEffectContainerView` beneath the transparent `WKWebView`, tracks every `[data-glass-island]` element with its own `NSGlassEffectView`, and synchronizes with macOS 27 `NSGlassTintAmount` and `accessibilityDisplayShouldReduceTransparency` (keeping `Clear` glass unclouded when tint is near `0`).
 
 ## Icon-Only Rail & UX Laws
 

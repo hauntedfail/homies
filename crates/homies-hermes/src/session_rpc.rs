@@ -91,6 +91,8 @@ impl GatewayConnection {
         &self,
         title: Option<&str>,
         profile: Option<&str>,
+        model: Option<&str>,
+        reasoning_effort: Option<&str>,
     ) -> Result<Value> {
         let mut params = json!({ "source": "gui" });
         if let Some(t) = title.map(str::trim).filter(|s| !s.is_empty()) {
@@ -98,6 +100,12 @@ impl GatewayConnection {
         }
         if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
             params["profile"] = Value::String(p.to_string());
+        }
+        if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty()) {
+            params["model"] = Value::String(m.to_string());
+        }
+        if let Some(r) = reasoning_effort.map(str::trim).filter(|s| !s.is_empty()) {
+            params["reasoning"] = Value::String(r.to_string());
         }
         self.call_rpc("session.create", Some(params)).await
     }
@@ -152,6 +160,8 @@ impl GatewayConnection {
         text: &str,
         submission_id: Option<&str>,
         profile: Option<&str>,
+        model: Option<&str>,
+        reasoning_effort: Option<&str>,
     ) -> Result<Value> {
         let mut params = json!({
             "session_id": session_id,
@@ -165,6 +175,13 @@ impl GatewayConnection {
         }
         if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
             params["profile"] = Value::String(p.to_string());
+        }
+        if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty()) {
+            params["model"] = Value::String(m.to_string());
+        }
+        if let Some(r) = reasoning_effort.map(str::trim).filter(|s| !s.is_empty()) {
+            params["reasoning_effort"] = Value::String(r.to_string());
+            params["reasoning"] = Value::String(r.to_string());
         }
         self.call_rpc("prompt.submit", Some(params)).await
     }

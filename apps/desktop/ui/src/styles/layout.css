@@ -14,29 +14,39 @@
   background: transparent;
 }
 
-/* macOS Overlay Titlebar Drag Strip (keeps traffic lights clear of all islands) */
-.window-drag-bar {
-  display: none;
-  height: var(--macos-titlebar-height);
-  min-height: var(--macos-titlebar-height);
-  flex-shrink: 0;
-  width: 100%;
-  -webkit-app-region: drag;
-  user-select: none;
-}
-
-:root[data-macos-overlay="true"] .window-drag-bar {
+/* Independent macOS Window-Controls Capsule Island (no empty header strip) */
+.rail-column {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 14px 0 88px;
+  flex-direction: column;
+  gap: var(--island-gap);
+  min-height: 0;
+  min-width: 0;
 }
 
-.window-drag-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  -webkit-app-region: no-drag;
+.rail-column > .pane-rail {
+  flex: 1;
+}
+
+.window-controls-island {
+  display: none;
+  height: 36px;
+  min-height: 36px;
+  width: 100%;
+  border-radius: 18px;
+  background: var(--bg-rail);
+  border: 1px solid var(--island-border);
+  box-shadow: var(--island-specular), var(--island-shadow);
+  -webkit-app-region: drag;
+  flex-shrink: 0;
+}
+
+:root[data-macos-overlay="true"] .window-controls-island {
+  display: block;
+}
+
+.floating-chat-shell .window-controls-island {
+  width: 74px;
+  margin-bottom: var(--island-gap);
 }
 
 .homies-root > .banner-alert {
@@ -57,10 +67,6 @@
   overflow: hidden;
 }
 
-:root[data-macos-overlay="true"] .homies-shell {
-  padding-top: 0;
-}
-
 .homies-shell.mode-split {
   grid-template-columns: var(--rail-width) 276px minmax(360px, 1.25fr) minmax(320px, var(--inspector-width));
 }
@@ -73,10 +79,6 @@
   min-height: 0;
   padding: var(--island-pad);
   background: var(--bg-window);
-}
-
-:root[data-macos-overlay="true"] .floating-chat-shell {
-  padding-top: 0;
 }
 
 /* Component-Level Islands with 3D Specular & Perimeter Elevation */
@@ -127,7 +129,7 @@
   flex: 1;
 }
 
-/* Unified 52px Island Header Chrome */
+/* Unified 52px Island Header Chrome (draggable background, interactive controls opt out) */
 .pane-header,
 .timeline-header {
   height: var(--chrome-height);
@@ -140,6 +142,16 @@
   padding: 0 14px;
   background: var(--bg-chrome);
   border-bottom: 1px solid var(--separator);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.pane-header button,
+.pane-header input,
+.timeline-header button,
+.timeline-header input,
+.timeline-header a {
+  -webkit-app-region: no-drag;
 }
 
 .timeline-header {

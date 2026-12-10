@@ -3,6 +3,7 @@
 pub mod config;
 pub mod ipc;
 pub mod macos_glass;
+pub mod macos_glass_policy;
 pub mod runtime;
 pub mod vibrancy;
 
@@ -13,7 +14,7 @@ use tracing::{error, info, warn};
 
 use crate::config::ShellConfig;
 use crate::ipc::{
-    homies_dispatch, homies_focus_main_window, homies_open_chat_window,
+    homies_dispatch, homies_focus_main_window, homies_glass_environment, homies_open_chat_window,
     homies_platform_capabilities, homies_set_appearance, homies_set_window_always_on_top,
     homies_snapshot, homies_sync_glass_islands, spawn_event_forwarder, ShellState,
 };
@@ -30,6 +31,7 @@ pub fn run() {
             homies_set_window_always_on_top,
             homies_focus_main_window,
             homies_platform_capabilities,
+            homies_glass_environment,
             homies_set_appearance,
             homies_sync_glass_islands
         ])

@@ -19,7 +19,9 @@ env:
 jobs:
   core-and-ui:
     name: Core Crates, UI & Invariants
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04 (resolute), whose apt sources no longer
+    # resolve libdbus-1-dev and broke the D-Bus step below.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

@@ -293,10 +293,16 @@ pub struct WaitingItemRaw {
     pub question_id: Option<String>,
     #[serde(default)]
     pub session_id: Option<String>,
+    /// Every id the waiting chat goes by; `/waiting` lists these, not `session_id`.
+    #[serde(default)]
+    pub session_ids: Vec<String>,
     #[serde(default)]
     pub command_sha: Option<String>,
     #[serde(default)]
     pub command: Option<String>,
+    /// The one-line description a "Needs you" row carries instead of a prompt.
+    #[serde(default)]
+    pub summary: Option<String>,
     #[serde(default)]
     pub prompt: Option<String>,
     #[serde(default)]
@@ -315,6 +321,9 @@ pub struct WaitingItemRaw {
 pub struct WaitingResponse {
     #[serde(default)]
     pub ok: bool,
+    /// Current Conduit shape: one row per chat that waits, newest first.
+    #[serde(default)]
+    pub waiting: Vec<WaitingItemRaw>,
     #[serde(default)]
     pub approvals: Vec<WaitingItemRaw>,
     #[serde(default)]

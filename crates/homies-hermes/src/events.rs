@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::error::{HermesError, Result};
+use crate::prompt_rpc::TurnReceipt;
 use crate::protocol::{RpcId, RpcNotification, RpcRequest, RpcResponse};
 
 /// Payload delivered in the initial `gateway.ready` notification.
@@ -129,6 +130,8 @@ pub enum GatewayEvent {
         reasoning: Option<String>,
         status: String,
         error: Option<String>,
+        #[serde(default)]
+        receipt: TurnReceipt,
     },
     ToolCall {
         run_id: Option<String>,
@@ -317,6 +320,7 @@ fn convert_typed_event(
             reasoning: str_field(&payload, &["reasoning"]),
             status: str_field(&payload, &["status"]).unwrap_or_else(|| "complete".to_string()),
             error: str_field(&payload, &["error", "failure_reason"]),
+            receipt: TurnReceipt::from_event(&payload, raw_envelope.as_ref()),
         }),
         "tool.call" | "tool.start" => Ok(GatewayEvent::ToolCall {
             run_id: str_field(&payload, &["run_id"]),

@@ -15,6 +15,24 @@ pub struct GroupMemberSpec {
     pub display_name: String,
 }
 
+/// One file the UI hands over with a message, as base64-encoded bytes.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentInput {
+    pub name: String,
+    pub mime: String,
+    pub data_base64: String,
+}
+
+impl std::fmt::Debug for AttachmentInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AttachmentInput")
+            .field("name_len", &self.name.len())
+            .field("mime", &self.mime)
+            .field("data_base64_len", &self.data_base64.len())
+            .finish()
+    }
+}
+
 /// Commands dispatched by the UI/shell into `HomiesEngine::dispatch`.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
@@ -105,6 +123,12 @@ pub enum CoreCommand {
         model: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reasoning_effort: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        attachments: Vec<AttachmentInput>,
+    },
+    /// Read a cached attachment back as a data URL (answered with `CoreEvent::AttachmentRead`).
+    ReadAttachment {
+        path: String,
     },
     SetSessionConfig {
         conversation_id: String,
@@ -274,5 +298,10 @@ pub enum CoreEvent {
         gateway_id: String,
         call_id: String,
         state: String,
+    },
+    AttachmentRead {
+        path: String,
+        mime: String,
+        data_url: String,
     },
 }

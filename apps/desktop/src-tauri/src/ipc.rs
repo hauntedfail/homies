@@ -146,6 +146,59 @@ pub fn homies_open_chat_window(
 }
 
 #[tauri::command]
+pub fn homies_open_call_window(
+    app: AppHandle,
+    conversation_id: String,
+    title: String,
+) -> Result<String, String> {
+    let sanitized: String = conversation_id
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .take(36)
+        .collect();
+    let label = format!("chat-call-{sanitized}-{}", fnv1a_hex(&conversation_id));
+    if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        existing.set_focus().map_err(|err| err.to_string())?;
+        return Ok(label);
+    }
+
+    let trimmed = title.trim();
+    let window_title = if trimmed.is_empty() {
+        "Call — Homies".to_string()
+    } else {
+        format!("{trimmed} — Call")
+    };
+    let encoded_id = encode_query_component(&conversation_id);
+    let url = WebviewUrl::App(PathBuf::from(format!(
+        "index.html?window=call&convId={encoded_id}"
+    )));
+    let builder = WebviewWindowBuilder::new(&app, &label, url)
+        .title(window_title)
+        .inner_size(430.0, 690.0)
+        .min_inner_size(360.0, 540.0)
+        .transparent(true)
+        .decorations(true)
+        .resizable(true);
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(19.0, 22.0));
+    let window = builder.build().map_err(|err| err.to_string())?;
+    apply_window_vibrancy(&window);
+    info!(label = %label, conversation_id = %conversation_id, "opened detached call window");
+    Ok(label)
+}
+
+#[tauri::command]
 pub fn homies_set_window_always_on_top(
     window: WebviewWindow,
     always_on_top: bool,

@@ -47,6 +47,25 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
     expect(within(timeline).getByText("@alpha")).toBeTruthy();
   });
 
+  it("opens the image viewer from an inline markdown image", async () => {
+    const bridge = new MockCoreBridge();
+    await renderApp(bridge);
+
+    const composer = await screen.findByLabelText("Message composer");
+    fireEvent.change(composer, {
+      target: { value: "![diagram](https://example.com/diagram.png)" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    const timeline = screen.getByRole("region", { name: "Chat Timeline" });
+    const image = await within(timeline).findByAltText("diagram");
+    fireEvent.click(image);
+
+    const viewer = await screen.findByRole("dialog", { name: "diagram" });
+    expect(within(viewer).getByRole("button", { name: "Close image viewer" })).toBeTruthy();
+    expect(within(viewer).getByText("Zoom")).toBeTruthy();
+  });
+
   it("hides 1:1 model selector in groups and dispatches per-gateway config from ComposerControls", async () => {
     const bridge = new MockCoreBridge();
     await renderApp(bridge);

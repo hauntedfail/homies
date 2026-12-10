@@ -224,6 +224,30 @@
   white-space: nowrap;
 }
 
+.md-image-button {
+  display: inline-block;
+  max-width: 100%;
+  margin: 6px 0;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--fill-1);
+  overflow: hidden;
+  cursor: zoom-in;
+  vertical-align: middle;
+}
+
+.md-image-button:hover {
+  border-color: var(--overlay-border);
+}
+
+.md-image {
+  display: block;
+  max-width: min(100%, 420px);
+  max-height: 320px;
+  object-fit: contain;
+}
+
 /* Fullscreen Lightbox */
 .lightbox-backdrop {
   position: fixed;

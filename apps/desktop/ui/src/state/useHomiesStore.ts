@@ -15,7 +15,7 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("all");
   const [gatewayFilterId, setGatewayFilterId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [inspectorTab, setInspectorTab] = useState<"info" | "activity">("info");
+  const [inspectorTab, setInspectorTab] = useState<"info" | "activity" | "soul">("info");
   const [personaTarget, setPersonaTarget] = useState<{
     gatewayId: string;
     profile: string;
@@ -124,6 +124,18 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
     [bridge],
   );
 
+  const openCallWindow = useCallback(
+    async (conversationId: string, title: string): Promise<void> => {
+      if (!bridge.openCallWindow) return;
+      try {
+        await bridge.openCallWindow(conversationId, title);
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [bridge],
+  );
+
   const setWindowAlwaysOnTop = useCallback(
     async (alwaysOnTop: boolean): Promise<void> => {
       if (!bridge.setWindowAlwaysOnTop) return;
@@ -195,6 +207,7 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
     dismissError: () => setBannerError(null),
     subagentTail,
     openChatWindow,
+    openCallWindow,
     setWindowAlwaysOnTop,
     focusMainWindow,
     dispatch,

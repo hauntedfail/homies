@@ -1,26 +1,41 @@
+import { useEffect, useState } from "react";
+import { resolveThinkingPhrase } from "../utils/thinkingPhrases";
+
 interface ThinkingBubblesProps {
   active: boolean;
   label?: string;
 }
 
-export function ThinkingBubbles({ active, label = "Thinking..." }: ThinkingBubblesProps) {
+const BUBBLES = [0, 1, 2, 3] as const;
+
+export function ThinkingBubbles({ active, label }: ThinkingBubblesProps) {
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!active) return;
+    setTick(0);
+    const timer = window.setInterval(() => setTick((value) => value + 1), 2400);
+    return () => window.clearInterval(timer);
+  }, [active]);
+
   if (!active) return null;
+
+  const phrase = resolveThinkingPhrase(label, tick);
 
   return (
     <div
       className="thinking-bubbles-dock"
       role="status"
       aria-live="polite"
-      aria-label="Agent thinking"
+      aria-label={phrase}
       data-testid="thinking-bubbles"
     >
-      <div className="soap-cluster" aria-hidden="true">
-        <span className="soap-sphere soap-sphere-xs" />
-        <span className="soap-sphere soap-sphere-sm" />
-        <span className="soap-sphere soap-sphere-md" />
-        <span className="soap-sphere soap-sphere-lg" />
+      <div className="thinking-bubble-track" aria-hidden="true">
+        {BUBBLES.map((index) => (
+          <span key={index} className="thinking-bubble" />
+        ))}
       </div>
-      <span className="thinking-bubbles-label">{label}</span>
+      <span className="thinking-bubbles-label">{phrase}</span>
     </div>
   );
 }

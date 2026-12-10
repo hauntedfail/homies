@@ -16,6 +16,7 @@ import { NewGroupModal } from "./components/NewGroupModal";
 import { PersonaEditorModal } from "./components/PersonaEditorModal";
 import { useGlassIslands } from "./hooks/useGlassIslands";
 import { useThemeAndRenderMode } from "./hooks/useThemeAndRenderMode";
+import { useWindowDragRegions } from "./hooks/useWindowDragRegions";
 import type { CoreBridge } from "./ipc/bridge";
 import { useHomiesStore } from "./state/useHomiesStore";
 import { useDetachedCallWindow } from "./hooks/useDetachedCallWindow";
@@ -25,35 +26,6 @@ import type { CoreCommand, UnifiedConversationSummary } from "./types/core";
 interface AppProps {
   bridge?: CoreBridge;
   floatingConversationId?: string | null;
-}
-
-const TAURI_DRAG_REGION_ATTR = "data-tauri-drag-region";
-/** Header chrome that moves the window; keep in sync with the drag rules in `styles/layout.css`. */
-const WINDOW_DRAG_REGION_SELECTOR = ".timeline-header, .pane-header";
-const WINDOW_NO_DRAG_SELECTOR = "[data-no-drag]";
-
-/**
- * WKWebView ignores `-webkit-app-region`, so the CSS drag regions never move the macOS window.
- * This mirrors them onto Tauri's drag-region attribute during the capture phase, right before
- * Tauri's own `mousedown` listener reads the event path. Tauri then owns the drag, the native
- * double-click zoom, and the exclusion of buttons, links, and inputs.
- */
-function useWindowDragRegions() {
-  useEffect(() => {
-    const markDragRegion = (event: MouseEvent) => {
-      if (!(event.target instanceof Element)) return;
-      const blocked = event.target.closest(WINDOW_NO_DRAG_SELECTOR);
-      if (blocked && !blocked.hasAttribute(TAURI_DRAG_REGION_ATTR)) {
-        blocked.setAttribute(TAURI_DRAG_REGION_ATTR, "false");
-      }
-      const region = event.target.closest(WINDOW_DRAG_REGION_SELECTOR);
-      if (region && !region.hasAttribute(TAURI_DRAG_REGION_ATTR)) {
-        region.setAttribute(TAURI_DRAG_REGION_ATTR, "deep");
-      }
-    };
-    document.addEventListener("mousedown", markDragRegion, true);
-    return () => document.removeEventListener("mousedown", markDragRegion, true);
-  }, []);
 }
 
 export function App({ bridge, floatingConversationId }: AppProps) {

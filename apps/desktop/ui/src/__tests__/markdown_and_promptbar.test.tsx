@@ -1,9 +1,33 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { useWindowDragRegions } from "../hooks/useWindowDragRegions";
+import * as bridgeModule from "../ipc/bridge";
 import { MockCoreBridge } from "../ipc/mockBridge";
 import { renderApp } from "../test/renderApp";
 import { readStyleSheet } from "../test/readStyleSheets";
+
+function simulateTauriRuntime(): void {
+  vi.spyOn(bridgeModule, "isTauriEnvironment").mockReturnValue(true);
+}
+
+function DragRegionProbe({ step = 0 }: { step?: number }) {
+  useWindowDragRegions();
+  return (
+    <header className="timeline-header" data-testid="probe-header" data-step={step}>
+      <span>Probe title</span>
+      <button type="button">Probe action</button>
+      <span data-no-drag data-testid="probe-chip">
+        Tag
+      </span>
+    </header>
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header Shell", () => {
   it("renders zero empty header drag bar and hosts the window controls in the single rail island", async () => {
@@ -14,6 +38,8 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
     expect(container.querySelector(".window-drag-bar")).toBeNull();
     expect(container.querySelector(".window-controls-island")).toBeNull();
     expect(container.querySelector('[data-glass-island="window-controls"]')).toBeNull();
+    expect(container.querySelector(".homies-root")).not.toHaveAttribute("data-tauri-drag-region");
+    expect(container.querySelector(".homies-shell")).not.toHaveAttribute("data-tauri-drag-region");
 
     const railCol = container.querySelector(".rail-column");
     expect(railCol).not.toBeNull();
@@ -27,13 +53,19 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
     const strip = rail?.querySelector("[data-window-drag-strip]");
     expect(strip).not.toBeNull();
     expect(rail?.firstElementChild).toBe(strip);
+    expect(strip).toHaveClass("rail-drag-strip");
     expect(strip).toHaveAttribute("data-tauri-drag-region");
+    expect(strip).not.toHaveAttribute("data-glass-island");
+    expect(strip).not.toHaveAttribute("data-glass-layer");
     expect(strip?.childElementCount).toBe(0);
     expect(within(rail as HTMLElement).getAllByRole("button").length).toBeGreaterThan(4);
   });
 
   it("reserves the traffic-light strip inside the rail only for the macOS overlay title bar", async () => {
     const layoutCss = await readStyleSheet("layout.css");
+    const paneRail = layoutCss.match(/\n\.pane-rail\s*\{([^}]*)\}/);
+    expect(paneRail?.[1]).toMatch(/position:\s*relative/);
+
     const overlayRail = layoutCss.match(
       /:root\[data-macos-overlay="true"\] \.pane-rail\s*\{([^}]*)\}/,
     );
@@ -50,7 +82,8 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
     expect(layoutCss).not.toMatch(/\.rail-column\s*\{[^}]*gap:/);
   });
 
-  it("makes the sidebar and chat headers window drag regions without capturing their controls", async () => {
+  it("makes the sidebar and chat headers window drag regions in Tauri without capturing their controls", async () => {
+    simulateTauriRuntime();
     const bridge = new MockCoreBridge();
     const { container } = await renderApp(bridge);
 
@@ -60,7 +93,10 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
     const header = screen.getByTestId("timeline-header");
     fireEvent.mouseDown(within(header).getByRole("heading", { level: 1 }));
     expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
-    for (const control of within(header).getAllByRole("button")) {
+    const controls = within(header).getAllByRole("button");
+    expect(controls.length).toBeGreaterThan(0);
+    fireEvent.mouseDown(controls[0]);
+    for (const control of controls) {
       expect(control).not.toHaveAttribute("data-tauri-drag-region");
     }
 
@@ -81,7 +117,8 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
     );
   });
 
-  it("opts [data-no-drag] descendants out of a header drag region", async () => {
+  it("opts [data-no-drag] descendants out of a header drag region in Tauri", async () => {
+    simulateTauriRuntime();
     const bridge = new MockCoreBridge();
     await renderApp(bridge);
 
@@ -96,7 +133,63 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
     chip.remove();
   });
 
+  it("registers one capture listener across re-renders in Tauri and acts as a no-op on the web", async () => {
+    const addSpy = vi.spyOn(document, "addEventListener");
+    const removeSpy = vi.spyOn(document, "removeEventListener");
+
+    // Web environment (no window.__TAURI_INTERNALS__): zero listeners and no DOM attribute mutation.
+    const webProbe = render(<DragRegionProbe step={1} />);
+    const webCaptureCalls = addSpy.mock.calls.filter(
+      ([type, , options]) => type === "mousedown" && options === true,
+    );
+    expect(webCaptureCalls).toHaveLength(0);
+
+    const webHeader = screen.getByTestId("probe-header");
+    const webChip = screen.getByTestId("probe-chip");
+    fireEvent.mouseDown(webChip);
+    expect(webHeader).not.toHaveAttribute("data-tauri-drag-region");
+    expect(webChip).not.toHaveAttribute("data-tauri-drag-region");
+    webProbe.unmount();
+
+    await renderApp(new MockCoreBridge());
+    const appWebHeader = screen.getByTestId("timeline-header");
+    fireEvent.mouseDown(within(appWebHeader).getByRole("heading", { level: 1 }));
+    expect(appWebHeader).not.toHaveAttribute("data-tauri-drag-region");
+    cleanup();
+
+    // Tauri environment: single capture listener across multiple re-renders, cleaned up on unmount.
+    simulateTauriRuntime();
+    addSpy.mockClear();
+    removeSpy.mockClear();
+
+    const tauriProbe = render(<DragRegionProbe step={1} />);
+    tauriProbe.rerender(<DragRegionProbe step={2} />);
+    tauriProbe.rerender(<DragRegionProbe step={3} />);
+
+    const tauriAddCalls = addSpy.mock.calls.filter(
+      ([type, , options]) => type === "mousedown" && options === true,
+    );
+    expect(tauriAddCalls).toHaveLength(1);
+
+    const tauriHeader = screen.getByTestId("probe-header");
+    const tauriChip = screen.getByTestId("probe-chip");
+    const tauriBtn = within(tauriHeader).getByRole("button", { name: "Probe action" });
+    fireEvent.mouseDown(tauriBtn);
+    expect(tauriHeader).toHaveAttribute("data-tauri-drag-region", "deep");
+    expect(tauriBtn).not.toHaveAttribute("data-tauri-drag-region");
+    fireEvent.mouseDown(tauriChip);
+    expect(tauriChip).toHaveAttribute("data-tauri-drag-region", "false");
+
+    tauriProbe.unmount();
+    const tauriRemoveCalls = removeSpy.mock.calls.filter(
+      ([type, listener, options]) =>
+        type === "mousedown" && listener === tauriAddCalls[0]?.[1] && options === true,
+    );
+    expect(tauriRemoveCalls).toHaveLength(1);
+  });
+
   it("keeps the floating chat window to one island with no separate controls capsule", async () => {
+    simulateTauriRuntime();
     const bridge = new MockCoreBridge();
     const { container } = render(
       <App bridge={bridge} floatingConversationId="room:conduit-ops-council" />,

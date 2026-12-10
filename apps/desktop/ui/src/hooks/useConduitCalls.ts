@@ -11,6 +11,7 @@ import type {
   UnifiedConversationSummary,
 } from "../types/core";
 import { resolveConversationAvatar, resolveProfileAvatar } from "../utils/avatars";
+import { publishCallState, subscribeCallMessages } from "../utils/callChannel";
 
 const RING_POLL_INTERVAL_MS = 3500;
 const PRESENCE_RENEW_INTERVAL_MS = 60000;
@@ -55,6 +56,14 @@ export function useConduitCalls({ snapshot, dispatch }: UseConduitCallsParams) {
   incomingRef.current = incomingCall;
   outgoingRef.current = outgoingCall;
   activeRef.current = activeCall;
+
+  const publishSnapshot = useCallback(() => {
+    publishCallState({
+      active: activeRef.current,
+      outgoing: outgoingRef.current,
+      incoming: incomingRef.current,
+    });
+  }, []);
 
   const appendHistory = useCallback((entry: CallHistoryEntry) => {
     setCallHistory((prev) => [entry, ...prev.filter((e) => e.call_id !== entry.call_id)].slice(0, 30));
@@ -348,6 +357,52 @@ export function useConduitCalls({ snapshot, dispatch }: UseConduitCallsParams) {
   const toggleCallSpeaker = useCallback(() => {
     setActiveCall((prev) => (prev ? { ...prev, speaker: !prev.speaker } : prev));
   }, []);
+
+  useEffect(() => {
+    publishSnapshot();
+  }, [publishSnapshot, activeCall, outgoingCall, incomingCall]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeCallMessages((message) => {
+      if (message.role !== "call") return;
+      if (message.type === "ready") {
+        publishSnapshot();
+        return;
+      }
+      if (message.type !== "action") return;
+      switch (message.action) {
+        case "accept":
+          void acceptIncomingCall();
+          break;
+        case "decline":
+          void declineIncomingCall();
+          break;
+        case "end":
+          void endActiveCall();
+          break;
+        case "cancel":
+          cancelOutgoingCall();
+          break;
+        case "mute":
+          toggleCallMute();
+          break;
+        case "speaker":
+          toggleCallSpeaker();
+          break;
+        case "closed":
+          break;
+      }
+    });
+    return unsubscribe;
+  }, [
+    acceptIncomingCall,
+    cancelOutgoingCall,
+    declineIncomingCall,
+    endActiveCall,
+    publishSnapshot,
+    toggleCallMute,
+    toggleCallSpeaker,
+  ]);
 
   return {
     rings,

@@ -20,7 +20,7 @@ bash scripts/build-icons.sh
 
 Required local tools:
 
-- `rsvg-convert` (`librsvg`) — renders every PNG onto an opaque white (`#FFFFFF`) plate via `--background-color=white` (do not render the SVG through ImageMagick directly)
+- `rsvg-convert` (`librsvg`) — renders every PNG onto an opaque white (`#FFFFFF`) plate via `--background-color=white` (do not render the SVG through ImageMagick directly). Each PNG is then re-encoded as 8-bit RGBA, because Tauri's `generate_context!` rejects bundle icons that are not RGBA.
 - `magick` (ImageMagick 7) — builds the multi-resolution Windows `.ico` from the 1024x1024 rendered master
 - `iconutil` (macOS) — packages the 10-image `AppIcon.iconset` into `icon.icns`
 

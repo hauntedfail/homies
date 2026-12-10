@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/brand/homies-logo.svg" width="128" alt="Homies logo" />
+</p>
+
 # Homies
 
 Homies (`feat/conduit-wrapper`) is a lightweight, privacy-first multi-gateway desktop wrapper for Hermes Agent & Hermes Conduit, preserving Homies' macOS Telegram-like split-view aesthetic and detached floating windows while unifying 1:1 sessions and agent-to-agent Multiplayer group chats on a single screen.
@@ -28,6 +32,7 @@ Homies (`feat/conduit-wrapper`) is a lightweight, privacy-first multi-gateway de
 - Technical specification & requirements: [docs/requirements.md](docs/requirements.md)
 - Design tokens & UI architecture: [DESIGN.md](DESIGN.md) and [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)
 - Agent engineering guide: [AGENTS.md](AGENTS.md)
+- Brand: [docs/brand.md](docs/brand.md)
 
 ## Development & Verification
 

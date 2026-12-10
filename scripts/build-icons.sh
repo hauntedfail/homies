@@ -57,10 +57,15 @@ ICONSET_DIR="$TMP_DIR/AppIcon.iconset"
 
 mkdir -p "$ICONS_DIR" "$ICONSET_DIR"
 
+# Tauri's generate_context! rejects bundle icons that are not RGBA, and the mark
+# ships on an opaque white plate, so every PNG is rendered on white and then
+# re-encoded as 8-bit RGBA.
 render_png() {
   local size="$1"
   local dest="$2"
-  rsvg-convert -w "$size" -h "$size" --background-color=white -o "$dest" "$SOURCE_SVG"
+  local tmp_png="$TMP_DIR/render-${size}.png"
+  rsvg-convert -w "$size" -h "$size" --background-color=white -o "$tmp_png" "$SOURCE_SVG"
+  magick "$tmp_png" -alpha on -depth 8 PNG32:"$dest"
 }
 
 render_png 1024 "$MASTER_PNG"

@@ -15,11 +15,17 @@ import "./styles/messages.css";
 import "./styles/composer.css";
 import "./styles/panels.css";
 import "./styles/media.css";
+import "./styles/surfaces.css";
+import "./styles/calls_activity.css";
+import "./styles/effects.css";
 
 try {
   const storedTheme = window.localStorage.getItem("homies-theme");
   document.documentElement.dataset.theme =
-    storedTheme === "light" || storedTheme === "dark" || storedTheme === "black"
+    storedTheme === "light" ||
+    storedTheme === "dark" ||
+    storedTheme === "black" ||
+    storedTheme === "glass"
       ? storedTheme
       : "dark";
 
@@ -27,7 +33,10 @@ try {
   if (storedRenderMode === "native" || storedRenderMode === "standard") {
     document.documentElement.dataset.renderMode = storedRenderMode;
   } else {
-    document.documentElement.dataset.renderMode = isTauriEnvironment() ? "native" : "standard";
+    document.documentElement.dataset.renderMode =
+      document.documentElement.dataset.theme === "glass" && isTauriEnvironment()
+        ? "native"
+        : "standard";
   }
 } catch {
   document.documentElement.dataset.theme = "dark";

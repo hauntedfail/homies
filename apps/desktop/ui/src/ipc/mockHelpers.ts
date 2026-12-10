@@ -1,0 +1,259 @@
+import type {
+  AgentEndpoint,
+  AppStateSnapshot,
+  CallRing,
+  CoreCommand,
+  GatewayView,
+  UnifiedConversationSummary,
+  UnifiedMessage,
+} from "../types/core";
+
+export function createRegisteredGateway(endpoint: AgentEndpoint): GatewayView {
+  return {
+    gateway_id: endpoint.id,
+    display_name: endpoint.display_name,
+    base_http_url: endpoint.base_http_url,
+    auth_mode: endpoint.auth_mode,
+    username: endpoint.username ?? null,
+    role_tag: endpoint.role_tag ?? null,
+    accent_color: endpoint.accent_color ?? "#3390EC",
+    cf_access_client_id: endpoint.cf_access_client_id ?? null,
+    enabled: endpoint.enabled,
+    connected: endpoint.enabled,
+    connecting: false,
+    server_version: "0.24.0",
+    authenticated_user: endpoint.username ?? "local",
+    conduit_plugin_available: true,
+    rooms_supported: true,
+    rooms_setup_ready: true,
+    identity_words: ["north", "oak", "pine", "quartz"],
+    profiles: [{ name: "default", display_name: endpoint.display_name, active: true }],
+    seatable_profiles: ["default"],
+    links: [],
+    direct_chat_count: 0,
+    group_count: 0,
+    waiting_count: 0,
+  };
+}
+
+export function createImportedYumekoGateway(): GatewayView {
+  return {
+    gateway_id: "yumeko",
+    display_name: "Yumeko",
+    base_http_url: "https://yumeko.haunted.fail",
+    auth_mode: "password",
+    username: "vvx",
+    role_tag: "Conduit.app",
+    accent_color: "#3390EC",
+    cf_access_client_id: null,
+    enabled: false,
+    connected: false,
+    connecting: false,
+    server_version: null,
+    authenticated_user: null,
+    conduit_plugin_available: false,
+    rooms_supported: false,
+    rooms_setup_ready: false,
+    identity_words: [],
+    profiles: [],
+    seatable_profiles: [],
+    links: [],
+    direct_chat_count: 0,
+    group_count: 0,
+    waiting_count: 0,
+    last_error: "Imported from Conduit.app — enter password or token to connect.",
+  };
+}
+
+export function createOlderMockMessages(
+  conversationId: string,
+  existing: UnifiedMessage[],
+  nextSeq: () => number,
+): UnifiedMessage[] {
+  const earliest = existing[0];
+  const baseTs = (earliest?.timestamp ?? Math.floor(Date.now() / 1000)) - 900;
+  const baseSeq = Math.max(0, (earliest?.seq ?? 1) - 2);
+  return [
+    {
+      id: `hist-${nextSeq()}`,
+      conversation_id: conversationId,
+      seq: baseSeq,
+      role: "user",
+      sender_name: "You",
+      is_outgoing: true,
+      text: "Load earlier gateway telemetry and handshake state.",
+      tool_events: [],
+      timestamp: baseTs - 60,
+      delivery_status: "delivered",
+      event_kind: "message.user",
+    },
+    {
+      id: `hist-${nextSeq()}`,
+      conversation_id: conversationId,
+      seq: baseSeq + 1,
+      role: "assistant",
+      sender_name: "Gateway Archive",
+      sender_handle: "archive",
+      is_outgoing: false,
+      reasoning: "Fetched archived transcript slice prior to current session cursor.",
+      text: "Earlier transcript history loaded cleanly.",
+      tool_events: [],
+      timestamp: baseTs,
+      delivery_status: "delivered",
+      event_kind: "message.assistant",
+    },
+  ];
+}
+
+export function applyPersonaUpdate(
+  gateways: GatewayView[],
+  cmd: Extract<CoreCommand, { command: "update_profile_persona" }>,
+): GatewayView[] {
+  return gateways.map((gw) => {
+    if (gw.gateway_id !== cmd.gateway_id) return gw;
+    const existingIdx = gw.profiles.findIndex((p) => p.name === cmd.profile);
+    const prev = existingIdx >= 0 ? gw.profiles[existingIdx] : { name: cmd.profile, active: false };
+    const clearAvatar = Boolean(cmd.clear_avatar) || cmd.avatar_data_url === null;
+
+    const updatedProfile = {
+      ...prev,
+      display_name:
+        cmd.display_name !== undefined ? cmd.display_name : prev.display_name ?? cmd.profile,
+      bot_title: cmd.bot_title !== undefined ? (cmd.bot_title || null) : prev.bot_title ?? null,
+      description:
+        cmd.description !== undefined ? (cmd.description || null) : prev.description ?? null,
+      soul: cmd.soul !== undefined ? (cmd.soul || null) : prev.soul ?? null,
+      has_avatar: clearAvatar
+        ? false
+        : typeof cmd.avatar_data_url === "string" && cmd.avatar_data_url.length > 0
+          ? true
+          : prev.has_avatar ?? false,
+    };
+    const nextProfiles =
+      existingIdx >= 0
+        ? gw.profiles.map((p, i) => (i === existingIdx ? updatedProfile : p))
+        : [...gw.profiles, updatedProfile];
+
+    const nextAvatars = { ...(gw.profile_avatars ?? {}) };
+    if (clearAvatar) {
+      delete nextAvatars[cmd.profile];
+    } else if (typeof cmd.avatar_data_url === "string" && cmd.avatar_data_url.length > 0) {
+      nextAvatars[cmd.profile] = cmd.avatar_data_url;
+    }
+
+    return {
+      ...gw,
+      profiles: nextProfiles,
+      profile_avatars: nextAvatars,
+    };
+  });
+}
+
+export function createMockDirectSummary(
+  cmd: Extract<CoreCommand, { command: "create_direct_chat" }>,
+  gateways: GatewayView[],
+  seq: number,
+): UnifiedConversationSummary {
+  const id = `dm:${cmd.gateway_id}:sess-${seq}`;
+  const gw = gateways.find((g) => g.gateway_id === cmd.gateway_id);
+  return {
+    id,
+    kind: "direct",
+    title: cmd.title?.trim() || `${gw?.display_name ?? cmd.gateway_id} Chat`,
+    gateway_id: cmd.gateway_id,
+    gateway_labels: [gw?.display_name ?? cmd.gateway_id],
+    participating_gateway_ids: [cmd.gateway_id],
+    profile: cmd.profile ?? "default",
+    model: cmd.model ?? null,
+    reasoning_effort: cmd.reasoning_effort ?? null,
+    session_id: `sess-${seq}`,
+    is_own_fleet: true,
+    member_count: 1,
+    members: [],
+    working: false,
+    blocked: false,
+    last_message_preview: "New conversation",
+    last_message_date: Math.floor(Date.now() / 1000),
+    unread_count: 0,
+    waiting_count: 0,
+    is_pinned: false,
+    is_archived: false,
+    latest_seq: 0,
+  };
+}
+
+export function createMockGroupSummary(
+  cmd: Extract<CoreCommand, { command: "create_group" }>,
+  seq: number,
+): { roomId: string; conv: UnifiedConversationSummary } {
+  const roomId = `conduit-grp-${seq}`;
+  const convId = `room:${roomId}`;
+  const labels = Array.from(new Set(cmd.members.map((m) => m.gateway_id)));
+  const conv: UnifiedConversationSummary = {
+    id: convId,
+    kind: "group",
+    title: cmd.name,
+    gateway_id: cmd.host_gateway_id,
+    gateway_labels: labels,
+    participating_gateway_ids: labels,
+    room_id: roomId,
+    transport: "host_rpc",
+    is_own_fleet: Boolean(cmd.mark_own_fleet),
+    member_count: cmd.members.length,
+    members: cmd.members.map((m, i) => ({
+      member_id: `m-${i}`,
+      handle: m.handle,
+      display_name: m.display_name,
+      profile: m.profile,
+      gateway_id: m.gateway_id,
+      gateway_label: m.gateway_id,
+      is_host_member: m.gateway_id === cmd.host_gateway_id,
+      is_own_gateway: Boolean(cmd.mark_own_fleet),
+      status: "in",
+    })),
+    working: false,
+    blocked: false,
+    last_message_preview: "Group created",
+    last_message_date: Math.floor(Date.now() / 1000),
+    unread_count: 0,
+    waiting_count: 0,
+    is_pinned: false,
+    is_archived: false,
+    latest_seq: 0,
+  };
+  return { roomId, conv };
+}
+
+export function createDefaultCallRing(
+  snapshot: AppStateSnapshot,
+  gatewayId?: string,
+  overrides?: Partial<CallRing>,
+): CallRing {
+  const preferredConv =
+    snapshot.conversations.find((c) =>
+      gatewayId ? c.gateway_id === gatewayId && c.kind === "direct" : c.id === snapshot.open_conversation_id,
+    ) ??
+    snapshot.conversations.find((c) => (gatewayId ? c.gateway_id === gatewayId : c.kind === "direct")) ??
+    snapshot.conversations[0];
+  const resolvedGwId =
+    overrides?.gateway_id ?? gatewayId ?? preferredConv?.gateway_id ?? snapshot.gateways[0]?.gateway_id ?? "m1n1";
+  const now = Math.floor(Date.now() / 1000);
+  const sessionId = overrides?.session_id ?? preferredConv?.session_id ?? "sess-main";
+
+  return {
+    call_id: `ring-${now}-${Math.floor(Math.random() * 1000)}`,
+    gateway_id: resolvedGwId,
+    profile: preferredConv?.profile ?? "default",
+    title: preferredConv?.title ?? resolvedGwId,
+    reason: "Requesting voice handoff on active workspace check",
+    session_ids: sessionId ? [sessionId] : [],
+    session_id: sessionId,
+    conversation_id: preferredConv?.id ?? null,
+    age_s: 2,
+    created_at: now,
+    expires_at: now + 45,
+    status: "ringing",
+    state: "ringing",
+    ...overrides,
+  };
+}

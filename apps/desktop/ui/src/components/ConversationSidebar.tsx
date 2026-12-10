@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   CoreCommand,
   GatewayView,
   ScopeFilter,
   UnifiedConversationSummary,
 } from "../types/core";
+import { isConversationCallCompatible, resolveConversationAvatar } from "../utils/avatars";
+import { IconPhone } from "./ActionIcons";
+import { Avatar } from "./Avatar";
 import { IconPin, IconPlus, IconPopOut, IconSearch, IconUsers } from "./Icons";
+import { WorkingIndicator } from "./WorkingIndicator";
 
 interface ConversationSidebarProps {
   conversations: UnifiedConversationSummary[];
@@ -17,16 +21,9 @@ interface ConversationSidebarProps {
   onOpenPalette: () => void;
   onOpenNewChat: () => void;
   onOpenNewGroup: () => void;
+  onStartCall?: (conversation: UnifiedConversationSummary) => void;
   onPopOutChat?: (conversationId: string, title: string) => void;
   onDispatch: (command: CoreCommand) => Promise<void>;
-}
-
-function avatarHueClass(id: string): string {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) {
-    hash = (hash * 31 + id.charCodeAt(i)) | 0;
-  }
-  return `hue-${Math.abs(hash) % 6}`;
 }
 
 function formatChatTime(unixSecs?: number | null): string {
@@ -35,12 +32,6 @@ function formatChatTime(unixSecs?: number | null): string {
   const hh = String(date.getHours()).padStart(2, "0");
   const mm = String(date.getMinutes()).padStart(2, "0");
   return `${hh}:${mm}`;
-}
-
-function initials(title: string): string {
-  const parts = title.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  return title.trim().slice(0, 2).toUpperCase() || "HM";
 }
 
 export function ConversationSidebar({
@@ -53,11 +44,27 @@ export function ConversationSidebar({
   onOpenPalette,
   onOpenNewChat,
   onOpenNewGroup,
+  onStartCall,
   onPopOutChat,
   onDispatch,
 }: ConversationSidebarProps) {
   const [query, setQuery] = useState("");
+  const [menuConvId, setMenuConvId] = useState<string | null>(null);
   const needle = query.trim().toLowerCase();
+
+  useEffect(() => {
+    if (!menuConvId) return;
+    const close = () => setMenuConvId(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuConvId(null);
+    };
+    document.addEventListener("mousedown", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuConvId]);
 
   const filtered = conversations.filter((c) => {
     if (c.is_archived) return false;
@@ -143,13 +150,24 @@ export function ConversationSidebar({
         {filtered.map((conv) => {
           const isActive = conv.id === openConversationId;
           const time = formatChatTime(conv.last_message_date);
+          const convAvatar = resolveConversationAvatar(conv, gateways);
+          const callCompatible = isConversationCallCompatible(conv, gateways);
           const metaLabel =
             conv.kind === "group"
               ? `${conv.gateway_labels.join(" · ")} · ${conv.member_count} bots`
               : conv.gateway_labels.join(" · ");
+          const showWorking = (conv.working || conv.blocked) && !conv.draft_text;
 
           return (
-            <div key={conv.id} className="chat-row-shell" role="listitem">
+            <div
+              key={conv.id}
+              className="chat-row-shell"
+              role="listitem"
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setMenuConvId((cur) => (cur === conv.id ? null : conv.id));
+              }}
+            >
               <button
                 type="button"
                 className={isActive ? "chat-row active" : "chat-row"}
@@ -159,14 +177,14 @@ export function ConversationSidebar({
                 data-glass-interactive={isActive ? "true" : undefined}
                 onClick={() => void onDispatch({ command: "open_conversation", conversation_id: conv.id })}
               >
-                <div className={`chat-avatar ${avatarHueClass(conv.id)}`}>
-                  <span>{initials(conv.title)}</span>
-                  {conv.kind === "group" && (
-                    <span className="chat-avatar-lock" title="Multiplayer Group">
-                      <IconUsers size={9} />
-                    </span>
-                  )}
-                </div>
+                <Avatar
+                  src={convAvatar.src}
+                  name={convAvatar.name}
+                  seed={convAvatar.seed}
+                  variant={convAvatar.isGroup ? "group" : "circle"}
+                  memberAvatars={convAvatar.memberAvatars}
+                  presence={conv.working ? "working" : conv.blocked ? "waiting" : "none"}
+                />
 
                 <div className="chat-row-body">
                   <div className="chat-row-top">
@@ -193,32 +211,122 @@ export function ConversationSidebar({
                           <span className="chat-row-draft-prefix">Draft: </span>
                           {conv.draft_text}
                         </>
+                      ) : showWorking ? (
+                        <WorkingIndicator
+                          compact
+                          working={conv.working}
+                          blocked={conv.blocked}
+                          label={conv.live_status_label}
+                        />
                       ) : (
                         conv.last_message_preview || "No messages yet"
                       )}
                     </span>
-                    {conv.waiting_count > 0 && (
-                      <span className="unread-pill" title="Needs attention">
-                        {conv.waiting_count}
-                      </span>
-                    )}
+                    <div className="row" style={{ gap: 4, flexShrink: 0 }}>
+                      {conv.unread_count > 0 && (
+                        <span className="unread-pill" title="Unread messages">
+                          {conv.unread_count}
+                        </span>
+                      )}
+                      {conv.waiting_count > 0 && (
+                        <span className="unread-pill" title="Needs attention">
+                          {conv.waiting_count}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </button>
 
-              {onPopOutChat && (
-                <button
-                  type="button"
-                  className="chat-row-popout"
-                  title="Pop out into floating window"
-                  aria-label={`Pop out ${conv.title}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onPopOutChat(conv.id, conv.title);
-                  }}
+              <div className="chat-row-hover-actions">
+                {onStartCall && (
+                  <button
+                    type="button"
+                    className="chat-row-popout"
+                    disabled={!callCompatible}
+                    title={
+                      callCompatible
+                        ? `Call ${conv.title}`
+                        : "Calls require a connected gateway with the Conduit plugin enabled"
+                    }
+                    aria-label={`Call ${conv.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onStartCall(conv);
+                    }}
+                  >
+                    <IconPhone size={12} />
+                  </button>
+                )}
+                {onPopOutChat && (
+                  <button
+                    type="button"
+                    className="chat-row-popout"
+                    title="Pop out into floating window"
+                    aria-label={`Pop out ${conv.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPopOutChat(conv.id, conv.title);
+                    }}
+                  >
+                    <IconPopOut size={13} />
+                  </button>
+                )}
+              </div>
+
+              {menuConvId === conv.id && (
+                <div
+                  className="row-context-menu"
+                  role="menu"
+                  aria-label={`Actions for ${conv.title}`}
+                  data-glass-island={`row-menu-${conv.id}`}
+                  data-glass-layer="3"
+                  data-glass-variant="overlay"
+                  onMouseDown={(e) => e.stopPropagation()}
                 >
-                  <IconPopOut size={13} />
-                </button>
+                  {onStartCall && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="row-context-item"
+                      disabled={!callCompatible}
+                      onClick={() => {
+                        setMenuConvId(null);
+                        onStartCall(conv);
+                      }}
+                    >
+                      Call
+                    </button>
+                  )}
+                  {onPopOutChat && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="row-context-item"
+                      onClick={() => {
+                        setMenuConvId(null);
+                        onPopOutChat(conv.id, conv.title);
+                      }}
+                    >
+                      Pop out window
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="row-context-item"
+                    onClick={() => {
+                      setMenuConvId(null);
+                      void onDispatch({
+                        command: "toggle_pin_conversation",
+                        conversation_id: conv.id,
+                        is_pinned: !conv.is_pinned,
+                      });
+                    }}
+                  >
+                    {conv.is_pinned ? "Unpin" : "Pin"}
+                  </button>
+                </div>
               )}
             </div>
           );

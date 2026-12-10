@@ -1,0 +1,135 @@
+/* Homies-Only Rich GPU-Friendly Effects (Reduced-Motion Safe) */
+
+/* Specular Sheen Sweep on Primary Glass Islands */
+.pane-sidebar,
+.timeline-stage,
+.pane-console {
+  background-image: linear-gradient(
+    132deg,
+    rgba(232, 238, 248, 0.035) 0%,
+    rgba(232, 238, 248, 0) 36%,
+    rgba(232, 238, 248, 0.02) 72%,
+    rgba(232, 238, 248, 0) 100%
+  );
+}
+
+/* Event Surface Float-In */
+@keyframes homiesSurfaceFloatIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.event-surface {
+  animation: homiesSurfaceFloatIn 220ms cubic-bezier(0.22, 1.12, 0.36, 1) both;
+}
+
+/* Reasoning Expand Specular Glow */
+.reasoning-bubble.open {
+  border-color: var(--separator-strong);
+  box-shadow: var(--island-specular), 0 0 0 1px rgba(122, 174, 248, 0.14), 0 8px 22px rgba(0, 0, 0, 0.22);
+}
+
+/* Running Tool Card Shimmer */
+@keyframes homiesToolShimmer {
+  0% {
+    background-position: -180% 0;
+  }
+  100% {
+    background-position: 180% 0;
+  }
+}
+
+.tool-bubble.running {
+  border-color: var(--accent-border);
+  background-image: linear-gradient(
+    105deg,
+    rgba(232, 238, 248, 0) 25%,
+    rgba(122, 174, 248, 0.12) 50%,
+    rgba(232, 238, 248, 0) 75%
+  );
+  background-size: 220% 100%;
+  animation: homiesToolShimmer 2.1s linear infinite;
+}
+
+/* Working Verb Shimmer */
+@keyframes homiesTextShimmer {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.working-indicator:not(.reduced) .working-verb {
+  animation: homiesTextShimmer 1.8s ease-in-out infinite;
+}
+
+/* 3D Soap-Bubble Floating & Breathing Physics */
+@keyframes homiesSoapFloat {
+  0%, 100% {
+    transform: translate(0, 0) scale(1);
+  }
+  35% {
+    transform: translate(1px, -5px) scale(1.07);
+  }
+  65% {
+    transform: translate(-1px, -2px) scale(1.03);
+  }
+}
+
+.soap-sphere-xs {
+  animation: homiesSoapFloat 2.1s ease-in-out infinite;
+}
+
+.soap-sphere-sm {
+  animation: homiesSoapFloat 2.3s ease-in-out 180ms infinite;
+}
+
+.soap-sphere-md {
+  animation: homiesSoapFloat 2.5s ease-in-out 360ms infinite;
+}
+
+.soap-sphere-lg {
+  animation: homiesSoapFloat 2.7s ease-in-out 540ms infinite;
+}
+
+/* Call Sheet Depth Halo & Entrance */
+@keyframes homiesCallHaloPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 8px rgba(122, 174, 248, 0.06);
+  }
+  50% {
+    box-shadow: 0 0 0 18px rgba(122, 174, 248, 0.12);
+  }
+}
+
+.call-avatar-halo {
+  animation: homiesCallHaloPulse 2.4s ease-in-out infinite;
+}
+
+.call-sheet-card,
+.call-hud {
+  animation: homiesSurfaceFloatIn 240ms cubic-bezier(0.22, 1.12, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event-surface,
+  .tool-bubble.running,
+  .working-indicator .working-verb,
+  .soap-sphere-xs,
+  .soap-sphere-sm,
+  .soap-sphere-md,
+  .soap-sphere-lg,
+  .call-avatar-halo,
+  .call-sheet-card,
+  .call-hud {
+    animation: none !important;
+  }
+}

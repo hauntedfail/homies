@@ -1,5 +1,16 @@
 // Exact TypeScript wire contract matching homies-core and homies-hermes.
 
+import type { CallRing } from "./calls";
+
+export type {
+  ActiveCall,
+  CallHistoryEntry,
+  CallParticipant,
+  CallRing,
+  IncomingCall,
+  OutgoingCall,
+} from "./calls";
+
 export type GatewayAuthMode = "auto" | "password" | "token";
 
 export interface AgentEndpoint {
@@ -21,6 +32,12 @@ export interface ProfileInfo {
   display_name?: string | null;
   active: boolean;
   model?: string | null;
+  has_avatar?: boolean;
+  description?: string | null;
+  bot_title?: string | null;
+  soul?: string | null;
+  ui_meta?: Record<string, unknown> | null;
+  ui_meta_revisions?: number | null;
 }
 
 export interface ModelCapability {
@@ -38,10 +55,15 @@ export interface GatewayModelProvider {
 
 export interface SubagentInfo {
   id: string;
+  name?: string | null;
   role?: string | null;
   status?: string | null;
   session_id?: string | null;
   model?: string | null;
+  gateway_id?: string | null;
+  profile?: string | null;
+  tail_preview?: string | null;
+  started_at?: number | null;
 }
 
 export interface ConduitLink {
@@ -182,6 +204,7 @@ export interface GatewayView {
   rooms_setup_ready: boolean;
   identity_words: string[];
   profiles: ProfileInfo[];
+  profile_avatars?: Record<string, string>;
   model_providers?: GatewayModelProvider[];
   current_model?: string | null;
   current_provider?: string | null;
@@ -331,13 +354,54 @@ export type CoreCommand =
   | { command: "remove_group_member"; room_id: string; member: string }
   | { command: "respond_waiting"; item_id: string; choice: string; answer_text?: string }
   | { command: "list_subagents"; gateway_id: string }
-  | { command: "tail_subagent"; gateway_id: string; subagent_id: string };
+  | { command: "tail_subagent"; gateway_id: string; subagent_id: string }
+  | { command: "steer_subagent"; gateway_id: string; subagent_id: string; message: string }
+  | { command: "interrupt_subagent"; gateway_id: string; subagent_id: string }
+  | {
+      command: "update_profile_persona";
+      gateway_id: string;
+      profile: string;
+      display_name?: string;
+      bot_title?: string;
+      description?: string;
+      soul?: string;
+      avatar_data_url?: string | null;
+      clear_avatar?: boolean;
+    }
+  | { command: "poll_call_rings"; gateway_id: string; after?: number | null }
+  | {
+      command: "answer_conduit_call";
+      gateway_id: string;
+      call_id: string;
+      session_ids: string[];
+      hold_s: number;
+    }
+  | {
+      command: "decline_conduit_call";
+      gateway_id: string;
+      call_id: string;
+      session_ids: string[];
+      outcome: string;
+      title?: string;
+      reason?: string;
+      age_s?: number;
+    }
+  | { command: "request_conduit_call"; conversation_id: string; reason?: string }
+  | { command: "test_conduit_call"; gateway_id: string };
 
 export type CoreEvent =
   | { event: "state_updated"; snapshot: AppStateSnapshot }
   | { event: "group_creation_updated"; progress: GroupCreationProgress }
   | { event: "subagent_tail_received"; gateway_id: string; subagent_id: string; tail: unknown }
   | { event: "toast_notice"; level: string; message: string }
-  | { event: "index_salvaged"; path: string; reason: string };
+  | { event: "index_salvaged"; path: string; reason: string }
+  | {
+      event: "call_rings_received";
+      gateway_id: string;
+      rings: CallRing[];
+      now: number;
+      paired: boolean;
+    }
+  | { event: "call_state_changed"; gateway_id: string; call_id: string; state: string };
 
 export type ScopeFilter = "all" | "direct" | "groups" | "needs";

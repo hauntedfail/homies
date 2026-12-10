@@ -1,6 +1,6 @@
 //! Parallel fleet synchronization and active-room polling for `HomiesEngine`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use homies_hermes::{GroupsStateResult, RoomEvent};
@@ -36,7 +36,7 @@ impl HomiesEngine {
     /// Synchronize profiles, 1:1 sessions, hosted rooms, Conduit links/drafts/copies/invites,
     /// and waiting items for a single connected gateway.
     pub async fn sync_one_gateway(&self, gateway_id: &str) -> CoreResult<()> {
-        let (http, ws, gw_label) = {
+        let (http, ws, gw_label, sync_lock) = {
             let guard = self.connections.lock().await;
             let Some(conn) = guard.get(gateway_id) else {
                 return Ok(());
@@ -45,10 +45,24 @@ impl HomiesEngine {
                 conn.http.clone(),
                 conn.ws.clone(),
                 conn.display_name.clone(),
+                Arc::clone(&conn.sync_lock),
             )
         };
 
+        // Publish this gateway's refreshes in order, including edits racing the fleet poll.
+        let _sync = sync_lock.lock().await;
         let profiles = ws.profiles_list().await.unwrap_or_default();
+        let mut profile_avatars = BTreeMap::new();
+        for profile in profiles.iter().filter(|p| p.has_avatar) {
+            if let Ok(asset) = ws.profiles_get_asset(&profile.name, "avatar").await {
+                if let Some(data) = asset["data"]
+                    .as_str()
+                    .filter(|url| url.starts_with("data:"))
+                {
+                    profile_avatars.insert(profile.name.clone(), data.to_owned());
+                }
+            }
+        }
         let model_opts = ws.model_options(None, false).await.ok();
         let sessions = ws
             .sessions_list("live", 100, false, None)
@@ -169,6 +183,7 @@ impl HomiesEngine {
             gw_entry.rooms_setup_ready = setup_ready;
             gw_entry.identity_words = identity_words;
             gw_entry.profiles = profiles;
+            gw_entry.profile_avatars = profile_avatars;
             if let Some(opts) = model_opts {
                 gw_entry.model_providers = opts.providers;
                 gw_entry.current_model = opts.model;

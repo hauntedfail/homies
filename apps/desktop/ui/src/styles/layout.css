@@ -9,6 +9,11 @@
   background: var(--bg-window);
 }
 
+:root[data-theme="glass"][data-render-mode="standard"] .homies-root,
+:root[data-theme="glass"][data-render-mode="standard"] .floating-chat-shell {
+  background: radial-gradient(circle at 18% 12%, #1d212b 0%, #0d0f14 100%);
+}
+
 :root[data-render-mode="native"] .homies-root,
 :root[data-render-mode="native"] .floating-chat-shell {
   background: transparent;

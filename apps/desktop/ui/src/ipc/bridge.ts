@@ -1,7 +1,7 @@
 import type { AppStateSnapshot, CoreCommand, CoreEvent } from "../types/core";
 import { MockCoreBridge } from "./mockBridge";
 
-export type ThemeMode = "light" | "dark" | "black";
+export type ThemeMode = "light" | "dark" | "black" | "glass";
 export type RenderMode = "native" | "standard";
 
 export interface GlassIslandRect {

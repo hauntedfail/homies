@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useModalDismiss } from "../hooks/useModalDismiss";
-import type { RenderMode, ThemeMode } from "../ipc/bridge";
+import type { ThemeMode } from "../ipc/bridge";
 import { useImeGuard } from "../state/useImeGuard";
 import type { GatewayView, UnifiedConversationSummary } from "../types/core";
 import { IconSearch } from "./Icons";
@@ -10,15 +10,17 @@ interface CommandPaletteProps {
   conversations: UnifiedConversationSummary[];
   gateways: GatewayView[];
   theme: ThemeMode;
-  renderMode: RenderMode;
   supportsLiquidGlass: boolean;
+  canEditPersona?: boolean;
   onSelectTheme: (theme: ThemeMode) => void;
-  onToggleRenderMode: () => void;
   onClose: () => void;
   onOpenConversation: (conversationId: string) => void;
   onOpenGateways: () => void;
   onOpenNewGroup: () => void;
   onOpenNewChat: () => void;
+  onOpenActivity?: () => void;
+  onEditPersona?: () => void;
+  onTestCall?: () => void;
 }
 
 interface PaletteRow {
@@ -34,15 +36,17 @@ export function CommandPalette({
   conversations,
   gateways,
   theme,
-  renderMode,
   supportsLiquidGlass,
+  canEditPersona = false,
   onSelectTheme,
-  onToggleRenderMode,
   onClose,
   onOpenConversation,
   onOpenGateways,
   onOpenNewGroup,
   onOpenNewChat,
+  onOpenActivity,
+  onEditPersona,
+  onTestCall,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -80,6 +84,45 @@ export function CommandPalette({
           onOpenGateways();
         },
       },
+      ...(onOpenActivity
+        ? [
+            {
+              id: "act:activity",
+              label: "Open Background Activity",
+              hint: "Subagents & runs",
+              run: () => {
+                onClose();
+                onOpenActivity();
+              },
+            },
+          ]
+        : []),
+      ...(canEditPersona && onEditPersona
+        ? [
+            {
+              id: "act:edit-persona",
+              label: "Edit Agent Persona & Avatar",
+              hint: "Profile",
+              run: () => {
+                onClose();
+                onEditPersona();
+              },
+            },
+          ]
+        : []),
+      ...(onTestCall
+        ? [
+            {
+              id: "act:test-call",
+              label: "Test Conduit Call Ring",
+              hint: "Calls",
+              run: () => {
+                onClose();
+                onTestCall();
+              },
+            },
+          ]
+        : []),
       {
         id: "theme:light",
         label: "Switch Theme: Light",
@@ -110,14 +153,11 @@ export function CommandPalette({
       ...(supportsLiquidGlass
         ? [
             {
-              id: "render:liquid-glass",
-              label:
-                renderMode === "native"
-                  ? "Disable Native Liquid Glass Mode"
-                  : "Enable Native Liquid Glass Mode",
-              hint: renderMode === "native" ? "On" : "Off",
+              id: "theme:glass",
+              label: "Switch Theme: Liquid Glass",
+              hint: theme === "glass" ? "Active" : "Theme",
               run: () => {
-                onToggleRenderMode();
+                onSelectTheme("glass");
                 onClose();
               },
             },
@@ -147,15 +187,17 @@ export function CommandPalette({
     conversations,
     gateways,
     theme,
-    renderMode,
     supportsLiquidGlass,
+    canEditPersona,
     onSelectTheme,
-    onToggleRenderMode,
     onClose,
     onOpenConversation,
     onOpenGateways,
     onOpenNewGroup,
     onOpenNewChat,
+    onOpenActivity,
+    onEditPersona,
+    onTestCall,
   ]);
 
   useEffect(() => {

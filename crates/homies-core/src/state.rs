@@ -51,6 +51,7 @@ pub struct GatewayRuntimeState {
     pub rooms_setup_ready: bool,
     pub identity_words: Vec<String>,
     pub profiles: Vec<ProfileInfo>,
+    pub profile_avatars: BTreeMap<String, String>,
     pub model_providers: Vec<GatewayModelProvider>,
     pub current_model: Option<String>,
     pub current_provider: Option<String>,

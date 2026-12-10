@@ -1,4 +1,5 @@
 import type { GatewayView, UnifiedMessage } from "../types/core";
+import { MOCK_PROFILE_AVATARS } from "./mockAvatars";
 
 export function createInitialMockMessages(now: number): Record<string, UnifiedMessage[]> {
   return {
@@ -159,9 +160,28 @@ export function createMockGateways(now: number): GatewayView[] {
       rooms_setup_ready: true,
       identity_words: ["amber", "beacon", "cedar", "delta"],
       profiles: [
-        { name: "default", display_name: "m1n1 Main", active: true, model: "group/makima" },
-        { name: "research", display_name: "Research", active: false, model: "gemini-2.5-pro" },
+        {
+          name: "default",
+          display_name: "m1n1 Main",
+          bot_title: "Workstation Lead",
+          active: true,
+          model: "group/makima",
+          has_avatar: true,
+          description: "Primary macOS workstation coordinator",
+          soul: "Concise systems engineer. Verify before declaring completion.",
+        },
+        {
+          name: "research",
+          display_name: "Research",
+          bot_title: "Protocol Analyst",
+          active: false,
+          model: "gemini-2.5-pro",
+          has_avatar: true,
+          description: "Deep literature and protocol analysis profile",
+          soul: "Methodical researcher focused on citations and primary sources.",
+        },
       ],
+      profile_avatars: { ...MOCK_PROFILE_AVATARS.m1n1 },
       model_providers: [
         {
           slug: "sibyl",
@@ -233,8 +253,18 @@ export function createMockGateways(now: number): GatewayView[] {
       rooms_setup_ready: true,
       identity_words: ["echo", "frost", "granite", "harbor"],
       profiles: [
-        { name: "default", display_name: "Meari Win", active: true, model: "gpt-5" },
+        {
+          name: "default",
+          display_name: "Meari Win",
+          bot_title: "Windows Node",
+          active: true,
+          model: "gpt-5",
+          has_avatar: true,
+          description: "Windows RTX worker node",
+          soul: "Direct, fast verification on Windows runtime targets.",
+        },
       ],
+      profile_avatars: { ...MOCK_PROFILE_AVATARS.meari },
       model_providers: [
         {
           slug: "openai",
@@ -281,8 +311,18 @@ export function createMockGateways(now: number): GatewayView[] {
       rooms_setup_ready: true,
       identity_words: ["ivory", "jasper", "kestrel", "lumen"],
       profiles: [
-        { name: "default", display_name: "VPS Core", active: true, model: "claude-sonnet-4" },
+        {
+          name: "default",
+          display_name: "VPS Core",
+          bot_title: "Infrastructure Monitor",
+          active: true,
+          model: "claude-sonnet-4",
+          has_avatar: true,
+          description: "Cloud VPS ops and Honcho memory monitor",
+          soul: "Calm infrastructure guardian keeping remote services healthy.",
+        },
       ],
+      profile_avatars: { ...MOCK_PROFILE_AVATARS.btcvps },
       model_providers: [
         {
           slug: "anthropic",

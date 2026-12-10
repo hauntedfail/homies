@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useConduitCalls } from "../hooks/useConduitCalls";
 import { createCoreBridge, type CoreBridge } from "../ipc/bridge";
 import type {
   AppStateSnapshot,
@@ -14,6 +15,12 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>("all");
   const [gatewayFilterId, setGatewayFilterId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorTab, setInspectorTab] = useState<"info" | "activity">("info");
+  const [personaTarget, setPersonaTarget] = useState<{
+    gatewayId: string;
+    profile: string;
+  } | null>(null);
+  const [reasoningExpandedById, setReasoningExpandedById] = useState<Record<string, boolean>>({});
   const [gatewayManagerOpen, setGatewayManagerOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -26,6 +33,39 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
     subagentId: string;
     tail: unknown;
   } | null>(null);
+
+  const dispatch = useCallback(
+    async (command: CoreCommand): Promise<void> => {
+      try {
+        await bridge.dispatch(command);
+        if (command.command === "open_conversation") {
+          setReplyTarget(null);
+          setBannerError(null);
+        }
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : String(err));
+      }
+    },
+    [bridge],
+  );
+
+  const dispatchStrict = useCallback(
+    async (command: CoreCommand): Promise<void> => {
+      try {
+        await bridge.dispatch(command);
+        setBannerError(null);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        setBannerError(message);
+        throw err instanceof Error ? err : new Error(message);
+      }
+    },
+    [bridge],
+  );
+
+  const calls = useConduitCalls({ snapshot, dispatch });
+  const callEventHandlerRef = useRef(calls.handleCallEvent);
+  callEventHandlerRef.current = calls.handleCallEvent;
 
   useEffect(() => {
     let mounted = true;
@@ -50,6 +90,10 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
             setBannerError(ev.message);
           }
           break;
+        case "call_rings_received":
+        case "call_state_changed":
+          callEventHandlerRef.current(ev);
+          break;
       }
     });
 
@@ -67,21 +111,6 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
       unsub();
     };
   }, [bridge]);
-
-  const dispatch = useCallback(
-    async (command: CoreCommand): Promise<void> => {
-      try {
-        await bridge.dispatch(command);
-        if (command.command === "open_conversation") {
-          setReplyTarget(null);
-          setBannerError(null);
-        }
-      } catch (err) {
-        setBannerError(err instanceof Error ? err.message : String(err));
-      }
-    },
-    [bridge],
-  );
 
   const openChatWindow = useCallback(
     async (conversationId: string, title: string): Promise<void> => {
@@ -116,6 +145,13 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
     }
   }, [bridge]);
 
+  const toggleReasoningExpanded = useCallback((id: string, defaultOpen = false) => {
+    setReasoningExpandedById((prev) => {
+      const current = prev[id] ?? defaultOpen;
+      return { ...prev, [id]: !current };
+    });
+  }, []);
+
   return {
     bridge,
     snapshot,
@@ -125,6 +161,24 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
     setGatewayFilterId,
     inspectorOpen,
     setInspectorOpen,
+    inspectorTab,
+    setInspectorTab,
+    personaTarget,
+    setPersonaTarget,
+    reasoningExpandedById,
+    toggleReasoningExpanded,
+    rings: calls.rings,
+    incomingCall: calls.incomingCall,
+    outgoingCall: calls.outgoingCall,
+    activeCall: calls.activeCall,
+    callHistory: calls.callHistory,
+    requestCall: calls.requestCall,
+    cancelOutgoingCall: calls.cancelOutgoingCall,
+    acceptIncomingCall: calls.acceptIncomingCall,
+    declineIncomingCall: calls.declineIncomingCall,
+    endActiveCall: calls.endActiveCall,
+    toggleCallMute: calls.toggleCallMute,
+    toggleCallSpeaker: calls.toggleCallSpeaker,
     gatewayManagerOpen,
     setGatewayManagerOpen,
     newGroupOpen,
@@ -144,5 +198,6 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
     setWindowAlwaysOnTop,
     focusMainWindow,
     dispatch,
+    dispatchStrict,
   };
 }

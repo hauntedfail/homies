@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { renderApp } from "../test/renderApp";
 
 describe("Monochrome themes, icon-only tabs, and UX dismissal behavior", () => {
-  it("cycles through dark, black (OLED), and light themes and persists choice", async () => {
+  it("cycles through dark, black (OLED), glass, and light themes and persists choice", async () => {
     window.localStorage.removeItem("homies-theme");
     await renderApp();
 
@@ -16,7 +16,12 @@ describe("Monochrome themes, icon-only tabs, and UX dismissal behavior", () => {
     expect(document.documentElement.dataset.theme).toBe("black");
     expect(window.localStorage.getItem("homies-theme")).toBe("black");
 
-    // Black -> Light
+    // Black -> Glass (independent uncolored Liquid Glass theme)
+    fireEvent.click(themeBtn);
+    expect(document.documentElement.dataset.theme).toBe("glass");
+    expect(window.localStorage.getItem("homies-theme")).toBe("glass");
+
+    // Glass -> Light
     fireEvent.click(themeBtn);
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(window.localStorage.getItem("homies-theme")).toBe("light");

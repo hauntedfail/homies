@@ -41,6 +41,7 @@ function gatewayInitials(name: string): string {
 function themeLabel(theme: ThemeMode): string {
   if (theme === "light") return "Light";
   if (theme === "dark") return "Dark";
+  if (theme === "glass") return "Liquid Glass";
   return "Black (OLED)";
 }
 
@@ -61,7 +62,13 @@ export function GatewayRail({
   onDispatch,
 }: GatewayRailProps) {
   const ThemeIcon =
-    theme === "light" ? IconSun : theme === "dark" ? IconMoon : IconOled;
+    theme === "light"
+      ? IconSun
+      : theme === "dark"
+        ? IconMoon
+        : theme === "glass"
+          ? IconGlass
+          : IconOled;
 
   return (
     <aside
@@ -217,21 +224,21 @@ export function GatewayRail({
         {supportsLiquidGlass && (
           <button
             type="button"
-            className={renderMode === "native" ? "rail-icon-btn active" : "rail-icon-btn"}
-            data-glass-island={renderMode === "native" ? "active-rail-glass" : undefined}
-            data-glass-layer={renderMode === "native" ? "2" : undefined}
+            className={theme === "glass" ? "rail-icon-btn active" : "rail-icon-btn"}
+            data-glass-island={theme === "glass" ? "active-rail-glass" : undefined}
+            data-glass-layer={theme === "glass" ? "2" : undefined}
             data-glass-variant="pill"
             data-glass-interactive="true"
             title={
-              renderMode === "native"
-                ? "Native Liquid Glass: On"
-                : "Native Liquid Glass: Off"
+              theme === "glass" && renderMode === "native"
+                ? "Liquid Glass Theme: Active"
+                : "Switch to Liquid Glass Theme"
             }
             data-tooltip={
-              renderMode === "native" ? "Liquid Glass: On" : "Liquid Glass: Off"
+              theme === "glass" ? "Liquid Glass: On" : "Liquid Glass"
             }
-            aria-label="Toggle Native Liquid Glass"
-            aria-pressed={renderMode === "native"}
+            aria-label="Toggle Liquid Glass Theme"
+            aria-pressed={theme === "glass"}
             onClick={onToggleRenderMode}
           >
             <IconGlass size={18} />

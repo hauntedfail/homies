@@ -185,6 +185,60 @@ pub enum CoreCommand {
         gateway_id: String,
         subagent_id: String,
     },
+    UpdateProfilePersona {
+        gateway_id: String,
+        profile: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        display_name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        soul: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        avatar_data_url: Option<String>,
+        #[serde(default)]
+        clear_avatar: bool,
+    },
+    SteerSubagent {
+        gateway_id: String,
+        subagent_id: String,
+        message: String,
+    },
+    InterruptSubagent {
+        gateway_id: String,
+        subagent_id: String,
+    },
+    PollCallRings {
+        gateway_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<f64>,
+    },
+    AnswerConduitCall {
+        gateway_id: String,
+        call_id: String,
+        #[serde(default)]
+        session_ids: Vec<String>,
+        hold_s: u64,
+    },
+    DeclineConduitCall {
+        gateway_id: String,
+        call_id: String,
+        #[serde(default)]
+        session_ids: Vec<String>,
+        outcome: String,
+        title: String,
+        reason: String,
+        age_s: f64,
+    },
+    RequestConduitCall {
+        conversation_id: String,
+        reason: String,
+    },
+    TestConduitCall {
+        gateway_id: String,
+    },
 }
 
 /// Typed events emitted by `HomiesEngine` to Tauri IPC / frontend listeners.
@@ -209,5 +263,16 @@ pub enum CoreEvent {
     IndexSalvaged {
         path: String,
         reason: String,
+    },
+    CallRingsReceived {
+        gateway_id: String,
+        rings: Value,
+        now: f64,
+        paired: bool,
+    },
+    CallStateChanged {
+        gateway_id: String,
+        call_id: String,
+        state: String,
     },
 }

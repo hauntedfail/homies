@@ -1,17 +1,27 @@
 import type {
   AppStateSnapshot,
+  CallRing,
   CoreCommand,
   CoreEvent,
-  UnifiedConversationSummary,
   UnifiedMessage,
 } from "../types/core";
 import type { CoreBridge } from "./bridge";
 import { createInitialMockData } from "./mockData";
+import {
+  applyPersonaUpdate,
+  createDefaultCallRing,
+  createImportedYumekoGateway,
+  createMockDirectSummary,
+  createMockGroupSummary,
+  createOlderMockMessages,
+  createRegisteredGateway,
+} from "./mockHelpers";
 
 export class MockCoreBridge implements CoreBridge {
   private snapshot: AppStateSnapshot;
   private messagesByConv: Record<string, UnifiedMessage[]>;
   private listeners = new Set<(event: CoreEvent) => void>();
+  private pendingRingsByGateway: Record<string, CallRing[]> = {};
   public readonly dispatchedCommands: CoreCommand[] = [];
   private seq = 100;
 
@@ -39,6 +49,27 @@ export class MockCoreBridge implements CoreBridge {
     for (const listener of this.listeners) {
       listener(structuredClone(event));
     }
+  }
+
+  public queueSimulatedRing(gatewayId?: string, overrides?: Partial<CallRing>): CallRing {
+    const ring = createDefaultCallRing(this.snapshot, gatewayId, overrides);
+    const gwId = ring.gateway_id ?? "m1n1";
+    const list = this.pendingRingsByGateway[gwId] ?? [];
+    this.pendingRingsByGateway[gwId] = [...list.filter((r) => r.call_id !== ring.call_id), ring];
+    return ring;
+  }
+
+  public simulateIncomingCall(overrides?: Partial<CallRing>): CallRing {
+    const ring = this.queueSimulatedRing(overrides?.gateway_id ?? undefined, overrides);
+    const gwId = ring.gateway_id ?? "m1n1";
+    this.emit({
+      event: "call_rings_received",
+      gateway_id: gwId,
+      rings: [ring],
+      now: Math.floor(Date.now() / 1000),
+      paired: true,
+    });
+    return ring;
   }
 
   private emitState(): void {
@@ -72,31 +103,7 @@ export class MockCoreBridge implements CoreBridge {
         this.emitState();
         return;
       case "register_gateway": {
-        const gw = {
-          gateway_id: command.endpoint.id,
-          display_name: command.endpoint.display_name,
-          base_http_url: command.endpoint.base_http_url,
-          auth_mode: command.endpoint.auth_mode,
-          username: command.endpoint.username ?? null,
-          role_tag: command.endpoint.role_tag ?? null,
-          accent_color: command.endpoint.accent_color ?? "#3390EC",
-          cf_access_client_id: command.endpoint.cf_access_client_id ?? null,
-          enabled: command.endpoint.enabled,
-          connected: command.endpoint.enabled,
-          connecting: false,
-          server_version: "0.24.0",
-          authenticated_user: command.endpoint.username ?? "local",
-          conduit_plugin_available: true,
-          rooms_supported: true,
-          rooms_setup_ready: true,
-          identity_words: ["north", "oak", "pine", "quartz"],
-          profiles: [{ name: "default", display_name: command.endpoint.display_name, active: true }],
-          seatable_profiles: ["default"],
-          links: [],
-          direct_chat_count: 0,
-          group_count: 0,
-          waiting_count: 0,
-        };
+        const gw = createRegisteredGateway(command.endpoint);
         const idx = this.snapshot.gateways.findIndex((g) => g.gateway_id === gw.gateway_id);
         if (idx >= 0) this.snapshot.gateways[idx] = gw;
         else this.snapshot.gateways.push(gw);
@@ -139,32 +146,7 @@ export class MockCoreBridge implements CoreBridge {
         return;
       case "auto_import_local": {
         if (!this.snapshot.gateways.some((g) => g.gateway_id === "yumeko")) {
-          this.snapshot.gateways.push({
-            gateway_id: "yumeko",
-            display_name: "Yumeko",
-            base_http_url: "https://yumeko.haunted.fail",
-            auth_mode: "password",
-            username: "vvx",
-            role_tag: "Conduit.app",
-            accent_color: "#3390EC",
-            cf_access_client_id: null,
-            enabled: false,
-            connected: false,
-            connecting: false,
-            server_version: null,
-            authenticated_user: null,
-            conduit_plugin_available: false,
-            rooms_supported: false,
-            rooms_setup_ready: false,
-            identity_words: [],
-            profiles: [],
-            seatable_profiles: [],
-            links: [],
-            direct_chat_count: 0,
-            group_count: 0,
-            waiting_count: 0,
-            last_error: "Imported from Conduit.app — enter password or token to connect.",
-          });
+          this.snapshot.gateways.push(createImportedYumekoGateway());
         }
         this.emitState();
         return;
@@ -189,36 +171,35 @@ export class MockCoreBridge implements CoreBridge {
         this.snapshot.open_conversation_id = command.conversation_id;
         this.emitState();
         return;
+      case "load_more_messages": {
+        const existing = this.messagesByConv[command.conversation_id] ?? [];
+        const older = createOlderMockMessages(
+          command.conversation_id,
+          existing,
+          () => ++this.seq,
+        );
+        this.messagesByConv[command.conversation_id] = [...older, ...existing];
+        this.snapshot.open_has_more = false;
+        this.emitState();
+        return;
+      }
+      case "stop_conversation":
+        this.snapshot.conversations = this.snapshot.conversations.map((c) =>
+          c.id === command.conversation_id
+            ? { ...c, working: false, live_status_label: c.blocked ? "WAITING" : null }
+            : c,
+        );
+        if (this.snapshot.open_conversation_id === command.conversation_id) {
+          this.snapshot.open_streaming_thinking = "";
+          this.snapshot.open_streaming_text = "";
+        }
+        this.emitState();
+        return;
       case "create_direct_chat": {
-        const id = `dm:${command.gateway_id}:sess-${++this.seq}`;
-        const gw = this.snapshot.gateways.find((g) => g.gateway_id === command.gateway_id);
-        const conv: UnifiedConversationSummary = {
-          id,
-          kind: "direct",
-          title: command.title?.trim() || `${gw?.display_name ?? command.gateway_id} Chat`,
-          gateway_id: command.gateway_id,
-          gateway_labels: [gw?.display_name ?? command.gateway_id],
-          participating_gateway_ids: [command.gateway_id],
-          profile: command.profile ?? "default",
-          model: command.model ?? null,
-          reasoning_effort: command.reasoning_effort ?? null,
-          session_id: `sess-${this.seq}`,
-          is_own_fleet: true,
-          member_count: 1,
-          members: [],
-          working: false,
-          blocked: false,
-          last_message_preview: "New conversation",
-          last_message_date: Math.floor(Date.now() / 1000),
-          unread_count: 0,
-          waiting_count: 0,
-          is_pinned: false,
-          is_archived: false,
-          latest_seq: 0,
-        };
+        const conv = createMockDirectSummary(command, this.snapshot.gateways, ++this.seq);
         this.snapshot.conversations.unshift(conv);
-        this.messagesByConv[id] = [];
-        this.snapshot.open_conversation_id = id;
+        this.messagesByConv[conv.id] = [];
+        this.snapshot.open_conversation_id = conv.id;
         this.emitState();
         return;
       }
@@ -289,44 +270,10 @@ export class MockCoreBridge implements CoreBridge {
         this.emitState();
         return;
       case "create_group": {
-        const roomId = `conduit-grp-${++this.seq}`;
-        const convId = `room:${roomId}`;
-        const labels = Array.from(new Set(command.members.map((m) => m.gateway_id)));
-        const conv: UnifiedConversationSummary = {
-          id: convId,
-          kind: "group",
-          title: command.name,
-          gateway_id: command.host_gateway_id,
-          gateway_labels: labels,
-          participating_gateway_ids: labels,
-          room_id: roomId,
-          transport: "host_rpc",
-          is_own_fleet: Boolean(command.mark_own_fleet),
-          member_count: command.members.length,
-          members: command.members.map((m, i) => ({
-            member_id: `m-${i}`,
-            handle: m.handle,
-            display_name: m.display_name,
-            profile: m.profile,
-            gateway_id: m.gateway_id,
-            gateway_label: m.gateway_id,
-            is_host_member: m.gateway_id === command.host_gateway_id,
-            is_own_gateway: Boolean(command.mark_own_fleet),
-            status: "in",
-          })),
-          working: false,
-          blocked: false,
-          last_message_preview: "Group created",
-          last_message_date: Math.floor(Date.now() / 1000),
-          unread_count: 0,
-          waiting_count: 0,
-          is_pinned: false,
-          is_archived: false,
-          latest_seq: 0,
-        };
+        const { roomId, conv } = createMockGroupSummary(command, ++this.seq);
         this.snapshot.conversations.unshift(conv);
-        this.messagesByConv[convId] = [];
-        this.snapshot.open_conversation_id = convId;
+        this.messagesByConv[conv.id] = [];
+        this.snapshot.open_conversation_id = conv.id;
         this.snapshot.group_creation = {
           in_progress: false,
           step: "Ready",
@@ -375,6 +322,102 @@ export class MockCoreBridge implements CoreBridge {
           gateway_id: command.gateway_id,
           subagent_id: command.subagent_id,
           tail: { lines: ["Running clippy checks", "All targets clean"] },
+        });
+        return;
+      case "steer_subagent":
+        this.snapshot.open_subagents = this.snapshot.open_subagents.map((sub) =>
+          sub.id === command.subagent_id
+            ? { ...sub, status: "running", tail_preview: `Steered: ${command.message}` }
+            : sub,
+        );
+        this.emit({
+          event: "subagent_tail_received",
+          gateway_id: command.gateway_id,
+          subagent_id: command.subagent_id,
+          tail: { steered: command.message, status: "running" },
+        });
+        this.emit({
+          event: "toast_notice",
+          level: "info",
+          message: `Steered subagent ${command.subagent_id}`,
+        });
+        this.emitState();
+        return;
+      case "interrupt_subagent":
+        this.snapshot.open_subagents = this.snapshot.open_subagents.map((sub) =>
+          sub.id === command.subagent_id
+            ? { ...sub, status: "interrupted", tail_preview: "Interrupted by operator." }
+            : sub,
+        );
+        this.emit({
+          event: "toast_notice",
+          level: "info",
+          message: `Interrupted subagent ${command.subagent_id}`,
+        });
+        this.emitState();
+        return;
+      case "update_profile_persona":
+        this.snapshot.gateways = applyPersonaUpdate(this.snapshot.gateways, command);
+        this.emitState();
+        return;
+      case "poll_call_rings": {
+        const now = Math.floor(Date.now() / 1000);
+        const queued = this.pendingRingsByGateway[command.gateway_id] ?? [];
+        const rings =
+          typeof command.after === "number"
+            ? queued.filter((r) => (r.created_at ?? now) >= command.after!)
+            : queued;
+        this.emit({
+          event: "call_rings_received",
+          gateway_id: command.gateway_id,
+          rings,
+          now,
+          paired: true,
+        });
+        return;
+      }
+      case "answer_conduit_call":
+        this.pendingRingsByGateway[command.gateway_id] = (
+          this.pendingRingsByGateway[command.gateway_id] ?? []
+        ).filter((r) => r.call_id !== command.call_id);
+        this.emit({
+          event: "call_state_changed",
+          gateway_id: command.gateway_id,
+          call_id: command.call_id,
+          state: command.hold_s > 0 ? "active" : "ended",
+        });
+        return;
+      case "decline_conduit_call":
+        this.pendingRingsByGateway[command.gateway_id] = (
+          this.pendingRingsByGateway[command.gateway_id] ?? []
+        ).filter((r) => r.call_id !== command.call_id);
+        this.emit({
+          event: "call_state_changed",
+          gateway_id: command.gateway_id,
+          call_id: command.call_id,
+          state: command.outcome || "declined",
+        });
+        return;
+      case "request_conduit_call": {
+        const conv = this.snapshot.conversations.find((c) => c.id === command.conversation_id);
+        const gwId = conv?.gateway_id ?? this.snapshot.gateways[0]?.gateway_id ?? "m1n1";
+        this.emit({
+          event: "toast_notice",
+          level: "info",
+          message: `Calling ${conv?.title ?? gwId}`,
+        });
+        this.emit({
+          event: "call_state_changed",
+          gateway_id: gwId,
+          call_id: `req-${++this.seq}`,
+          state: "ringing",
+        });
+        return;
+      }
+      case "test_conduit_call":
+        this.simulateIncomingCall({
+          gateway_id: command.gateway_id,
+          reason: "Test Conduit ring",
         });
         return;
       default:

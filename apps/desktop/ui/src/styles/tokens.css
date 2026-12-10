@@ -387,6 +387,42 @@
   --poll-fill-chosen: transparent;
 }
 
+/* Web / non-native glass fallback: native mode gets its material from NSGlassEffectView,
+   while standard mode must supply neutral translucent surfaces itself. Keep the same
+   uncoloured glass system and avoid the "transparent box" failure. */
+:root[data-theme="glass"][data-render-mode="standard"] {
+  --bg-rail: rgba(14, 16, 22, 0.66);
+  --bg-sidebar: rgba(16, 19, 26, 0.58);
+  --bg-stage: rgba(18, 21, 28, 0.5);
+  --bg-console: rgba(17, 20, 27, 0.6);
+  --bg-composer-island: rgba(20, 23, 30, 0.74);
+  --bg-input: rgba(8, 10, 14, 0.38);
+  --bg-selected: rgba(226, 232, 244, 0.12);
+  --bg-hover: rgba(226, 232, 244, 0.06);
+  --bg-active-row: rgba(226, 232, 244, 0.09);
+  --bg-bubble-in: rgba(226, 232, 244, 0.085);
+  --bg-bubble-out: rgba(226, 232, 244, 0.16);
+  --bg-modal: rgba(17, 20, 27, 0.94);
+  --bg-popover: rgba(20, 23, 30, 0.92);
+  --fill-1: rgba(226, 232, 244, 0.035);
+  --fill-2: rgba(226, 232, 244, 0.06);
+  --fill-3: rgba(226, 232, 244, 0.1);
+  --inset: rgba(226, 232, 244, 0.05);
+  --scrim: rgba(0, 0, 0, 0.62);
+  --chrome-scrim: rgba(12, 14, 19, 0.72);
+  --chrome-scrim-soft: rgba(12, 14, 19, 0.24);
+  --chrome-solid: #0d0f14;
+}
+
+:root[data-theme="glass"][data-render-mode="standard"] .pane-rail,
+:root[data-theme="glass"][data-render-mode="standard"] .pane-sidebar,
+:root[data-theme="glass"][data-render-mode="standard"] .timeline-stage,
+:root[data-theme="glass"][data-render-mode="standard"] .pane-console,
+:root[data-theme="glass"][data-render-mode="standard"] .composer-island {
+  -webkit-backdrop-filter: blur(24px) saturate(1.06);
+  backdrop-filter: blur(24px) saturate(1.06);
+}
+
 :root[data-render-mode="native"],
 :root[data-render-mode="native"] *,
 :root[data-render-mode="native"] *::before,

@@ -1,174 +1,20 @@
-//! Typed HTTP wrappers for the `conduit_push` Hermes plugin API.
+//! Room setup, identities, invites, copies, approvals, and per-room choices.
 
 use std::collections::HashMap;
 
 use serde_json::{json, Value};
 
 use crate::auth::GatewayHttpClient;
-use crate::calls_api::{call_outcome_body, call_presence_body};
 use crate::conduit_types::{
-    ConduitCapabilities, ConduitLink, CreateLinkInviteResponse, DraftMemberInput, LinksResponse,
-    OwnBotsResponse, RoomApprovalItem, RoomCopy, RoomCopyLogResponse, RoomDraft, RoomInvite,
-    RoomsIdentity, RoomsSetupState, WaitingResponse,
+    ConduitLink, CreateLinkInviteResponse, DraftMemberInput, LinksResponse, OwnBotsResponse,
+    RoomApprovalItem, RoomCopy, RoomCopyLogResponse, RoomDraft, RoomInvite, RoomsIdentity,
+    RoomsSetupState,
 };
 use crate::error::Result;
 
-const BASE: &str = "/api/plugins/conduit_push";
+use super::{profile_query, query_refs, BASE};
 
 impl GatewayHttpClient {
-    /// Calls that went out or settled after `after` (the `now` of the previous answer).
-    pub async fn get_call_rings(&self, after: Option<f64>) -> Result<Value> {
-        let after = after.map(|value| value.to_string());
-        let query = after.as_deref().map(|value| ("after", value));
-        self.get_json(&format!("{BASE}/calls/rings"), query.as_slice())
-            .await
-    }
-
-    /// Mark the user as in a live call for `hold_s` more seconds; `0` releases it.
-    pub async fn put_call_presence(&self, hold_s: u64) -> Result<Value> {
-        self.put_json(
-            &format!("{BASE}/calls/presence"),
-            &[],
-            &call_presence_body(hold_s),
-        )
-        .await
-    }
-
-    /// Report that the user declined or missed call `call_id`, `age_s` seconds ago.
-    pub async fn post_call_outcome(
-        &self,
-        call_id: &str,
-        session_ids: &[String],
-        outcome: &str,
-        title: &str,
-        reason: &str,
-        age_s: f64,
-    ) -> Result<Value> {
-        let body = call_outcome_body(call_id, session_ids, outcome, title, reason, age_s)?;
-        self.post_json(&format!("{BASE}/calls/outcomes"), &[], &body)
-            .await
-    }
-
-    /// Ring a test call on the paired devices.
-    pub async fn post_call_test(&self) -> Result<Value> {
-        self.post_json(&format!("{BASE}/calls/test"), &[], &json!({}))
-            .await
-    }
-
-    pub async fn get_capabilities(&self) -> Result<ConduitCapabilities> {
-        self.get_json(&format!("{BASE}/capabilities"), &[]).await
-    }
-
-    /// Read one transcript page. `order` is `"latest"` (newest page, offset from the tail) or
-    /// `"oldest"`; `None` keeps the gateway default for an explicit limit (oldest first).
-    pub async fn post_history_page(
-        &self,
-        session_id: &str,
-        limit: u32,
-        offset: u32,
-        order: Option<&str>,
-    ) -> Result<Value> {
-        let mut body = json!({
-            "session_id": session_id,
-            "limit": limit,
-            "offset": offset,
-        });
-        if let Some(order) = order {
-            body["order"] = Value::String(order.to_string());
-        }
-        match self
-            .post_json::<Value, _>(&format!("{BASE}/sessions/history-page"), &[], &body)
-            .await
-        {
-            Ok(val) => Ok(val),
-            Err(_) => {
-                let lim_str = limit.to_string();
-                let off_str = offset.to_string();
-                let mut query = vec![("limit", lim_str.as_str()), ("offset", off_str.as_str())];
-                if let Some(order) = order {
-                    query.push(("order", order));
-                }
-                self.get_json(&format!("/api/sessions/{session_id}/messages"), &query)
-                    .await
-            }
-        }
-    }
-
-    pub async fn post_latest_preview(&self, session_ids: &[String]) -> Result<Value> {
-        let body = json!({ "ids": session_ids });
-        self.post_json(&format!("{BASE}/sessions/latest-preview"), &[], &body)
-            .await
-    }
-
-    pub async fn get_live_steps(&self, profile: Option<&str>) -> Result<Value> {
-        let query = profile_query("profile", profile);
-        let refs = query_refs(&query);
-        self.get_json(&format!("{BASE}/live-steps"), &refs).await
-    }
-
-    pub async fn get_waiting(&self, profile: Option<&str>) -> Result<WaitingResponse> {
-        let query = profile_query("profile", profile);
-        let refs = query_refs(&query);
-        self.get_json(&format!("{BASE}/waiting"), &refs).await
-    }
-
-    pub async fn answer_waiting_clarify(
-        &self,
-        request_id: &str,
-        question_id: &str,
-        answer: &str,
-    ) -> Result<Value> {
-        let body = json!({
-            "request_id": request_id,
-            "question_id": question_id,
-            "answer": answer,
-        });
-        self.post_json(&format!("{BASE}/waiting/answer"), &[], &body)
-            .await
-    }
-
-    pub async fn answer_waiting_approval(
-        &self,
-        session_id: &str,
-        choice: &str,
-        command_sha: Option<&str>,
-    ) -> Result<Value> {
-        let mut body = json!({
-            "session_id": session_id,
-            "choice": choice,
-        });
-        if let Some(sha) = command_sha {
-            body["command_sha"] = Value::String(sha.to_string());
-        }
-        self.post_json(&format!("{BASE}/waiting/approval"), &[], &body)
-            .await
-    }
-
-    /// Answer whatever Hermes waits on in a chat through the calls route: an
-    /// approval (`choice`), a clarify (`answer`), or a room wait. Unlike
-    /// `/waiting/approval` this is not limited to approvals whose notification
-    /// showed the command, so a desktop chat client can answer its own chat.
-    pub async fn answer_call_waiting(
-        &self,
-        session_id: &str,
-        choice: Option<&str>,
-        answer: Option<&str>,
-        reason: Option<&str>,
-    ) -> Result<Value> {
-        let mut body = json!({ "session_id": session_id });
-        if let Some(choice) = choice {
-            body["choice"] = Value::String(choice.to_string());
-        }
-        if let Some(answer) = answer {
-            body["answer"] = Value::String(answer.to_string());
-        }
-        if let Some(reason) = reason {
-            body["reason"] = Value::String(reason.to_string());
-        }
-        self.post_json(&format!("{BASE}/calls/waiting/answer"), &[], &body)
-            .await
-    }
-
     pub async fn get_rooms_setup(&self, profile: Option<&str>) -> Result<RoomsSetupState> {
         let query = profile_query("conduit_profile", profile);
         let refs = query_refs(&query);
@@ -444,19 +290,4 @@ impl GatewayHttpClient {
         self.put_json(&format!("{BASE}/rooms/choices"), &refs, &body)
             .await
     }
-}
-
-fn profile_query(key: &str, profile: Option<&str>) -> Vec<(String, String)> {
-    profile
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|p| vec![(key.to_string(), p.to_string())])
-        .unwrap_or_default()
-}
-
-fn query_refs(pairs: &[(String, String)]) -> Vec<(&str, &str)> {
-    pairs
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.as_str()))
-        .collect()
 }

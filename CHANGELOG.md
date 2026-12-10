@@ -4,6 +4,9 @@ All notable changes to Homies are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Brand mark redrawn in Apple's emoji language, iced out:** the face now uses a hue-shifting rim, crescent gloss cap, brown eyes and a teeth-band mouth with no outlines, wearing an eleven-link pavé chain and staggered silver signet rings with recessed crosses; the ring construction is documented in `docs/brand.md` with the reference photograph.
+
 ### Added
 - **Brand source and icon pipeline:** Tracked the Homies logo as `assets/brand/homies-logo.svg`, derived every desktop icon from it through `scripts/build-icons.sh` (`rsvg-convert` + `iconutil` + `magick`), documented the mark in `docs/brand.md`, and added the centered logo header to `README.md`.
 

@@ -67,7 +67,7 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
     const bridge = new MockCoreBridge();
     const { container } = await renderApp(bridge);
 
-    const sidebarHeader = container.querySelector(".pane-sidebar > .pane-header");
+    const sidebarHeader = container.querySelector(".pane-sidebar .pane-header");
     expect(sidebarHeader).toHaveAttribute("data-tauri-drag-region", "deep");
 
     const header = screen.getByTestId("timeline-header");
@@ -123,13 +123,14 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
     expect(shell.querySelectorAll(':scope > [data-glass-layer="1"]')).toHaveLength(1);
 
     const header = within(shell).getByTestId("timeline-header");
-    expect(header.parentElement).toBe(shell.firstElementChild);
-    expect(header.parentElement?.firstElementChild).toBe(header);
+    const stage = shell.firstElementChild as HTMLElement;
+    const chrome = stage?.querySelector(":scope > .timeline-chrome");
+    expect(chrome?.firstElementChild).toBe(header);
     fireEvent.mouseDown(header);
     expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
 
     expect(await readLayoutCss()).toMatch(
-      /:root\[data-macos-overlay="true"\] \.floating-chat-shell > \.timeline-stage > \.timeline-header\s*\{\s*padding-left:\s*var\(--rail-width\)/,
+      /:root\[data-macos-overlay="true"\] \.floating-chat-shell \.timeline-chrome\s*\{[^}]*padding-left:\s*var\(--rail-width\)/,
     );
   });
 

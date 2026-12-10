@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import type {
   CoreCommand,
   GatewayView,
@@ -18,6 +19,7 @@ import {
 } from "./StreamingSurfaces";
 import { ThinkingBubbles } from "./ThinkingBubbles";
 import { TimelineHeader } from "./TimelineHeader";
+import { useChromeHeight } from "../hooks/useChromeHeight";
 import { TimelineMessageRow } from "./TimelineMessageRow";
 
 const BURST_WINDOW_SECS = 120;
@@ -218,6 +220,7 @@ export function ChatTimeline({
     : [];
 
   const streamReasoningKey = `stream:${conversation?.id ?? "none"}`;
+  const { chromeRef, chromeHeight } = useChromeHeight<HTMLDivElement>();
 
   return (
     <section
@@ -227,70 +230,73 @@ export function ChatTimeline({
       data-glass-island="stage"
       data-glass-layer="1"
       data-glass-variant="stage"
+      style={{ "--timeline-chrome-height": `${chromeHeight}px` } as CSSProperties}
     >
-      <TimelineHeader
-        conversation={conversation}
-        gateways={gateways}
-        searchOpen={searchOpen}
-        inspectorOpen={inspectorOpen}
-        isFloatingWindow={isFloatingWindow}
-        alwaysOnTop={alwaysOnTop}
-        activityCount={activityCount}
-        onOpenSearch={onOpenSearch}
-        onCloseSearch={onCloseSearch}
-        onToggleInspector={onToggleInspector}
-        onOpenActivity={onOpenActivity}
-        onStartCall={onStartCall}
-        onToggleAlwaysOnTop={onToggleAlwaysOnTop}
-        onFocusMainWindow={onFocusMainWindow}
-        onPopOutChat={onPopOutChat}
-        onDispatch={onDispatch}
-      />
+      <div className="timeline-chrome" ref={chromeRef}>
+        <TimelineHeader
+          conversation={conversation}
+          gateways={gateways}
+          searchOpen={searchOpen}
+          inspectorOpen={inspectorOpen}
+          isFloatingWindow={isFloatingWindow}
+          alwaysOnTop={alwaysOnTop}
+          activityCount={activityCount}
+          onOpenSearch={onOpenSearch}
+          onCloseSearch={onCloseSearch}
+          onToggleInspector={onToggleInspector}
+          onOpenActivity={onOpenActivity}
+          onStartCall={onStartCall}
+          onToggleAlwaysOnTop={onToggleAlwaysOnTop}
+          onFocusMainWindow={onFocusMainWindow}
+          onPopOutChat={onPopOutChat}
+          onDispatch={onDispatch}
+        />
 
-      {bannerError && (
-        <div className="banner-alert" role="alert">
-          <span>{bannerError}</span>
-          <button type="button" className="btn-subtle-action" onClick={onDismissError}>
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {conversation?.subject_mismatch_notice && (
-        <div className="timeline-subbar" role="status">
-          <span className="status-tag warn">SUBJECT BRIDGE</span>
-          <span className="pane-subtitle" style={{ flex: 1 }}>
-            {conversation.subject_mismatch_notice}
-          </span>
-        </div>
-      )}
-
-      {conversation?.kind === "group" && conversation.members.length > 0 && (
-        <div className="timeline-subbar">
-          <div className="row-wrap" style={{ gap: 6 }}>
-            {conversation.members.map((m) => (
-              <span key={m.member_id} className="status-tag">
-                @{m.handle}
-                {m.gateway_label ? ` · ${m.gateway_label}` : ""}
-                {m.activity_status && m.activity_status !== "idle"
-                  ? ` (${m.activity_status})`
-                  : ""}
-              </span>
-            ))}
+        {bannerError && (
+          <div className="banner-alert" role="alert">
+            <span>{bannerError}</span>
+            <button type="button" className="btn-subtle-action" onClick={onDismissError}>
+              Dismiss
+            </button>
           </div>
-        </div>
-      )}
+        )}
 
-      <InChatSearchBar
-        open={searchOpen}
-        query={searchQuery}
-        matchCount={visibleMessages.length}
-        onChangeQuery={setSearchQuery}
-        onClose={() => {
-          setSearchQuery("");
-          onCloseSearch();
-        }}
-      />
+        {conversation?.subject_mismatch_notice && (
+          <div className="timeline-subbar" role="status">
+            <span className="status-tag warn">SUBJECT BRIDGE</span>
+            <span className="pane-subtitle" style={{ flex: 1 }}>
+              {conversation.subject_mismatch_notice}
+            </span>
+          </div>
+        )}
+
+        {conversation?.kind === "group" && conversation.members.length > 0 && (
+          <div className="timeline-subbar">
+            <div className="row-wrap" style={{ gap: 6 }}>
+              {conversation.members.map((m) => (
+                <span key={m.member_id} className="status-tag">
+                  @{m.handle}
+                  {m.gateway_label ? ` · ${m.gateway_label}` : ""}
+                  {m.activity_status && m.activity_status !== "idle"
+                    ? ` (${m.activity_status})`
+                    : ""}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <InChatSearchBar
+          open={searchOpen}
+          query={searchQuery}
+          matchCount={visibleMessages.length}
+          onChangeQuery={setSearchQuery}
+          onClose={() => {
+            setSearchQuery("");
+            onCloseSearch();
+          }}
+        />
+      </div>
 
       <div
         className="timeline-messages"
@@ -354,8 +360,18 @@ export function ChatTimeline({
       </div>
 
       <ThinkingBubbles
-        active={Boolean(conversation?.working)}
-        label={conversation?.live_status_label || "Thinking..."}
+        active={Boolean(
+          conversation?.working ||
+            conversation?.blocked ||
+            (conversation?.waiting_count ?? 0) > 0,
+        )}
+        label={
+          conversation?.blocked
+            ? "Waiting for approval"
+            : (conversation?.waiting_count ?? 0) > 0
+              ? "Waiting for you"
+              : conversation?.live_status_label || "Thinking..."
+        }
       />
 
       <ChatComposer

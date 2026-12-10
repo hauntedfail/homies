@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
 import type {
   CoreCommand,
   GatewayView,
@@ -11,6 +12,7 @@ import { IconPhone } from "./ActionIcons";
 import { Avatar } from "./Avatar";
 import { IconPin, IconPlus, IconPopOut, IconSearch, IconUsers } from "./Icons";
 import { TypingIndicator } from "./TypingIndicator";
+import { useChromeHeight } from "../hooks/useChromeHeight";
 
 interface ConversationSidebarProps {
   conversations: UnifiedConversationSummary[];
@@ -92,6 +94,8 @@ export function ConversationSidebar({
     ? displayGateways.find((g) => g.gateway_id === gatewayFilterId)
     : null;
 
+  const { chromeRef, chromeHeight } = useChromeHeight<HTMLDivElement>();
+
   return (
     <aside
       className="pane-sidebar"
@@ -99,60 +103,63 @@ export function ConversationSidebar({
       data-glass-island="sidebar"
       data-glass-layer="1"
       data-glass-variant="sidebar"
+      style={{ "--pane-chrome-height": `${chromeHeight}px` } as CSSProperties}
     >
-      <div className="pane-header" data-tauri-drag-region="deep">
-        <div className="sidebar-search-bar">
-          <div className="chat-search-wrap">
-            <IconSearch size={14} className="chat-search-icon" />
-            <input
-              aria-label="Search conversations"
-              className="input chat-search-input"
-              placeholder="Search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+      <div className="pane-chrome" ref={chromeRef}>
+        <div className="pane-header" data-tauri-drag-region="deep">
+          <div className="sidebar-search-bar">
+            <div className="chat-search-wrap">
+              <IconSearch size={14} className="chat-search-icon" />
+              <input
+                aria-label="Search conversations"
+                className="input chat-search-input"
+                placeholder="Search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              className="kbd-trigger"
+              title="Command Palette (Cmd+K)"
+              onClick={onOpenPalette}
+            >
+              ⌘K
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              title="New 1:1 Chat (Cmd+N)"
+              aria-label="New 1:1 Chat"
+              onClick={onOpenNewChat}
+            >
+              <IconPlus size={15} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              title="New Multiplayer Group (Cmd+Shift+N)"
+              aria-label="New Group"
+              onClick={onOpenNewGroup}
+            >
+              <IconUsers size={15} />
+            </button>
           </div>
-          <button
-            type="button"
-            className="kbd-trigger"
-            title="Command Palette (Cmd+K)"
-            onClick={onOpenPalette}
-          >
-            ⌘K
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            title="New 1:1 Chat (Cmd+N)"
-            aria-label="New 1:1 Chat"
-            onClick={onOpenNewChat}
-          >
-            <IconPlus size={15} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            title="New Multiplayer Group (Cmd+Shift+N)"
-            aria-label="New Group"
-            onClick={onOpenNewGroup}
-          >
-            <IconUsers size={15} />
-          </button>
         </div>
-      </div>
 
-      {activeFilterGw && (
-        <div className="timeline-subbar">
-          <span className="meta-text">Gateway: {activeFilterGw.display_name}</span>
-          <button
-            type="button"
-            className="btn-subtle-action"
-            onClick={onClearGatewayFilter}
-          >
-            Show All
-          </button>
-        </div>
-      )}
+        {activeFilterGw && (
+          <div className="timeline-subbar">
+            <span className="meta-text">Gateway: {activeFilterGw.display_name}</span>
+            <button
+              type="button"
+              className="btn-subtle-action"
+              onClick={onClearGatewayFilter}
+            >
+              Show All
+            </button>
+          </div>
+        )}
+      </div>
 
       <div className="chat-list-scroll" role="list" data-glass-clip="true">
         {filtered.map((conv) => {
@@ -222,8 +229,8 @@ export function ConversationSidebar({
                       ) : showWorking ? (
                         <TypingIndicator
                           active
-                          variant="row"
                           label={conv.live_status_label}
+                          variant="row"
                         />
                       ) : (
                         conv.last_message_preview || "No messages yet"

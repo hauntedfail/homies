@@ -60,7 +60,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 8px 10px;
+  padding: calc(var(--pane-chrome-height, 52px) + var(--rhythm-2)) 8px var(--rhythm-3);
   display: flex;
   flex-direction: column;
   gap: 2px;

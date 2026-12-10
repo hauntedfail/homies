@@ -1,6 +1,6 @@
 {
   "productName": "Homies",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "fail.haunted.homies",
   "build": {
     "beforeDevCommand": "pnpm --dir ui dev",

@@ -28,6 +28,18 @@ fn tauri_conf_enforces_strict_csp_narrow_asset_scope_and_valid_icons() {
     assert_eq!(conf["productName"].as_str(), Some("Homies"));
     assert_eq!(conf["identifier"].as_str(), Some("fail.haunted.homies"));
     assert_eq!(conf["app"]["macOSPrivateApi"].as_bool(), Some(true));
+    assert_eq!(
+        conf["app"]["windows"][0]["titleBarStyle"].as_str(),
+        Some("Overlay")
+    );
+    assert_eq!(
+        conf["app"]["windows"][0]["hiddenTitle"].as_bool(),
+        Some(true)
+    );
+    assert!(
+        conf["app"]["windows"][0]["trafficLightPosition"]["x"].is_number(),
+        "trafficLightPosition.x must be configured for macOS overlay titlebar"
+    );
 
     let csp = conf["app"]["security"]["csp"]
         .as_str()
@@ -143,6 +155,7 @@ fn default_capability_targets_main_window_only() {
     assert!(permissions.contains(&"core:default"));
     assert!(permissions.contains(&"core:event:default"));
     assert!(permissions.contains(&"core:window:default"));
+    assert!(permissions.contains(&"core:window:allow-start-dragging"));
 }
 
 #[test]
@@ -231,4 +244,17 @@ async fn offline_runtime_handles_snapshot_passcode_lock_and_exit() {
         .await
         .expect("unlock succeeds");
     assert!(!runtime.snapshot().await.locked);
+}
+
+#[test]
+fn cargo_toml_enables_custom_protocol_by_default() {
+    let manifest = fs::read_to_string(crate_dir().join("Cargo.toml")).expect("read Cargo.toml");
+    assert!(
+        manifest.contains("default = [\"custom-protocol\"]"),
+        "default features must enable custom-protocol so standalone builds embed UI dist"
+    );
+    assert!(
+        manifest.contains("custom-protocol = [\"tauri/custom-protocol\"]"),
+        "custom-protocol feature must forward tauri/custom-protocol"
+    );
 }

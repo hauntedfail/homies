@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 description = "Hardened Tauri v2 desktop shell for Homies (Unified Multi-Gateway Hermes Conduit Wrapper)."
 
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
 [lib]
 name = "homies_desktop"
 
@@ -29,3 +33,27 @@ window-vibrancy = "0.8.1"
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "objc2-core-foundation",
+  "objc2-quartz-core",
+  "NSAppearance",
+  "NSApplication",
+  "NSColor",
+  "NSGlassEffectView",
+  "NSResponder",
+  "NSUserInterfaceItemIdentification",
+  "NSView",
+  "NSWindow",
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSArray",
+  "NSGeometry",
+  "NSString",
+  "NSThread",
+] }

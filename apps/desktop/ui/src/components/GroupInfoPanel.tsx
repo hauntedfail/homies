@@ -4,6 +4,8 @@ import type {
   GatewayView,
   UnifiedConversationSummary,
 } from "../types/core";
+import { resolveConversationAvatar, resolveProfileAvatar } from "../utils/avatars";
+import { Avatar } from "./Avatar";
 
 interface GroupInfoPanelProps {
   conversation: UnifiedConversationSummary;
@@ -31,21 +33,33 @@ export function GroupInfoPanel({
 
   const roomId = conversation.room_id ?? "";
   const isHost = conversation.transport === "host_rpc";
+  const groupAvatar = resolveConversationAvatar(conversation, gateways);
 
   return (
     <div className="console-scroll">
       <div className="agent-section first">
         <span className="section-heading">Group Overview</span>
         <div className="agent-card">
-          <div className="row-between">
-            <strong>{conversation.title}</strong>
-            <span className="status-tag accent">
-              {isHost ? "HOST RPC" : "BRIDGE COPY"}
-            </span>
+          <div className="row" style={{ gap: 10 }}>
+            <Avatar
+              name={conversation.title}
+              seed={conversation.room_id || conversation.id}
+              size="md"
+              variant="group"
+              memberAvatars={groupAvatar.memberAvatars}
+            />
+            <div className="stack" style={{ gap: 2, minWidth: 0, flex: 1 }}>
+              <div className="row-between">
+                <strong>{conversation.title}</strong>
+                <span className="status-tag accent">
+                  {isHost ? "HOST RPC" : "BRIDGE COPY"}
+                </span>
+              </div>
+              <span className="meta-text">
+                Room ID: {roomId} · {conversation.is_own_fleet ? "Own Fleet" : "Cross-Owner"}
+              </span>
+            </div>
           </div>
-          <span className="meta-text">
-            Room ID: {roomId} · {conversation.is_own_fleet ? "Own Fleet" : "Cross-Owner"}
-          </span>
           <div className="row-wrap">
             {conversation.gateway_labels.map((g) => (
               <span key={g} className="status-tag">
@@ -86,16 +100,32 @@ export function GroupInfoPanel({
         </span>
         {conversation.members.map((m) => {
           const editing = editingMember === m.member_id;
+          const memberAvatar = resolveProfileAvatar(gateways, m.gateway_id, m.profile);
           return (
             <div key={m.member_id} className="agent-card">
               <div className="row-between">
-                <div className="stack" style={{ gap: 2 }}>
-                  <strong>
-                    {m.display_name} (@{m.handle})
-                  </strong>
-                  <span className="meta-text">
-                    {m.gateway_label ?? "Remote"} · {m.profile ?? "default"}
-                  </span>
+                <div className="row" style={{ gap: 8, minWidth: 0 }}>
+                  <Avatar
+                    src={memberAvatar}
+                    name={m.display_name}
+                    seed={`${m.gateway_id ?? "peer"}:${m.profile ?? m.handle}`}
+                    size="sm"
+                    presence={
+                      m.activity_status === "waiting"
+                        ? "waiting"
+                        : m.activity_status && m.activity_status !== "idle"
+                          ? "working"
+                          : "none"
+                    }
+                  />
+                  <div className="stack" style={{ gap: 2, minWidth: 0 }}>
+                    <strong>
+                      {m.display_name} (@{m.handle})
+                    </strong>
+                    <span className="meta-text">
+                      {m.gateway_label ?? "Remote"} · {m.profile ?? "default"}
+                    </span>
+                  </div>
                 </div>
                 <div className="row" style={{ gap: 4 }}>
                   <span className="status-tag">

@@ -4,6 +4,11 @@ use std::fmt;
 
 use crate::dto_commands::CoreCommand;
 
+/// Reports only the byte length of optional private text so its content never reaches logs.
+fn opt_len(value: &Option<String>) -> Option<usize> {
+    value.as_ref().map(String::len)
+}
+
 impl fmt::Debug for CoreCommand {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -249,6 +254,91 @@ impl fmt::Debug for CoreCommand {
                 .debug_struct("TailSubagent")
                 .field("gateway_id", gateway_id)
                 .field("subagent_id", subagent_id)
+                .finish(),
+            Self::UpdateProfilePersona {
+                gateway_id,
+                profile,
+                display_name,
+                description,
+                soul,
+                title,
+                avatar_data_url,
+                clear_avatar,
+            } => f
+                .debug_struct("UpdateProfilePersona")
+                .field("gateway_id", gateway_id)
+                .field("profile", profile)
+                .field("display_name", display_name)
+                .field("description_len", &opt_len(description))
+                .field("soul_len", &opt_len(soul))
+                .field("title", title)
+                .field("avatar_data_url_len", &opt_len(avatar_data_url))
+                .field("clear_avatar", clear_avatar)
+                .finish(),
+            Self::SteerSubagent {
+                gateway_id,
+                subagent_id,
+                message,
+            } => f
+                .debug_struct("SteerSubagent")
+                .field("gateway_id", gateway_id)
+                .field("subagent_id", subagent_id)
+                .field("message_len", &message.len())
+                .finish(),
+            Self::InterruptSubagent {
+                gateway_id,
+                subagent_id,
+            } => f
+                .debug_struct("InterruptSubagent")
+                .field("gateway_id", gateway_id)
+                .field("subagent_id", subagent_id)
+                .finish(),
+            Self::PollCallRings { gateway_id, after } => f
+                .debug_struct("PollCallRings")
+                .field("gateway_id", gateway_id)
+                .field("after", after)
+                .finish(),
+            Self::AnswerConduitCall {
+                gateway_id,
+                call_id,
+                session_ids,
+                hold_s,
+            } => f
+                .debug_struct("AnswerConduitCall")
+                .field("gateway_id", gateway_id)
+                .field("call_id", call_id)
+                .field("session_count", &session_ids.len())
+                .field("hold_s", hold_s)
+                .finish(),
+            Self::DeclineConduitCall {
+                gateway_id,
+                call_id,
+                session_ids,
+                outcome,
+                title,
+                reason,
+                age_s,
+            } => f
+                .debug_struct("DeclineConduitCall")
+                .field("gateway_id", gateway_id)
+                .field("call_id", call_id)
+                .field("session_count", &session_ids.len())
+                .field("outcome", outcome)
+                .field("title_len", &title.len())
+                .field("reason_len", &reason.len())
+                .field("age_s", age_s)
+                .finish(),
+            Self::RequestConduitCall {
+                conversation_id,
+                reason,
+            } => f
+                .debug_struct("RequestConduitCall")
+                .field("conversation_id", conversation_id)
+                .field("reason_len", &reason.len())
+                .finish(),
+            Self::TestConduitCall { gateway_id } => f
+                .debug_struct("TestConduitCall")
+                .field("gateway_id", gateway_id)
                 .finish(),
         }
     }

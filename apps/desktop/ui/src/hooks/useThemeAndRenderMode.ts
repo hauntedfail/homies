@@ -5,7 +5,7 @@ const THEME_STORAGE_KEY = "homies-theme";
 const RENDER_MODE_STORAGE_KEY = "homies-render-mode";
 
 function parseTheme(raw: string | null | undefined): ThemeMode | null {
-  if (raw === "light" || raw === "dark" || raw === "black") return raw;
+  if (raw === "light" || raw === "dark" || raw === "black" || raw === "glass") return raw;
   return null;
 }
 
@@ -61,9 +61,15 @@ export function useThemeAndRenderMode(bridge: CoreBridge) {
         } else {
           delete document.documentElement.dataset.macosOverlay;
         }
-        const stored = readStoredRenderMode();
-        if (!stored) {
-          setRenderMode(caps.native_mode_default ? "native" : "standard");
+        const storedTheme = parseTheme(window.localStorage.getItem(THEME_STORAGE_KEY));
+        if (!storedTheme && caps.native_mode_default && mac && caps.supports_liquid_glass) {
+          setTheme("glass");
+          setRenderMode("native");
+        } else {
+          const stored = readStoredRenderMode();
+          if (!stored) {
+            setRenderMode(caps.native_mode_default && theme === "glass" ? "native" : "standard");
+          }
         }
       })
       .catch(() => {
@@ -73,7 +79,7 @@ export function useThemeAndRenderMode(bridge: CoreBridge) {
     return () => {
       active = false;
     };
-  }, [bridge]);
+  }, [bridge, theme]);
 
   useEffect(() => {
     let active = true;
@@ -103,7 +109,13 @@ export function useThemeAndRenderMode(bridge: CoreBridge) {
       active = false;
       window.removeEventListener("focus", refreshGlassEnv);
     };
-  }, [bridge]);
+  }, [bridge, theme]);
+
+  useEffect(() => {
+    const nextRenderMode: RenderMode =
+      theme === "glass" && supportsLiquidGlass ? "native" : "standard";
+    setRenderMode(nextRenderMode);
+  }, [theme, supportsLiquidGlass]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -125,14 +137,21 @@ export function useThemeAndRenderMode(bridge: CoreBridge) {
   }, [renderMode]);
 
   const cycleTheme = useCallback(() => {
-    setTheme((prev) =>
-      prev === "light" ? "dark" : prev === "dark" ? "black" : "light",
-    );
-  }, []);
+    setTheme((prev) => {
+      if (prev === "light") return "dark";
+      if (prev === "dark") return "black";
+      if (prev === "black") return "glass";
+      return "light";
+    });
+  }, [supportsLiquidGlass]);
 
   const toggleRenderMode = useCallback(() => {
-    setRenderMode((prev) => (prev === "native" ? "standard" : "native"));
-  }, []);
+    if (!supportsLiquidGlass) {
+      setRenderMode("standard");
+      return;
+    }
+    setTheme((prev) => (prev === "glass" ? "dark" : "glass"));
+  }, [supportsLiquidGlass]);
 
   return {
     theme,

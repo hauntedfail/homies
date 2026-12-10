@@ -262,6 +262,7 @@ impl HomiesEngine {
                     http,
                     ws,
                     ws_task,
+                    sync_lock: Default::default(),
                     display_name: endpoint.display_name.clone(),
                 },
             );

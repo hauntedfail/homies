@@ -4,12 +4,16 @@ import type {
   SubagentInfo,
   UnifiedConversationSummary,
 } from "../types/core";
+import { resolveProfileAvatar } from "../utils/avatars";
+import { IconEdit } from "./ActionIcons";
+import { Avatar } from "./Avatar";
 
 interface DirectInspectorPanelProps {
   conversation: UnifiedConversationSummary;
   gateway: GatewayView | null;
   subagents: SubagentInfo[];
   subagentTail: { gatewayId: string; subagentId: string; tail: unknown } | null;
+  onEditPersona?: (gatewayId: string, profile: string) => void;
   onDispatch: (command: CoreCommand) => Promise<void>;
 }
 
@@ -18,11 +22,63 @@ export function DirectInspectorPanel({
   gateway,
   subagents,
   subagentTail,
+  onEditPersona,
   onDispatch,
 }: DirectInspectorPanelProps) {
+  const profileName = conversation.profile ?? "default";
+  const profileInfo = gateway?.profiles.find((p) => p.name === profileName) ?? null;
+  const avatarSrc = resolveProfileAvatar(
+    gateway ? [gateway] : [],
+    conversation.gateway_id,
+    profileName,
+  );
+
   return (
     <div className="console-scroll">
       <div className="agent-section first">
+        <span className="section-heading">Agent Profile</span>
+        <div className="agent-card">
+          <div className="row" style={{ gap: 10 }}>
+            <Avatar
+              src={avatarSrc}
+              name={profileInfo?.display_name ?? conversation.title}
+              seed={`${conversation.gateway_id}:${profileName}`}
+              size="lg"
+              presence={
+                conversation.working
+                  ? "working"
+                  : conversation.blocked
+                    ? "waiting"
+                    : gateway?.connected
+                      ? "online"
+                      : "offline"
+              }
+            />
+            <div className="stack" style={{ gap: 2, minWidth: 0, flex: 1 }}>
+              <strong>{profileInfo?.display_name ?? conversation.title}</strong>
+              <span className="meta-text">
+                {gateway?.display_name ?? conversation.gateway_id} · {profileName}
+                {profileInfo?.bot_title ? ` · ${profileInfo.bot_title}` : ""}
+              </span>
+              {profileInfo?.description && (
+                <span className="pane-subtitle">{profileInfo.description}</span>
+              )}
+            </div>
+          </div>
+          {onEditPersona && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => onEditPersona(conversation.gateway_id, profileName)}
+            >
+              <IconEdit size={13} />
+              <span>Edit Persona</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="agent-section">
         <span className="section-heading">Session Details</span>
         <div className="agent-card">
           <div className="row-between">

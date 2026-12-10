@@ -192,8 +192,27 @@ pub struct ProfileInfo {
     pub active: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub has_avatar: bool,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_meta: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_meta_revisions: Option<Value>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+/// Treat an explicit JSON `null` like a missing field.
+fn null_as_default<'de, D, T>(deserializer: D) -> std::result::Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
 /// Cursor-paginated transcript slice returned by `session.transcript`.

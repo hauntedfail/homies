@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GatewayView, UnifiedConversationSummary } from "../types/core";
+import { resolveConversationAvatar } from "../utils/avatars";
+import { Avatar } from "./Avatar";
 import { IconCheck, IconChevronDown, IconSearch, IconSparkModel } from "./Icons";
 
 interface ComposerControlsProps {
@@ -199,6 +201,8 @@ export function ComposerControls({
     }, new Map<string, { name: string; items: CatalogEntry[] }>()),
   );
 
+  const activeAvatar = resolveConversationAvatar(conversation, gateway ? [gateway] : []);
+
   return (
     <div ref={sheetRef} className="composer-controls-wrap">
       <button
@@ -210,7 +214,16 @@ export function ComposerControls({
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
       >
-        <IconSparkModel size={12} />
+        {activeAvatar.src ? (
+          <Avatar
+            src={activeAvatar.src}
+            name={activeAvatar.name}
+            seed={activeAvatar.seed}
+            size="xs"
+          />
+        ) : (
+          <IconSparkModel size={12} />
+        )}
         <span className="composer-trigger-model">{shortModelName(effectiveModel)}</span>
         {supportsReasoning && (
           <>
@@ -234,9 +247,17 @@ export function ComposerControls({
           data-glass-variant="overlay"
         >
           <div className="composer-sheet-head">
-            <span className="composer-sheet-title">
-              {gateway?.display_name ?? conversation.gateway_id}
-            </span>
+            <div className="row" style={{ gap: 7, minWidth: 0 }}>
+              <Avatar
+                src={activeAvatar.src}
+                name={activeAvatar.name}
+                seed={activeAvatar.seed}
+                size="xs"
+              />
+              <span className="composer-sheet-title">
+                {gateway?.display_name ?? conversation.gateway_id}
+              </span>
+            </div>
             <span className="composer-sheet-meta">
               {effectiveProvider || "gateway default"}
             </span>

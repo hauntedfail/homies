@@ -142,7 +142,18 @@ export function createInitialMockData(): MockDataBundle {
     open_streaming_text: "",
     open_tool_events: [],
     open_subagents: [
-      { id: "sub-1", role: "Protocol Reviewer", status: "running", model: "claude-sonnet-4" },
+      {
+        id: "sub-1",
+        name: "protocol-reviewer",
+        role: "Protocol Reviewer",
+        status: "running",
+        session_id: "sess-sub-1",
+        model: "claude-sonnet-4",
+        gateway_id: "m1n1",
+        profile: "research",
+        tail_preview: "Inspecting hermes-gateway-v1 framing and JSON-RPC schemas...",
+        started_at: now - 45,
+      },
     ],
     waiting_items: [
       {

@@ -1,0 +1,288 @@
+/* Inspector Tabs, Activity Panel, Conduit Calls & Persona Editor */
+
+.inspector-tab-bar {
+  padding: 8px 12px 4px;
+  border-bottom: 1px solid var(--separator);
+  flex-shrink: 0;
+}
+
+.activity-card {
+  gap: 8px;
+}
+
+.activity-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-tail-preview {
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--inset);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  max-height: 76px;
+  overflow: hidden;
+}
+
+.activity-focus-sheet {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--radius-card);
+  background: var(--bg-popover);
+  border: 1px solid var(--separator-strong);
+  box-shadow: var(--island-specular), var(--shadow-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Conduit-Style Incoming Call Sheet & Floating Active Call HUD */
+.call-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: var(--scrim);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.call-sheet-card {
+  width: min(380px, 92vw);
+  min-height: min(500px, 84vh);
+  padding: 32px 26px;
+  border-radius: 26px;
+  background: var(--bg-modal);
+  border: 1px solid var(--separator-strong);
+  box-shadow: var(--island-specular), var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  gap: 20px;
+}
+
+.call-sheet-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.call-avatar-halo {
+  padding: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--border-control);
+  box-shadow: 0 0 0 10px rgba(120, 145, 190, 0.06);
+}
+
+.call-sheet-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.call-sheet-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.call-sheet-meta {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.call-sheet-reason {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  max-width: 280px;
+}
+
+.call-sheet-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 44px;
+}
+
+.call-action-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.call-circle-btn {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 1px solid var(--separator-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+  box-shadow: var(--island-specular), var(--shadow-popover);
+  transition: transform 140ms ease, background 140ms ease;
+}
+
+.call-circle-btn:hover {
+  transform: scale(1.04);
+}
+
+.call-circle-btn.accept {
+  background: rgba(52, 211, 153, 0.24);
+  border-color: rgba(52, 211, 153, 0.52);
+}
+
+.call-circle-btn.decline {
+  background: rgba(248, 113, 113, 0.24);
+  border-color: rgba(248, 113, 113, 0.52);
+}
+
+.call-action-label {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-secondary);
+}
+
+.call-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  padding: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+.call-hud-stage {
+  width: min(400px, 92vw);
+  min-height: min(560px, 86vh);
+  padding: 32px 26px;
+  border-radius: 28px;
+  background: var(--bg-modal);
+  border: 1px solid var(--separator-strong);
+  box-shadow: var(--island-specular), var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  gap: 20px;
+}
+
+.call-hud-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.call-hud-timer {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  color: var(--ok);
+  font-variant-numeric: tabular-nums;
+}
+
+.call-hud-timer-pending {
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+}
+
+.call-hud-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+}
+
+.call-hud-btn {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1px solid var(--border-control);
+  background: var(--fill-2);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--island-specular);
+  transition: transform 140ms ease, background 140ms ease;
+}
+
+.call-hud-btn:hover {
+  transform: scale(1.04);
+}
+
+.call-hud-btn.active {
+  border-color: var(--separator-strong);
+  background: var(--fill-3);
+}
+
+.call-hud-btn.end {
+  background: rgba(248, 113, 113, 0.24);
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+.call-hud.outgoing .call-hud-stage {
+  border-color: var(--accent-border);
+}
+
+.call-avatar-pulse {
+  animation: call-avatar-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes call-avatar-pulse {
+  0%, 100% { box-shadow: 0 0 0 10px rgba(120, 145, 190, 0.06); }
+  50% { box-shadow: 0 0 0 18px rgba(120, 145, 190, 0.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .call-avatar-pulse { animation: none; }
+  .call-hud-btn { transition: none; }
+}
+
+/* Persona Editor Modal */
+.persona-modal {
+  width: min(460px, 92vw);
+}
+
+.persona-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.persona-upload-label {
+  width: fit-content;
+  cursor: pointer;
+}

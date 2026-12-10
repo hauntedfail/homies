@@ -1,5 +1,5 @@
-import { fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MockCoreBridge } from "../ipc/mockBridge";
 import { renderApp } from "../test/renderApp";
 
@@ -32,10 +32,37 @@ async function readAllCssFiles(): Promise<{ name: string; content: string }[]> {
     }));
 }
 
+class MacGlassMockBridge extends MockCoreBridge {
+  public readonly appearanceCalls: string[] = [];
+
+  async getPlatformCapabilities() {
+    return { os: "macos", supports_liquid_glass: true, native_mode_default: true };
+  }
+
+  async setWindowAppearance(theme: "light" | "dark" | "black" | "glass") {
+    this.appearanceCalls.push(theme);
+  }
+}
+
+class StandardPlatformMockBridge extends MockCoreBridge {
+  async getPlatformCapabilities() {
+    return { os: "linux", supports_liquid_glass: false, native_mode_default: false };
+  }
+}
+
+afterEach(() => {
+  cleanup();
+  delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.renderMode;
+  delete document.documentElement.dataset.macosOverlay;
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
+
 describe("Liquid Glass & Zero-Fill Invariants", () => {
   it("contains zero pure white fills across all stylesheets", async () => {
     const files = await readAllCssFiles();
-    expect(files.length).toBeGreaterThanOrEqual(8);
+    expect(files.length).toBeGreaterThanOrEqual(10);
     const pureWhiteRegex = /#fff\b|#ffffff\b|rgba?\(\s*255\s*,\s*255\s*,\s*255\b/i;
     for (const file of files) {
       expect(file.content.length, `${file.name} should be non-empty`).toBeGreaterThan(20);
@@ -43,14 +70,19 @@ describe("Liquid Glass & Zero-Fill Invariants", () => {
     }
   });
 
-  it("forces transparent surface variables and disables CSS backdrop-filter in native mode", async () => {
+  it("uses a single uncolored glass theme block without per-theme native duplicates", async () => {
     const files = await readAllCssFiles();
     const tokens = files.find((f) => f.name === "tokens.css")?.content ?? "";
-    const nativeBlockMatch = tokens.match(
-      /:root\[data-render-mode="native"\][^{]*\{([\s\S]*?)\}/,
+
+    expect(tokens).not.toMatch(/:root\[data-theme="light"\]\[data-render-mode="native"\]/);
+    expect(tokens).not.toMatch(/:root\[data-theme="dark"\]\[data-render-mode="native"\]/);
+    expect(tokens).not.toMatch(/:root\[data-theme="black"\]\[data-render-mode="native"\]/);
+
+    const glassBlockMatch = tokens.match(
+      /:root\[data-theme="glass"\],\s*:root\[data-render-mode="native"\]\s*\{([\s\S]*?)\}/,
     );
-    expect(nativeBlockMatch, "native render-mode token override block missing").not.toBeNull();
-    const block = nativeBlockMatch?.[1] ?? "";
+    expect(glassBlockMatch, "single unified glass/native token block missing").not.toBeNull();
+    const block = glassBlockMatch?.[1] ?? "";
     for (const tokenName of [
       "--bg-window",
       "--window-bed",
@@ -77,6 +109,53 @@ describe("Liquid Glass & Zero-Fill Invariants", () => {
     );
   });
 
+  it("cycles light -> dark -> black -> glass -> light on macOS and falls back on non-glass platforms", async () => {
+    window.localStorage.setItem("homies-theme", "light");
+    const macBridge = new MacGlassMockBridge();
+    await renderApp(macBridge);
+
+    await screen.findByLabelText("Toggle Liquid Glass Theme");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset.renderMode).toBe("standard");
+
+    const cycleBtn = () => screen.getByLabelText(/^Theme: /);
+    fireEvent.click(cycleBtn());
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.dataset.renderMode).toBe("standard");
+
+    fireEvent.click(cycleBtn());
+    expect(document.documentElement.dataset.theme).toBe("black");
+    expect(document.documentElement.dataset.renderMode).toBe("standard");
+
+    fireEvent.click(cycleBtn());
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe("glass");
+      expect(document.documentElement.dataset.renderMode).toBe("native");
+    });
+    expect(macBridge.appearanceCalls).toContain("glass");
+
+    fireEvent.click(cycleBtn());
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe("light");
+      expect(document.documentElement.dataset.renderMode).toBe("standard");
+    });
+
+    cleanup();
+    delete document.documentElement.dataset.theme;
+    delete document.documentElement.dataset.renderMode;
+    window.localStorage.setItem("homies-theme", "glass");
+    const stdBridge = new StandardPlatformMockBridge();
+    await renderApp(stdBridge);
+
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe("glass");
+      expect(document.documentElement.dataset.renderMode).toBe("standard");
+    });
+    expect(screen.queryByLabelText("Toggle Liquid Glass Theme")).toBeNull();
+    fireEvent.click(screen.getByLabelText(/^Theme: /));
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
   it("uses zero background color on selected chat rows, rail tabs, and composer selections", async () => {
     const files = await readAllCssFiles();
     const cssAll = files.map((f) => f.content).join("\n");
@@ -97,10 +176,15 @@ describe("Liquid Glass & Zero-Fill Invariants", () => {
     }
   });
 
-  it("mounts stacked Layer 1..3 glass islands in native mode and isolates per-gateway model catalogs", async () => {
-    document.documentElement.dataset.renderMode = "native";
-    const bridge = new MockCoreBridge();
+  it("mounts stacked Layer 1..3 glass islands in glass theme and isolates per-gateway model catalogs", async () => {
+    window.localStorage.setItem("homies-theme", "glass");
+    const bridge = new MacGlassMockBridge();
     const { container } = await renderApp(bridge);
+
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe("glass");
+      expect(document.documentElement.dataset.renderMode).toBe("native");
+    });
 
     const layer1Islands = container.querySelectorAll('[data-glass-layer="1"]');
     expect(layer1Islands.length).toBeGreaterThanOrEqual(4);
@@ -126,6 +210,5 @@ describe("Liquid Glass & Zero-Fill Invariants", () => {
     const vpsSheet = await screen.findByRole("dialog", { name: "Gateway model and reasoning selector" });
     expect(within(vpsSheet).getByText("qwen3-32b")).toBeInTheDocument();
     expect(within(vpsSheet).queryByText("group/makima")).toBeNull();
-    delete document.documentElement.dataset.renderMode;
   });
 });

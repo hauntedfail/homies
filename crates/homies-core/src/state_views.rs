@@ -47,6 +47,7 @@ pub(crate) fn build_gateway_view(
         rooms_setup_ready: rt.is_some_and(|g| g.rooms_setup_ready),
         identity_words: rt.map(|g| g.identity_words.clone()).unwrap_or_default(),
         profiles: rt.map(|g| g.profiles.clone()).unwrap_or_default(),
+        profile_avatars: rt.map(|g| g.profile_avatars.clone()).unwrap_or_default(),
         model_providers: rt.map(|g| g.model_providers.clone()).unwrap_or_default(),
         current_model: rt.and_then(|g| g.current_model.clone()),
         current_provider: rt.and_then(|g| g.current_provider.clone()),
@@ -109,4 +110,20 @@ pub(crate) fn parse_history_row(conv_id: &str, seq: i64, row: &Value) -> Option<
         delivery_status: Some("delivered".to_string()),
         event_kind: format!("message.{role}"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gateway_view_defaults_to_empty_avatars_for_older_snapshots() {
+        let ep = AgentEndpoint::new("gateway", "Gateway", "http://localhost");
+        let view = build_gateway_view(&ep, None, &[], &[]);
+        assert!(view.profile_avatars.is_empty());
+        let mut stored = serde_json::to_value(view).unwrap();
+        stored.as_object_mut().unwrap().remove("profile_avatars");
+        let restored: GatewayView = serde_json::from_value(stored).unwrap();
+        assert!(restored.profile_avatars.is_empty());
+    }
 }

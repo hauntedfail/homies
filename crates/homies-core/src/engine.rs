@@ -1,27 +1,33 @@
 //! Core UI-agnostic domain engine coordinating multi-gateway Hermes & Conduit state,
 //! encrypted `LocalIndexStore`, `KeyStore`, and live background synchronization.
 
+mod startup;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use homies_hermes::{FleetRegistry, GatewayClient, GatewayConnection, GatewayHttpClient};
 use homies_security::{DerivedWrap, KeyStore, MasterKey};
 use tokio::sync::{broadcast, Mutex as AsyncMutex, RwLock};
 use tokio::task::JoinHandle;
-use tokio::time::interval;
 
 use crate::dto::{AppStateSnapshot, CoreCommand, CoreEvent};
 use crate::error::{CoreError, CoreResult};
-use crate::state::{AppState, GatewayRuntimeState};
+use crate::state::AppState;
 use crate::store::LocalIndexStore;
 
-const EVENT_CHANNEL_CAPACITY: usize = 512;
+#[derive(serde::Deserialize)]
+struct CallRings {
+    rings: Vec<serde_json::Value>,
+    now: f64,
+    paired: bool,
+}
 
 pub(crate) struct ConnectedGateway {
     pub http: GatewayHttpClient,
     pub ws: GatewayConnection,
     pub ws_task: JoinHandle<()>,
+    pub sync_lock: Arc<AsyncMutex<()>>,
     pub display_name: String,
 }
 
@@ -56,93 +62,6 @@ impl Drop for HomiesEngine {
 }
 
 impl HomiesEngine {
-    /// Initializes a new `HomiesEngine`, hydrating persisted gateways, prefs, and drafts.
-    pub fn new(
-        keystore: Arc<dyn KeyStore>,
-        store: LocalIndexStore,
-        master_key: MasterKey,
-    ) -> CoreResult<Self> {
-        let gateway_client = GatewayClient::new()?;
-        let (events_tx, _) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
-
-        let mut initial_state = AppState::new(store.salvaged_from_corruption());
-        initial_state.prefs = store.load_conversation_prefs()?;
-        initial_state.drafts_text = store.load_all_drafts()?;
-
-        let mut fleet = FleetRegistry::new();
-        for endpoint in store.load_agent_endpoints()? {
-            let id = endpoint.id.clone();
-            fleet.upsert(endpoint)?;
-            initial_state.gateways.insert(
-                id.clone(),
-                GatewayRuntimeState {
-                    endpoint_id: id,
-                    ..Default::default()
-                },
-            );
-        }
-
-        let salvaged_event = if store.salvaged_from_corruption() {
-            Some(CoreEvent::IndexSalvaged {
-                path: store.path().display().to_string(),
-                reason: "SQLite local index rebuilt after PRAGMA quick_check failure".to_string(),
-            })
-        } else {
-            None
-        };
-
-        let persisted_passcode_wrap = store.load_passcode_wrap()?;
-        let state = Arc::new(RwLock::new(initial_state));
-
-        let engine = Self {
-            gateway_client,
-            fleet: Mutex::new(fleet),
-            connections: AsyncMutex::new(HashMap::new()),
-            keystore,
-            store: Mutex::new(store),
-            state,
-            events_tx,
-            passcode_wrap: Mutex::new(persisted_passcode_wrap),
-            master_key,
-            sync_task: Mutex::new(None),
-        };
-
-        if let Some(ev) = salvaged_event {
-            engine.emit(ev);
-        }
-        Ok(engine)
-    }
-
-    /// Starts the background 2s active-room / 10s fleet synchronization loop.
-    pub fn start_background_sync(self: &Arc<Self>) {
-        let mut guard = self.sync_task.lock().expect("sync_task lock");
-        if guard.is_some() {
-            return;
-        }
-        let weak = Arc::downgrade(self);
-        let handle = tokio::spawn(async move {
-            let mut ticker = interval(Duration::from_secs(2));
-            ticker.tick().await;
-            let mut tick_count: u64 = 0;
-            loop {
-                ticker.tick().await;
-                let Some(engine) = weak.upgrade() else {
-                    break;
-                };
-                if engine.state.read().await.locked {
-                    continue;
-                }
-                tick_count = tick_count.wrapping_add(1);
-                if tick_count.is_multiple_of(5) {
-                    let _ = engine.refresh_all_gateways().await;
-                } else {
-                    let _ = engine.sync_open_group_if_needed().await;
-                }
-            }
-        });
-        *guard = Some(handle);
-    }
-
     pub fn subscribe(&self) -> broadcast::Receiver<CoreEvent> {
         self.events_tx.subscribe()
     }
@@ -156,6 +75,11 @@ impl HomiesEngine {
         let _ = self.events_tx.send(event);
     }
 
+    fn publish_event(&self, event: CoreEvent) -> CoreEvent {
+        self.emit(event.clone());
+        event
+    }
+
     pub(crate) async fn emit_state(&self) {
         let snap = self.snapshot().await;
         self.emit(CoreEvent::StateUpdated {
@@ -165,31 +89,6 @@ impl HomiesEngine {
 
     pub fn gateway_count(&self) -> usize {
         self.fleet.lock().expect("fleet lock").list().len()
-    }
-
-    /// Auto-connect all enabled gateways on startup in parallel.
-    pub async fn auto_connect_gateways(self: &Arc<Self>) {
-        if self.state.read().await.locked {
-            return;
-        }
-        let ids: Vec<String> = {
-            let fleet = self.fleet.lock().expect("fleet lock");
-            fleet
-                .enabled_endpoints()
-                .into_iter()
-                .map(|ep| ep.id.clone())
-                .collect()
-        };
-        let mut tasks = Vec::new();
-        for id in ids {
-            let eng = Arc::clone(self);
-            tasks.push(tokio::spawn(async move {
-                let _ = eng.connect_gateway(&id).await;
-            }));
-        }
-        for t in tasks {
-            let _ = t.await;
-        }
     }
 
     /// Dispatches a typed `CoreCommand` into the domain engine.
@@ -407,6 +306,120 @@ impl HomiesEngine {
                 self.respond_waiting(&item_id, &choice, answer_text.as_deref())
                     .await?;
             }
+            CoreCommand::UpdateProfilePersona {
+                gateway_id,
+                profile,
+                display_name,
+                description,
+                soul,
+                title,
+                avatar_data_url,
+                clear_avatar,
+            } => {
+                let ws = self.clone_ws(&gateway_id).await?;
+                let edit_avatar = clear_avatar || avatar_data_url.is_some();
+                if edit_avatar {
+                    ws.profiles_set_asset(&profile, avatar_data_url.as_deref(), clear_avatar)
+                        .await?;
+                }
+                let configured = ws
+                    .profiles_configure(
+                        &profile,
+                        display_name.as_deref(),
+                        description.as_deref(),
+                        soul.as_deref(),
+                        title.as_deref(),
+                    )
+                    .await;
+                if edit_avatar && configured.is_err() {
+                    // The gateway already applied the avatar even if it rejected the persona edit.
+                    self.sync_one_gateway(&gateway_id).await?;
+                    self.emit_state().await;
+                }
+                configured?;
+                self.sync_one_gateway(&gateway_id).await?;
+            }
+            CoreCommand::SteerSubagent {
+                gateway_id,
+                subagent_id,
+                message,
+            } => {
+                self.clone_ws(&gateway_id)
+                    .await?
+                    .subagent_steer(&subagent_id, &message)
+                    .await?;
+            }
+            CoreCommand::InterruptSubagent {
+                gateway_id,
+                subagent_id,
+            } => {
+                self.clone_ws(&gateway_id)
+                    .await?
+                    .subagent_interrupt(&subagent_id)
+                    .await?;
+            }
+            CoreCommand::PollCallRings { gateway_id, after } => {
+                let response = self
+                    .clone_http(&gateway_id)
+                    .await?
+                    .get_call_rings(after)
+                    .await?;
+                let rings: CallRings = serde_json::from_value(response)?;
+                return Ok(self.publish_event(CoreEvent::CallRingsReceived {
+                    gateway_id,
+                    rings: rings.rings.into(),
+                    now: rings.now,
+                    paired: rings.paired,
+                }));
+            }
+            CoreCommand::AnswerConduitCall {
+                gateway_id,
+                call_id,
+                hold_s,
+                ..
+            } => {
+                self.clone_http(&gateway_id)
+                    .await?
+                    .put_call_presence(hold_s)
+                    .await?;
+                return Ok(self.publish_event(CoreEvent::CallStateChanged {
+                    gateway_id,
+                    call_id,
+                    state: "answered".into(),
+                }));
+            }
+            CoreCommand::DeclineConduitCall {
+                gateway_id,
+                call_id,
+                session_ids,
+                outcome,
+                title,
+                reason,
+                age_s,
+            } => {
+                let http = self.clone_http(&gateway_id).await?;
+                http.post_call_outcome(&call_id, &session_ids, &outcome, &title, &reason, age_s)
+                    .await?;
+                let released = http.put_call_presence(0).await;
+                let event = self.publish_event(CoreEvent::CallStateChanged {
+                    gateway_id,
+                    call_id,
+                    state: outcome,
+                });
+                released?;
+                return Ok(event);
+            }
+            CoreCommand::RequestConduitCall {
+                conversation_id,
+                reason,
+            } => {
+                let prompt = format!("Use conduit_call_user with asked_by_user=true. Say this reason in one short spoken sentence: {}", reason.trim());
+                self.send_message(&conversation_id, &prompt, None, None, None)
+                    .await?;
+            }
+            CoreCommand::TestConduitCall { gateway_id } => {
+                self.clone_http(&gateway_id).await?.post_call_test().await?;
+            }
             CoreCommand::ListSubagents { gateway_id } => {
                 self.list_subagents(&gateway_id).await?;
             }
@@ -422,8 +435,7 @@ impl HomiesEngine {
         let event = CoreEvent::StateUpdated {
             snapshot: Box::new(snap),
         };
-        self.emit(event.clone());
-        Ok(event)
+        Ok(self.publish_event(event))
     }
 }
 

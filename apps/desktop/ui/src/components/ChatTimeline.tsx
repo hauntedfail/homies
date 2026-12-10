@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
   CoreCommand,
   GatewayView,
@@ -9,16 +9,16 @@ import type {
 } from "../types/core";
 import { ApprovalSheet } from "./ApprovalSheet";
 import { ChatComposer } from "./ChatComposer";
-import {
-  IconHomeWindow,
-  IconPanelRight,
-  IconPin,
-  IconPopOut,
-  IconSearch,
-} from "./Icons";
 import { InChatSearchBar } from "./InChatSearchBar";
-import { MessageBubble, type BurstPosition } from "./MessageBubble";
-import { RichMarkdown } from "./RichMarkdown";
+import type { BurstPosition } from "./MessageBubble";
+import {
+  StreamingReasoning,
+  StreamingText,
+  StreamingTool,
+} from "./StreamingSurfaces";
+import { ThinkingBubbles } from "./ThinkingBubbles";
+import { TimelineHeader } from "./TimelineHeader";
+import { TimelineMessageRow } from "./TimelineMessageRow";
 
 const BURST_WINDOW_SECS = 120;
 
@@ -49,6 +49,8 @@ interface ChatTimelineProps {
   toolEvents: ToolEventView[];
   waitingItems: WaitingItemView[];
   replyTarget: UnifiedMessage | null;
+  reasoningExpandedById?: Record<string, boolean>;
+  onToggleReasoning?: (id: string, defaultOpen?: boolean) => void;
   onSetReplyTarget: (msg: UnifiedMessage | null) => void;
   searchOpen: boolean;
   paletteOpen?: boolean;
@@ -57,6 +59,9 @@ interface ChatTimelineProps {
   onCloseSearch: () => void;
   inspectorOpen: boolean;
   onToggleInspector: () => void;
+  activityCount?: number;
+  onOpenActivity?: () => void;
+  onStartCall?: (conversation: UnifiedConversationSummary) => void;
   bannerError: string | null;
   onDismissError: () => void;
   isFloatingWindow?: boolean;
@@ -77,6 +82,8 @@ export function ChatTimeline({
   toolEvents,
   waitingItems,
   replyTarget,
+  reasoningExpandedById = {},
+  onToggleReasoning,
   onSetReplyTarget,
   searchOpen,
   paletteOpen = false,
@@ -85,6 +92,9 @@ export function ChatTimeline({
   onCloseSearch,
   inspectorOpen,
   onToggleInspector,
+  activityCount = 0,
+  onOpenActivity,
+  onStartCall,
   bannerError,
   onDismissError,
   isFloatingWindow = false,
@@ -95,32 +105,105 @@ export function ChatTimeline({
   onDispatch,
 }: ChatTimelineProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [localReasoningState, setLocalReasoningState] = useState<Record<string, boolean>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
+  const loadingOlderRef = useRef(false);
+  const pendingAnchorRef = useRef<{
+    scrollHeight: number;
+    scrollTop: number;
+    firstId: string | null;
+  } | null>(null);
+  const prevConvIdRef = useRef<string | null>(conversation?.id ?? null);
 
-  const visibleMessages = searchOpen && searchQuery.trim()
-    ? messages.filter(
-        (m) =>
-          m.text.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
-          m.sender_name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
-      )
-    : messages;
+  const visibleMessages =
+    searchOpen && searchQuery.trim()
+      ? messages.filter(
+          (m) =>
+            m.text.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+            m.sender_name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
+        )
+      : messages;
+
+  const firstMsgId = visibleMessages[0]?.id ?? null;
 
   useEffect(() => {
-    stickToBottomRef.current = true;
+    if (prevConvIdRef.current !== (conversation?.id ?? null)) {
+      prevConvIdRef.current = conversation?.id ?? null;
+      stickToBottomRef.current = true;
+      loadingOlderRef.current = false;
+      pendingAnchorRef.current = null;
+      setLoadingOlder(false);
+    }
   }, [conversation?.id]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el || !stickToBottomRef.current) return;
-    el.scrollTop = el.scrollHeight;
-  }, [conversation?.id, visibleMessages.length, streamingText, streamingThinking]);
+    if (!el) return;
+
+    const anchor = pendingAnchorRef.current;
+    if (anchor && firstMsgId !== anchor.firstId) {
+      const delta = el.scrollHeight - anchor.scrollHeight;
+      el.scrollTop = anchor.scrollTop + Math.max(0, delta);
+      pendingAnchorRef.current = null;
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+    } else if (stickToBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [conversation?.id, visibleMessages.length, firstMsgId, streamingText, streamingThinking, toolEvents.length]);
+
+  useEffect(() => {
+    if (!hasMoreHistory && loadingOlderRef.current) {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+    }
+  }, [hasMoreHistory]);
 
   const handleScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     stickToBottomRef.current = distanceFromBottom < 80;
+
+    if (
+      el.scrollTop <= 80 &&
+      hasMoreHistory &&
+      conversation &&
+      !loadingOlderRef.current &&
+      !searchOpen
+    ) {
+      loadingOlderRef.current = true;
+      setLoadingOlder(true);
+      pendingAnchorRef.current = {
+        scrollHeight: el.scrollHeight,
+        scrollTop: el.scrollTop,
+        firstId: firstMsgId,
+      };
+      void onDispatch({
+        command: "load_more_messages",
+        conversation_id: conversation.id,
+      }).finally(() => {
+        loadingOlderRef.current = false;
+        setLoadingOlder(false);
+      });
+    }
+  };
+
+  const handleToggleReasoning = (id: string, defaultOpen = false) => {
+    if (onToggleReasoning) {
+      onToggleReasoning(id, defaultOpen);
+      return;
+    }
+    setLocalReasoningState((prev) => ({ ...prev, [id]: !(prev[id] ?? defaultOpen) }));
+  };
+
+  const isReasoningOpen = (id: string, defaultOpen = false): boolean => {
+    if (onToggleReasoning) {
+      return reasoningExpandedById[id] ?? defaultOpen;
+    }
+    return localReasoningState[id] ?? defaultOpen;
   };
 
   const convWaiting = conversation
@@ -131,6 +214,8 @@ export function ChatTimeline({
       )
     : [];
 
+  const streamReasoningKey = `stream:${conversation?.id ?? "none"}`;
+
   return (
     <section
       className="timeline-stage"
@@ -140,106 +225,24 @@ export function ChatTimeline({
       data-glass-layer="1"
       data-glass-variant="stage"
     >
-      <header className="timeline-header">
-        <div className="stack" style={{ gap: 2, minWidth: 0 }}>
-          <div className="row" style={{ gap: 8 }}>
-            <h1 className="pane-title">
-              {conversation ? conversation.title : "Homies Conduit Console"}
-            </h1>
-            {conversation?.transport === "host_rpc" && (
-              <span className="status-tag ok">HOST RPC</span>
-            )}
-            {conversation?.transport === "member_copy" && (
-              <span className="status-tag accent">BRIDGE COPY</span>
-            )}
-          </div>
-          {conversation && (
-            <span className="meta-text">
-              {conversation.kind === "group"
-                ? `${conversation.member_count} members across ${conversation.gateway_labels.join(" + ")}`
-                : `${conversation.gateway_labels[0] ?? conversation.gateway_id} · ${conversation.profile ?? "default"}`}
-            </span>
-          )}
-        </div>
-
-        <div className="row" style={{ gap: 4 }}>
-          {conversation && (
-            <>
-              <button
-                type="button"
-                className="icon-btn"
-                title={conversation.is_pinned ? "Unpin conversation" : "Pin conversation"}
-                aria-label="Pin conversation"
-                onClick={() =>
-                  void onDispatch({
-                    command: "toggle_pin_conversation",
-                    conversation_id: conversation.id,
-                    is_pinned: !conversation.is_pinned,
-                  })
-                }
-              >
-                <IconPin size={15} />
-              </button>
-              <button
-                type="button"
-                className={searchOpen ? "icon-btn active" : "icon-btn"}
-                title="Search in conversation (Cmd+F)"
-                aria-label="Search in conversation"
-                onClick={searchOpen ? onCloseSearch : onOpenSearch}
-              >
-                <IconSearch size={15} />
-              </button>
-              {!isFloatingWindow && onPopOutChat && (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title="Pop out floating window"
-                  aria-label="Pop out window"
-                  onClick={() => onPopOutChat(conversation.id, conversation.title)}
-                >
-                  <IconPopOut size={15} />
-                </button>
-              )}
-              {!isFloatingWindow && (
-                <button
-                  type="button"
-                  className={inspectorOpen ? "icon-btn active" : "icon-btn"}
-                  title="Toggle inspector"
-                  aria-label="Toggle inspector"
-                  onClick={onToggleInspector}
-                >
-                  <IconPanelRight size={15} />
-                </button>
-              )}
-            </>
-          )}
-
-          {isFloatingWindow && (
-            <>
-              {onToggleAlwaysOnTop && (
-                <button
-                  type="button"
-                  className={alwaysOnTop ? "btn btn-accent" : "btn"}
-                  onClick={onToggleAlwaysOnTop}
-                >
-                  {alwaysOnTop ? "Pinned Top" : "Pin Top"}
-                </button>
-              )}
-              {onFocusMainWindow && (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title="Focus main window"
-                  aria-label="Focus main window"
-                  onClick={onFocusMainWindow}
-                >
-                  <IconHomeWindow size={15} />
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </header>
+      <TimelineHeader
+        conversation={conversation}
+        gateways={gateways}
+        searchOpen={searchOpen}
+        inspectorOpen={inspectorOpen}
+        isFloatingWindow={isFloatingWindow}
+        alwaysOnTop={alwaysOnTop}
+        activityCount={activityCount}
+        onOpenSearch={onOpenSearch}
+        onCloseSearch={onCloseSearch}
+        onToggleInspector={onToggleInspector}
+        onOpenActivity={onOpenActivity}
+        onStartCall={onStartCall}
+        onToggleAlwaysOnTop={onToggleAlwaysOnTop}
+        onFocusMainWindow={onFocusMainWindow}
+        onPopOutChat={onPopOutChat}
+        onDispatch={onDispatch}
+      />
 
       {bannerError && (
         <div className="banner-alert" role="alert">
@@ -293,7 +296,7 @@ export function ChatTimeline({
         onScroll={handleScroll}
       >
         <div className="timeline-messages-inner">
-          {hasMoreHistory && conversation && (
+          {loadingOlder && hasMoreHistory && conversation && (
             <button
               type="button"
               className="btn load-older-btn"
@@ -304,61 +307,41 @@ export function ChatTimeline({
                 })
               }
             >
-              Load earlier messages
+              Loading earlier messages...
             </button>
           )}
 
           {visibleMessages.map((msg, idx) => (
-            <MessageBubble
+            <TimelineMessageRow
               key={msg.id}
               message={msg}
-              isGroup={conversation?.kind === "group"}
+              conversation={conversation}
+              gateways={gateways}
               burstPosition={computeBurstPosition(visibleMessages, idx)}
+              reasoningOpen={isReasoningOpen(msg.id, false)}
+              onToggleReasoning={(id) => handleToggleReasoning(id, false)}
               onReply={onSetReplyTarget}
             />
           ))}
 
-          {(streamingThinking || streamingText || toolEvents.length > 0 || conversation?.working) && (
-            <div className="msg-group">
-              <article
-                className="msg-bubble burst-single"
-                aria-label="Streaming response"
-                data-glass-island="msg-streaming"
-                data-glass-layer="2"
-                data-glass-variant="bubble-in"
-              >
-                {conversation?.working && !streamingText && (
-                  <div className="row" style={{ gap: 8 }}>
-                    <span className="typing-pulse-bars" aria-hidden="true">
-                      <span className="typing-pulse-bar" />
-                      <span className="typing-pulse-bar" />
-                      <span className="typing-pulse-bar" />
-                    </span>
-                    <span className="pane-subtitle">Thinking...</span>
-                  </div>
-                )}
-                {streamingThinking && (
-                  <pre className="pre-code-block">
-                    <span className="pre-code-lang">Thinking</span>
-                    <code>{streamingThinking}</code>
-                  </pre>
-                )}
-                {toolEvents.map((t) => (
-                  <div key={t.call_id || t.name} className="tool-event-row">
-                    <strong>{t.name}</strong>
-                    <span className="tool-mono-line">{JSON.stringify(t.arguments)}</span>
-                  </div>
-                ))}
-                {streamingText && <RichMarkdown text={streamingText} />}
-              </article>
-            </div>
-          )}
+          <StreamingReasoning
+            thinking={streamingThinking}
+            open={isReasoningOpen(streamReasoningKey, true)}
+            onToggle={() => handleToggleReasoning(streamReasoningKey, true)}
+          />
+          <StreamingTool tools={toolEvents} />
+          <StreamingText text={streamingText} />
 
           {convWaiting.map((item) => (
             <ApprovalSheet key={item.id} item={item} onDispatch={onDispatch} />
           ))}
         </div>
       </div>
+
+      <ThinkingBubbles
+        active={Boolean(conversation?.working)}
+        label={conversation?.live_status_label || "Thinking..."}
+      />
 
       <ChatComposer
         conversation={conversation}

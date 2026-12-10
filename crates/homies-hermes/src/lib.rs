@@ -1,6 +1,7 @@
 //! Direct Hermes Agent `hermes-gateway-v1` WebSocket JSON-RPC 2.0 & Conduit plugin client.
 
 pub mod auth;
+mod calls_api;
 pub mod client;
 pub mod conduit_api;
 pub mod conduit_types;
@@ -9,6 +10,7 @@ pub mod events;
 pub mod groups_rpc;
 pub mod groups_types;
 mod io_loop;
+mod profiles_rpc;
 pub mod protocol;
 pub mod registry;
 pub mod session_rpc;

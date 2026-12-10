@@ -247,3 +247,26 @@ fn ticket_response_debug_redacts_ticket_value() {
     assert!(dbg.contains("[REDACTED]"));
     assert!(!dbg.contains("single-use-secret-ticket-98765"));
 }
+
+#[test]
+fn profile_list_metadata_and_legacy_defaults() {
+    use homies_hermes::ProfileInfo;
+    use serde_json::json;
+
+    let profile: ProfileInfo = serde_json::from_value(json!({
+        "name": "worker", "has_avatar": true, "description": "Builds releases",
+        "bot_title": "Builder", "ui_meta": {"hermes-bots": {"title": "Builder"}},
+        "ui_meta_revisions": {"hermes-bots": 2}, "future_flag": true
+    }))
+    .unwrap();
+    assert!(profile.has_avatar);
+    assert_eq!(profile.description, "Builds releases");
+    assert_eq!(profile.bot_title.as_deref(), Some("Builder"));
+    assert_eq!(profile.ui_meta.unwrap()["hermes-bots"]["title"], "Builder");
+    assert_eq!(profile.ui_meta_revisions.unwrap()["hermes-bots"], 2);
+    assert_eq!(profile.extra["future_flag"], true);
+
+    let legacy: ProfileInfo = serde_json::from_value(json!({"name": "worker"})).unwrap();
+    assert!(!legacy.has_avatar);
+    assert!(legacy.description.is_empty() && legacy.ui_meta.is_none());
+}

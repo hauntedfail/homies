@@ -1,5 +1,7 @@
 //! Immutable UI-facing view DTOs for the unified multi-gateway Conduit console.
 
+use std::collections::BTreeMap;
+
 use homies_hermes::{
     ConduitLink, GatewayAuthMode, GatewayModelProvider, ProfileInfo, SubagentInfo,
 };
@@ -160,6 +162,8 @@ pub struct GatewayView {
     pub rooms_setup_ready: bool,
     pub identity_words: Vec<String>,
     pub profiles: Vec<ProfileInfo>,
+    #[serde(default)]
+    pub profile_avatars: BTreeMap<String, String>,
     #[serde(default)]
     pub model_providers: Vec<GatewayModelProvider>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

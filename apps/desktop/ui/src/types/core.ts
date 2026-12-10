@@ -11,6 +11,13 @@ export type {
   OutgoingCall,
 } from "./calls";
 
+export type {
+  IdentityFileId,
+  IdentityFileReadResult,
+  IdentityFileWriteResult,
+  InspectorTab,
+} from "./identity";
+
 export type GatewayAuthMode = "auto" | "password" | "token";
 
 export interface AgentEndpoint {

@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use homies_core::{
-    AppStateSnapshot, CoreCommand, CoreError, CoreEvent, CoreResult, HomiesEngine, LocalIndexStore,
+    AppStateSnapshot, CoreCommand, CoreError, CoreEvent, CoreResult, HomiesEngine,
+    IdentityFileKind, IdentityFileReadResult, IdentityFileWriteResult, LocalIndexStore,
 };
 use homies_security::{ensure_account_db_key, KeyStore, MemoryKeyStore, OsKeyStore, SecurityError};
 use thiserror::Error;
@@ -98,6 +99,29 @@ impl EngineRuntime {
 
     pub async fn dispatch(&self, command: CoreCommand) -> CoreResult<CoreEvent> {
         self.engine.dispatch(command).await
+    }
+
+    pub async fn read_identity_file(
+        &self,
+        gateway_id: &str,
+        profile: &str,
+        file: IdentityFileKind,
+    ) -> CoreResult<IdentityFileReadResult> {
+        self.engine
+            .read_identity_file(gateway_id, profile, file)
+            .await
+    }
+
+    pub async fn write_identity_file(
+        &self,
+        gateway_id: &str,
+        profile: &str,
+        file: IdentityFileKind,
+        content: &str,
+    ) -> CoreResult<IdentityFileWriteResult> {
+        self.engine
+            .write_identity_file(gateway_id, profile, file, content)
+            .await
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<CoreEvent> {

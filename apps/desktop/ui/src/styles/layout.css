@@ -222,18 +222,19 @@
   width: 42px;
   height: 42px;
   padding: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-inner);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+  transition: color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
 }
 
 .rail-tab-btn:hover {
-  background: var(--bg-hover);
+  background: transparent;
+  border-color: var(--border-subtle);
   color: var(--text-primary);
 }
 
@@ -242,10 +243,22 @@
 }
 
 .rail-tab-btn.active {
-  background: var(--bg-elevated);
-  border-color: var(--border-control);
+  background: transparent;
+  border-color: var(--separator-strong);
   color: var(--text-primary);
-  box-shadow: var(--control-shadow);
+  box-shadow: var(--island-specular), var(--control-shadow);
+}
+
+.rail-tab-btn.active::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--text-primary);
 }
 
 .rail-tab-badge {
@@ -302,28 +315,29 @@
   width: 42px;
   height: 40px;
   padding: 4px;
-  border-radius: 11px;
+  border-radius: var(--radius-inner);
   border: 1px solid var(--border-subtle);
-  background: var(--fill-1);
+  background: transparent;
   color: var(--text-secondary);
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .rail-gw-btn:hover {
-  background: var(--fill-2);
+  background: transparent;
+  border-color: var(--border-control);
   color: var(--text-primary);
 }
 
 .rail-gw-btn.active {
-  background: var(--bg-elevated);
+  background: transparent;
   border-color: var(--separator-strong);
   color: var(--text-primary);
-  box-shadow: var(--control-shadow);
+  box-shadow: var(--island-specular), var(--control-shadow);
 }
 
 .rail-gw-code {
@@ -348,26 +362,27 @@
   position: relative;
   width: 38px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-inner);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 130ms ease, color 130ms ease, border-color 130ms ease, box-shadow 130ms ease;
+  transition: color 130ms ease, border-color 130ms ease, box-shadow 130ms ease;
 }
 
 .rail-icon-btn:hover {
-  background: var(--bg-hover);
+  background: transparent;
+  border-color: var(--border-subtle);
   color: var(--text-primary);
 }
 
 .rail-icon-btn.active {
-  background: var(--bg-elevated);
-  border-color: var(--border-control);
+  background: transparent;
+  border-color: var(--separator-strong);
   color: var(--text-primary);
-  box-shadow: var(--control-shadow);
+  box-shadow: var(--island-specular), var(--control-shadow);
 }
 
 .rail-health-pill {
@@ -382,30 +397,22 @@
 }
 
 /* Visually hidden helper for screen-reader & test accessibility */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 /* Layout Utilities */
-.scroll-region {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
+.scroll-region { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
 .row { display: flex; align-items: center; gap: 8px; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .row-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
+
+@media (max-width: 920px) {
+  .homies-shell.mode-split { grid-template-columns: var(--rail-width) minmax(220px, 240px) minmax(0, 1fr); }
+  .homies-shell.mode-split > .pane-console { display: none; }
+}
+
+@media (max-width: 680px) {
+  .homies-shell, .homies-shell.mode-split { grid-template-columns: 58px minmax(0, 1fr); padding: 6px; gap: 6px; }
+  .pane-sidebar { display: none; }
+  .rail-tab-btn, .rail-gw-btn { width: 38px; height: 38px; }
+}

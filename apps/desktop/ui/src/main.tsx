@@ -12,6 +12,7 @@ import "./styles/controls.css";
 import "./styles/sidebar.css";
 import "./styles/components.css";
 import "./styles/messages.css";
+import "./styles/composer.css";
 import "./styles/panels.css";
 import "./styles/media.css";
 

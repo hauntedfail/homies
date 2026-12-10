@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use homies_hermes::{FleetRegistry, GatewayClient, GatewayConnection, GatewayHttpClient};
-use homies_security::{unwrap_master_key, wrap_master_key, DerivedWrap, KeyStore, MasterKey};
+use homies_security::{DerivedWrap, KeyStore, MasterKey};
 use tokio::sync::{broadcast, Mutex as AsyncMutex, RwLock};
 use tokio::task::JoinHandle;
 use tokio::time::interval;
@@ -41,7 +41,7 @@ pub struct HomiesEngine {
     pub(crate) state: Arc<RwLock<AppState>>,
     pub(crate) events_tx: broadcast::Sender<CoreEvent>,
     pub(crate) passcode_wrap: Mutex<Option<DerivedWrap>>,
-    master_key: MasterKey,
+    pub(crate) master_key: MasterKey,
     sync_task: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -313,6 +313,20 @@ impl HomiesEngine {
                 )
                 .await?;
             }
+            CoreCommand::SetSessionConfig {
+                conversation_id,
+                model,
+                provider,
+                reasoning_effort,
+            } => {
+                self.set_session_config(
+                    &conversation_id,
+                    model.as_deref(),
+                    provider.as_deref(),
+                    reasoning_effort.as_deref(),
+                )
+                .await?;
+            }
             CoreCommand::StopConversation { conversation_id } => {
                 self.stop_conversation(&conversation_id).await?;
             }
@@ -410,33 +424,6 @@ impl HomiesEngine {
         };
         self.emit(event.clone());
         Ok(event)
-    }
-
-    async fn handle_set_passcode(&self, passcode: &str) -> CoreResult<()> {
-        let wrap = wrap_master_key(&self.master_key, passcode)?;
-        self.store
-            .lock()
-            .expect("store lock")
-            .save_passcode_wrap(&wrap)?;
-        *self.passcode_wrap.lock().expect("passcode lock") = Some(wrap);
-        Ok(())
-    }
-
-    async fn handle_lock_app(&self) -> CoreResult<()> {
-        self.state.write().await.locked = true;
-        Ok(())
-    }
-
-    async fn handle_unlock_with_passcode(&self, passcode: &str) -> CoreResult<()> {
-        let wrap_opt = self.passcode_wrap.lock().expect("passcode lock").clone();
-        if let Some(wrap) = wrap_opt {
-            let derived = unwrap_master_key(&wrap, passcode)?;
-            if derived != self.master_key {
-                return Err(CoreError::InvalidCommand("Incorrect passcode".to_string()));
-            }
-        }
-        self.state.write().await.locked = false;
-        Ok(())
     }
 }
 

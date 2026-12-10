@@ -7,8 +7,9 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use crate::dto_commands::{CoreEvent, GroupMemberSpec};
-use crate::dto_views::{GroupCreationProgress, WaitingItemKind};
+use crate::dto_views::{GroupCreationProgress, RoomTransportKind, WaitingItemKind};
 use crate::engine::HomiesEngine;
+use crate::engine_config::norm_opt;
 use crate::error::{CoreError, CoreResult};
 use crate::group_orchestrator::orchestrate_create_group;
 use crate::room_aggregator::UnifiedRoomState;
@@ -274,6 +275,51 @@ impl HomiesEngine {
         if let Some(gw) = st.gateways.get_mut(gateway_id) {
             gw.subagents = subs;
         }
+        Ok(())
+    }
+
+    pub(crate) async fn send_group_message(
+        &self,
+        conversation_id: &str,
+        clean: &str,
+        thread_id: Option<&str>,
+    ) -> CoreResult<()> {
+        let room = {
+            let st = self.state.read().await;
+            let rid = conversation_id
+                .strip_prefix("room:")
+                .unwrap_or(conversation_id);
+            st.rooms
+                .iter()
+                .find(|r| r.room_id == rid)
+                .cloned()
+                .ok_or_else(|| CoreError::NotFound(format!("group '{rid}' not found")))?
+        };
+        let event_id = format!("u-{}", Uuid::new_v4());
+        let tid = norm_opt(thread_id).unwrap_or_else(|| format!("thr-{}", Uuid::new_v4()));
+
+        match room.transport {
+            RoomTransportKind::HostRpc => {
+                let ws = self.clone_ws(&room.primary_gateway_id).await?;
+                let _ = ws
+                    .groups_send(&room.room_id, Some(&event_id), clean, &tid, None)
+                    .await?;
+            }
+            RoomTransportKind::MemberCopy => {
+                let http = self.clone_http(&room.primary_gateway_id).await?;
+                let _ = http
+                    .post_room_copy_message(&room.room_id, &event_id, clean)
+                    .await?;
+            }
+            _ => {
+                let msg = room
+                    .subject_mismatch_notice
+                    .unwrap_or_else(|| "Group is still starting; cannot send yet".to_string());
+                return Err(CoreError::InvalidCommand(msg));
+            }
+        }
+        self.set_conversation_draft(conversation_id, "").await?;
+        let _ = self.sync_room_messages(conversation_id).await;
         Ok(())
     }
 

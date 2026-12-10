@@ -174,6 +174,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
         <div
           className="window-controls-island"
           data-glass-island="window-controls"
+          data-glass-layer="1"
           data-glass-variant="window-controls"
           data-glass-interactive="false"
           data-tauri-drag-region
@@ -226,6 +227,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
           <div
             className="window-controls-island"
             data-glass-island="window-controls"
+            data-glass-layer="1"
             data-glass-variant="window-controls"
             data-glass-interactive="false"
             data-tauri-drag-region

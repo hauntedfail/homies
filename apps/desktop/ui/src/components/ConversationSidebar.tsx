@@ -82,6 +82,7 @@ export function ConversationSidebar({
       className="pane-sidebar"
       aria-label="Conversations"
       data-glass-island="sidebar"
+      data-glass-layer="1"
       data-glass-variant="sidebar"
     >
       <div className="pane-header">
@@ -138,7 +139,7 @@ export function ConversationSidebar({
         </div>
       )}
 
-      <div className="chat-list-scroll" role="list">
+      <div className="chat-list-scroll" role="list" data-glass-clip="true">
         {filtered.map((conv) => {
           const isActive = conv.id === openConversationId;
           const time = formatChatTime(conv.last_message_date);
@@ -152,6 +153,10 @@ export function ConversationSidebar({
               <button
                 type="button"
                 className={isActive ? "chat-row active" : "chat-row"}
+                data-glass-island={isActive ? "active-chat-row" : undefined}
+                data-glass-layer={isActive ? "2" : undefined}
+                data-glass-variant="pill"
+                data-glass-interactive={isActive ? "true" : undefined}
                 onClick={() => void onDispatch({ command: "open_conversation", conversation_id: conv.id })}
               >
                 <div className={`chat-avatar ${avatarHueClass(conv.id)}`}>

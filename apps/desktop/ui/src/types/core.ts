@@ -23,6 +23,19 @@ export interface ProfileInfo {
   model?: string | null;
 }
 
+export interface ModelCapability {
+  reasoning: boolean;
+  fast: boolean;
+}
+
+export interface GatewayModelProvider {
+  slug: string;
+  name: string;
+  is_current: boolean;
+  models: string[];
+  capabilities?: Record<string, ModelCapability>;
+}
+
 export interface SubagentInfo {
   id: string;
   role?: string | null;
@@ -73,6 +86,7 @@ export interface UnifiedConversationSummary {
   participating_gateway_ids: string[];
   profile?: string | null;
   model?: string | null;
+  provider?: string | null;
   reasoning_effort?: string | null;
   session_id?: string | null;
   room_id?: string | null;
@@ -168,6 +182,9 @@ export interface GatewayView {
   rooms_setup_ready: boolean;
   identity_words: string[];
   profiles: ProfileInfo[];
+  model_providers?: GatewayModelProvider[];
+  current_model?: string | null;
+  current_provider?: string | null;
   seatable_profiles: string[];
   links: ConduitLink[];
   direct_chat_count: number;
@@ -273,6 +290,13 @@ export type CoreCommand =
       text: string;
       thread_id?: string;
       model?: string;
+      reasoning_effort?: string;
+    }
+  | {
+      command: "set_session_config";
+      conversation_id: string;
+      model?: string;
+      provider?: string;
       reasoning_effort?: string;
     }
   | { command: "stop_conversation"; conversation_id: string }

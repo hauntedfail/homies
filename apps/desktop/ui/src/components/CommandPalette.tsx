@@ -205,6 +205,7 @@ export function CommandPalette({
       <div
         className="palette-dialog"
         data-glass-island="palette"
+        data-glass-layer="3"
         data-glass-variant="overlay"
       >
         <div className="palette-search-row">

@@ -66,7 +66,11 @@ fn all_message_content_variants_parse_from_tdlib_json() {
             "caption": { "text": "pic" },
             "has_spoiler": true
         })),
-        MessageContent::Photo { file_id: 22, has_spoiler: true, .. }
+        MessageContent::Photo {
+            file_id: 22,
+            has_spoiler: true,
+            ..
+        }
     ));
 
     assert!(matches!(
@@ -75,7 +79,11 @@ fn all_message_content_variants_parse_from_tdlib_json() {
             "video": { "duration": 15, "video": { "id": 33 } },
             "has_spoiler": false
         })),
-        MessageContent::Video { file_id: 33, duration: 15, .. }
+        MessageContent::Video {
+            file_id: 33,
+            duration: 15,
+            ..
+        }
     ));
 
     assert!(matches!(
@@ -83,7 +91,11 @@ fn all_message_content_variants_parse_from_tdlib_json() {
             "@type": "messageAnimation",
             "animation": { "duration": 4, "animation": { "id": 44 } }
         })),
-        MessageContent::Animation { file_id: 44, duration: 4, .. }
+        MessageContent::Animation {
+            file_id: 44,
+            duration: 4,
+            ..
+        }
     ));
 
     assert!(matches!(
@@ -91,7 +103,11 @@ fn all_message_content_variants_parse_from_tdlib_json() {
             "@type": "messageVoiceNote",
             "voice_note": { "duration": 9, "waveform": "AQID", "voice": { "id": 55 } }
         })),
-        MessageContent::VoiceNote { file_id: 55, duration: 9, .. }
+        MessageContent::VoiceNote {
+            file_id: 55,
+            duration: 9,
+            ..
+        }
     ));
 
     assert!(matches!(
@@ -99,7 +115,11 @@ fn all_message_content_variants_parse_from_tdlib_json() {
             "@type": "messageAudio",
             "audio": { "duration": 180, "title": "Track", "performer": "Artist", "audio": { "id": 66 } }
         })),
-        MessageContent::Audio { file_id: 66, duration: 180, .. }
+        MessageContent::Audio {
+            file_id: 66,
+            duration: 180,
+            ..
+        }
     ));
 
     assert!(matches!(
@@ -115,7 +135,12 @@ fn all_message_content_variants_parse_from_tdlib_json() {
             "@type": "messageSticker",
             "sticker": { "emoji": "smile", "width": 512, "height": 512, "sticker": { "id": 88 } }
         })),
-        MessageContent::Sticker { file_id: 88, width: 512, height: 512, .. }
+        MessageContent::Sticker {
+            file_id: 88,
+            width: 512,
+            height: 512,
+            ..
+        }
     ));
 
     assert!(matches!(
@@ -215,18 +240,76 @@ async fn all_td_update_variants_parse_and_broadcast_via_mock_transport() {
         })
     ));
     assert!(matches!(rx.recv().await.unwrap(), TdUpdate::NewChat(c) if c.view_as_topics));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::ChatLastMessage { chat_id: 10, last_message: Some(_), .. }));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::ChatPosition { chat_id: 10, position } if position.list == ChatList::Archive));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::ChatReadInbox { chat_id: 10, unread_count: 0, .. }));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::ChatReadOutbox { chat_id: 10, last_read_outbox_message_id: 2 }));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::ChatDraftMessage { chat_id: 10, draft_message: Some(_), .. }));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::MessageContent { chat_id: 10, message_id: 1, .. }));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::MessageEdited { chat_id: 10, edit_date: 105, .. }));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::DeleteMessages { chat_id: 10, is_permanent: true, .. }));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::SecretChat(sc) if sc.state == SecretChatState::Closed));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::ForumTopicInfo { chat_id: 10, info } if info.message_thread_id == 42));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::File(f) if f.id == 7 && f.is_downloading_completed));
-    assert!(matches!(rx.recv().await.unwrap(), TdUpdate::ChatFolders { chat_folders, .. } if chat_folders.len() == 1 && chat_folders[0].name == "Agents"));
+    assert!(matches!(
+        rx.recv().await.unwrap(),
+        TdUpdate::ChatLastMessage {
+            chat_id: 10,
+            last_message: Some(_),
+            ..
+        }
+    ));
+    assert!(
+        matches!(rx.recv().await.unwrap(), TdUpdate::ChatPosition { chat_id: 10, position } if position.list == ChatList::Archive)
+    );
+    assert!(matches!(
+        rx.recv().await.unwrap(),
+        TdUpdate::ChatReadInbox {
+            chat_id: 10,
+            unread_count: 0,
+            ..
+        }
+    ));
+    assert!(matches!(
+        rx.recv().await.unwrap(),
+        TdUpdate::ChatReadOutbox {
+            chat_id: 10,
+            last_read_outbox_message_id: 2
+        }
+    ));
+    assert!(matches!(
+        rx.recv().await.unwrap(),
+        TdUpdate::ChatDraftMessage {
+            chat_id: 10,
+            draft_message: Some(_),
+            ..
+        }
+    ));
+    assert!(matches!(
+        rx.recv().await.unwrap(),
+        TdUpdate::MessageContent {
+            chat_id: 10,
+            message_id: 1,
+            ..
+        }
+    ));
+    assert!(matches!(
+        rx.recv().await.unwrap(),
+        TdUpdate::MessageEdited {
+            chat_id: 10,
+            edit_date: 105,
+            ..
+        }
+    ));
+    assert!(matches!(
+        rx.recv().await.unwrap(),
+        TdUpdate::DeleteMessages {
+            chat_id: 10,
+            is_permanent: true,
+            ..
+        }
+    ));
+    assert!(
+        matches!(rx.recv().await.unwrap(), TdUpdate::SecretChat(sc) if sc.state == SecretChatState::Closed)
+    );
+    assert!(
+        matches!(rx.recv().await.unwrap(), TdUpdate::ForumTopicInfo { chat_id: 10, info } if info.message_thread_id == 42)
+    );
+    assert!(
+        matches!(rx.recv().await.unwrap(), TdUpdate::File(f) if f.id == 7 && f.is_downloading_completed)
+    );
+    assert!(
+        matches!(rx.recv().await.unwrap(), TdUpdate::ChatFolders { chat_folders, .. } if chat_folders.len() == 1 && chat_folders[0].name == "Agents")
+    );
     assert_eq!(
         rx.recv().await.unwrap(),
         TdUpdate::ConnectionState {

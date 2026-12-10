@@ -105,6 +105,7 @@ export function NewGroupModal({
         className="modal-card"
         style={{ width: "min(520px, 94vw)" }}
         data-glass-island="modal-new-group"
+        data-glass-layer="3"
         data-glass-variant="overlay"
       >
         <div className="row-between">

@@ -4,7 +4,7 @@
 .composer-island {
   flex-shrink: 0;
   margin: 0 14px 14px;
-  padding: 8px 10px 8px 14px;
+  padding: 10px 12px 9px 14px;
   border-radius: 18px;
   background: var(--bg-composer-island);
   border: 1px solid var(--island-border);
@@ -15,6 +15,10 @@
   position: relative;
   z-index: 10;
   transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.composer-island.compact {
+  padding: 8px 10px 8px 14px;
 }
 
 .composer-island:focus-within {
@@ -359,13 +363,16 @@
 .palette-item-meta { flex: 0 0 auto; max-width: 48%; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .palette-item-hint { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 
-.palette-item:hover { background: var(--bg-hover); }
+.palette-item:hover {
+  background: transparent;
+  border-color: var(--border-subtle);
+}
 
 .palette-item.selected,
 .palette-item.selected:hover {
-  background: var(--bg-selected);
-  border-color: var(--border-control);
-  box-shadow: var(--control-shadow);
+  background: transparent;
+  border-color: var(--separator-strong);
+  box-shadow: var(--island-specular), var(--control-shadow);
   color: var(--text-primary);
 }
 

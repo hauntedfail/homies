@@ -196,6 +196,41 @@ impl HomiesEngine {
                 | GatewayEvent::RequestCancelled { .. } => {
                     trigger_refresh = true;
                 }
+                GatewayEvent::RawNotification { method, params } if method == "session.info" => {
+                    let payload = params.get("payload").unwrap_or(&params);
+                    let sid = params
+                        .get("session_id")
+                        .or_else(|| payload.get("session_id"))
+                        .and_then(|v| v.as_str());
+                    if let Some(sid) = sid {
+                        if let Some(chat) = find_direct_chat_mut(&mut st, gateway_id, sid) {
+                            if let Some(m) = payload
+                                .get("model")
+                                .and_then(|v| v.as_str())
+                                .filter(|s| !s.is_empty())
+                            {
+                                chat.model = Some(m.to_string());
+                            }
+                            if let Some(p) = payload
+                                .get("provider")
+                                .and_then(|v| v.as_str())
+                                .filter(|s| !s.is_empty())
+                            {
+                                chat.provider = Some(p.to_string());
+                            }
+                            if let Some(r) =
+                                payload.get("reasoning_effort").and_then(|v| v.as_str())
+                            {
+                                chat.reasoning_effort = if r.is_empty() {
+                                    None
+                                } else {
+                                    Some(r.to_string())
+                                };
+                            }
+                            changed = true;
+                        }
+                    }
+                }
                 _ => {}
             }
         }

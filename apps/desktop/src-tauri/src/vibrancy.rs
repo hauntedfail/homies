@@ -15,7 +15,7 @@ pub fn apply_window_vibrancy<R: Runtime>(window: &WebviewWindow<R>) {
         let glass_options = window_vibrancy::LiquidGlassOptions::new(
             window_vibrancy::NSGlassEffectViewStyle::Regular,
         )
-        .radius(16.0);
+        .radius(20.0);
         if let Err(glass_err) = window_vibrancy::apply_liquid_glass(window, glass_options) {
             debug!(
                 error = %glass_err,
@@ -25,7 +25,7 @@ pub fn apply_window_vibrancy<R: Runtime>(window: &WebviewWindow<R>) {
                 window,
                 window_vibrancy::NSVisualEffectMaterial::HudWindow,
                 None,
-                Some(16.0),
+                Some(20.0),
             ) {
                 debug!(error = %vib_err, "macOS vibrancy backdrop unavailable on this host");
             }

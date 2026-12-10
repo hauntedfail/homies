@@ -70,15 +70,15 @@
 
 .btn-accent {
   background: var(--cta-bg);
-  border-color: transparent;
+  border-color: var(--border-control);
   color: var(--cta-text);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--island-specular), 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
 .btn-accent:hover:not(:disabled) {
   background: var(--cta-hover);
-  border-color: transparent;
+  border-color: var(--separator-strong);
 }
 
 .btn-danger {
@@ -88,7 +88,8 @@
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: rgba(248, 113, 113, 0.24);
+  background: var(--danger-wash);
+  border-color: rgba(248, 113, 113, 0.54);
 }
 
 .btn-ghost {
@@ -144,10 +145,10 @@
 }
 
 .icon-btn.active {
-  background: var(--bg-selected);
-  border-color: var(--border-control);
+  background: transparent;
+  border-color: var(--separator-strong);
   color: var(--text-primary);
-  box-shadow: var(--control-shadow);
+  box-shadow: var(--island-specular), var(--control-shadow);
 }
 
 .icon-btn.send-ready {

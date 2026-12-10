@@ -1,5 +1,7 @@
 //! Canonical 1:1 session, prompt, approval, clarify, and subagent RPC methods.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -47,6 +49,41 @@ impl SessionListRow {
     }
 }
 
+/// Model capability flags exposed by Hermes `model.options`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelCapability {
+    #[serde(default)]
+    pub reasoning: bool,
+    #[serde(default)]
+    pub fast: bool,
+}
+
+/// Provider catalog row returned by Hermes `model.options`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GatewayModelProvider {
+    #[serde(default)]
+    pub slug: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub is_current: bool,
+    #[serde(default)]
+    pub models: Vec<String>,
+    #[serde(default)]
+    pub capabilities: HashMap<String, ModelCapability>,
+}
+
+/// Live model & provider catalog returned by Hermes `model.options`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GatewayModelOptions {
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub providers: Vec<GatewayModelProvider>,
+}
+
 impl GatewayConnection {
     pub fn is_session_authority(&self) -> bool {
         self.ready_payload().session_authority
@@ -62,6 +99,61 @@ impl GatewayConnection {
         let list_val = value.get("profiles").cloned().unwrap_or(value);
         serde_json::from_value(list_val)
             .map_err(|err| HermesError::Protocol(format!("invalid profiles.list result: {err}")))
+    }
+
+    pub async fn model_options(
+        &self,
+        profile: Option<&str>,
+        refresh: bool,
+    ) -> Result<GatewayModelOptions> {
+        let mut params = json!({
+            "explicit_only": false,
+            "include_unconfigured": false,
+            "refresh": refresh,
+        });
+        if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
+            params["profile"] = Value::String(p.to_string());
+        }
+        let value = self.call_rpc("model.options", Some(params)).await?;
+        let model = value
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let provider = value
+            .get("provider")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let providers = value
+            .get("providers")
+            .cloned()
+            .map(serde_json::from_value::<Vec<GatewayModelProvider>>)
+            .transpose()
+            .map_err(|err| {
+                HermesError::Protocol(format!("invalid model.options providers: {err}"))
+            })?
+            .unwrap_or_default();
+        Ok(GatewayModelOptions {
+            model,
+            provider,
+            providers,
+        })
+    }
+
+    pub async fn config_set(
+        &self,
+        session_id: Option<&str>,
+        key: &str,
+        value: &str,
+        profile: Option<&str>,
+    ) -> Result<Value> {
+        let mut params = json!({ "key": key, "value": value });
+        if let Some(sid) = session_id.map(str::trim).filter(|s| !s.is_empty()) {
+            params["session_id"] = Value::String(sid.to_string());
+        }
+        if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
+            params["profile"] = Value::String(p.to_string());
+        }
+        self.call_rpc("config.set", Some(params)).await
     }
 
     pub async fn sessions_list(

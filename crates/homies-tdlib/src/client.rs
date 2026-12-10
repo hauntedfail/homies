@@ -227,7 +227,10 @@ impl<T: TdTransport> TdClient<T> {
     /// Fetches metadata for a single chat (`getChat`).
     pub async fn get_chat(&self, chat_id: i64) -> Result<Chat, TdError> {
         let resp = self
-            .call(json!({ "@type": "getChat", "chat_id": chat_id }), Some(chat_id))
+            .call(
+                json!({ "@type": "getChat", "chat_id": chat_id }),
+                Some(chat_id),
+            )
             .await?;
         Chat::from_json(&resp).ok_or_else(|| TdError::ApiError {
             code: 500,
@@ -262,15 +265,21 @@ impl<T: TdTransport> TdClient<T> {
 
     /// Notifies TDLib that the user opened `chat_id` (`openChat`).
     pub async fn open_chat(&self, chat_id: i64) -> Result<(), TdError> {
-        self.call(json!({ "@type": "openChat", "chat_id": chat_id }), Some(chat_id))
-            .await?;
+        self.call(
+            json!({ "@type": "openChat", "chat_id": chat_id }),
+            Some(chat_id),
+        )
+        .await?;
         Ok(())
     }
 
     /// Notifies TDLib that the user closed `chat_id` (`closeChat`).
     pub async fn close_chat(&self, chat_id: i64) -> Result<(), TdError> {
-        self.call(json!({ "@type": "closeChat", "chat_id": chat_id }), Some(chat_id))
-            .await?;
+        self.call(
+            json!({ "@type": "closeChat", "chat_id": chat_id }),
+            Some(chat_id),
+        )
+        .await?;
         Ok(())
     }
 
@@ -353,11 +362,7 @@ impl<T: TdTransport> TdClient<T> {
     }
 
     /// Adds `chat_id` to `chat_list` (Archive or custom folder) (`addChatToList`).
-    pub async fn add_chat_to_list(
-        &self,
-        chat_id: i64,
-        chat_list: ChatList,
-    ) -> Result<(), TdError> {
+    pub async fn add_chat_to_list(&self, chat_id: i64, chat_list: ChatList) -> Result<(), TdError> {
         self.call(
             json!({
                 "@type": "addChatToList",

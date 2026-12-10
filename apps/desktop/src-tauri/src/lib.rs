@@ -3,6 +3,8 @@
 pub mod config;
 pub mod ipc;
 pub mod macos_glass;
+#[cfg(target_os = "macos")]
+pub mod macos_glass_env;
 pub mod macos_glass_policy;
 pub mod runtime;
 pub mod vibrancy;

@@ -1,6 +1,8 @@
 //! Immutable UI-facing view DTOs for the unified multi-gateway Conduit console.
 
-use homies_hermes::{ConduitLink, GatewayAuthMode, ProfileInfo, SubagentInfo};
+use homies_hermes::{
+    ConduitLink, GatewayAuthMode, GatewayModelProvider, ProfileInfo, SubagentInfo,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -48,6 +50,8 @@ pub struct UnifiedConversationSummary {
     pub profile: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<String>,
     pub session_id: Option<String>,
@@ -156,6 +160,12 @@ pub struct GatewayView {
     pub rooms_setup_ready: bool,
     pub identity_words: Vec<String>,
     pub profiles: Vec<ProfileInfo>,
+    #[serde(default)]
+    pub model_providers: Vec<GatewayModelProvider>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_provider: Option<String>,
     pub seatable_profiles: Vec<String>,
     pub links: Vec<ConduitLink>,
     pub direct_chat_count: usize,

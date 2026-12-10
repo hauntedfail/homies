@@ -68,6 +68,7 @@ export function GatewayRail({
       className="pane-rail"
       aria-label="Gateways and Views"
       data-glass-island="rail"
+      data-glass-layer="1"
       data-glass-variant="rail"
       data-glass-interactive="true"
     >
@@ -79,6 +80,10 @@ export function GatewayRail({
         <button
           type="button"
           className={scopeFilter === "all" ? "rail-tab-btn active" : "rail-tab-btn"}
+          data-glass-island={scopeFilter === "all" ? "active-rail-tab" : undefined}
+          data-glass-layer={scopeFilter === "all" ? "2" : undefined}
+          data-glass-variant="pill"
+          data-glass-interactive="true"
           aria-label="All conversations"
           aria-pressed={scopeFilter === "all"}
           title="All conversations"
@@ -91,6 +96,10 @@ export function GatewayRail({
         <button
           type="button"
           className={scopeFilter === "direct" ? "rail-tab-btn active" : "rail-tab-btn"}
+          data-glass-island={scopeFilter === "direct" ? "active-rail-tab" : undefined}
+          data-glass-layer={scopeFilter === "direct" ? "2" : undefined}
+          data-glass-variant="pill"
+          data-glass-interactive="true"
           aria-label="Direct chats"
           aria-pressed={scopeFilter === "direct"}
           title="Direct chats"
@@ -103,6 +112,10 @@ export function GatewayRail({
         <button
           type="button"
           className={scopeFilter === "groups" ? "rail-tab-btn active" : "rail-tab-btn"}
+          data-glass-island={scopeFilter === "groups" ? "active-rail-tab" : undefined}
+          data-glass-layer={scopeFilter === "groups" ? "2" : undefined}
+          data-glass-variant="pill"
+          data-glass-interactive="true"
           aria-label="Multiplayer groups"
           aria-pressed={scopeFilter === "groups"}
           title="Multiplayer groups"
@@ -115,6 +128,10 @@ export function GatewayRail({
         <button
           type="button"
           className={scopeFilter === "needs" ? "rail-tab-btn active" : "rail-tab-btn"}
+          data-glass-island={scopeFilter === "needs" ? "active-rail-tab" : undefined}
+          data-glass-layer={scopeFilter === "needs" ? "2" : undefined}
+          data-glass-variant="pill"
+          data-glass-interactive="true"
           aria-label={
             health.pending_waiting > 0
               ? `Needs attention (${health.pending_waiting})`
@@ -152,6 +169,10 @@ export function GatewayRail({
                 key={gw.gateway_id}
                 type="button"
                 className={active ? "rail-gw-btn active" : "rail-gw-btn"}
+                data-glass-island={active ? "active-gw-tab" : undefined}
+                data-glass-layer={active ? "2" : undefined}
+                data-glass-variant="pill"
+                data-glass-interactive="true"
                 title={`${gw.display_name} (${gw.connected ? "LIVE" : "OFFLINE"})`}
                 data-tooltip={`${gw.display_name} · ${gw.connected ? "LIVE" : "OFFLINE"}`}
                 aria-label={`Filter by ${gw.display_name}`}
@@ -197,6 +218,10 @@ export function GatewayRail({
           <button
             type="button"
             className={renderMode === "native" ? "rail-icon-btn active" : "rail-icon-btn"}
+            data-glass-island={renderMode === "native" ? "active-rail-glass" : undefined}
+            data-glass-layer={renderMode === "native" ? "2" : undefined}
+            data-glass-variant="pill"
+            data-glass-interactive="true"
             title={
               renderMode === "native"
                 ? "Native Liquid Glass: On"

@@ -61,6 +61,9 @@ export function MessageBubble({
       <article
         className={bubbleClass}
         aria-label={`Message from ${message.sender_name}`}
+        data-glass-island={`msg-${message.id}`}
+        data-glass-layer="2"
+        data-glass-variant={isOut ? "bubble-out" : "bubble-in"}
       >
         <div className="msg-actions" role="toolbar" aria-label="Message actions">
           <button
@@ -117,11 +120,7 @@ export function MessageBubble({
             >
               {showReasoning ? "Hide reasoning" : "Show reasoning"}
             </button>
-            {showReasoning && (
-              <pre className="pre-code-block">
-                <code>{message.reasoning}</code>
-              </pre>
-            )}
+            {showReasoning && <div className="thinking-box">{message.reasoning}</div>}
           </div>
         )}
 

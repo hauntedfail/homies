@@ -49,6 +49,7 @@ impl HomiesEngine {
         };
 
         let profiles = ws.profiles_list().await.unwrap_or_default();
+        let model_opts = ws.model_options(None, false).await.ok();
         let sessions = ws
             .sessions_list("live", 100, false, None)
             .await
@@ -168,6 +169,11 @@ impl HomiesEngine {
             gw_entry.rooms_setup_ready = setup_ready;
             gw_entry.identity_words = identity_words;
             gw_entry.profiles = profiles;
+            if let Some(opts) = model_opts {
+                gw_entry.model_providers = opts.providers;
+                gw_entry.current_model = opts.model;
+                gw_entry.current_provider = opts.provider;
+            }
             gw_entry.seatable_profiles = seatable_profiles;
             gw_entry.links = links;
             gw_entry.sessions = sessions.clone();
@@ -211,6 +217,7 @@ impl HomiesEngine {
                             title: title.clone(),
                             profile: None,
                             model: row.model.clone(),
+                            provider: None,
                             reasoning_effort: None,
                             running: row.running,
                             updated_at: row.started_at.unwrap_or(0.0) as i64,

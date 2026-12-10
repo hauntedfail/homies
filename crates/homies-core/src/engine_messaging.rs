@@ -7,15 +7,10 @@ use uuid::Uuid;
 
 use crate::dto_views::{RoomTransportKind, UnifiedMessage};
 use crate::engine::HomiesEngine;
+use crate::engine_config::norm_opt;
 use crate::error::{CoreError, CoreResult};
 use crate::state::{parse_history_row, DirectChatRecord};
 use crate::store::ConversationPref;
-
-fn normalize_opt(opt: Option<&str>) -> Option<String> {
-    opt.map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
-}
 
 impl HomiesEngine {
     pub(crate) async fn open_conversation(&self, conversation_id: &str) -> CoreResult<()> {
@@ -157,7 +152,7 @@ impl HomiesEngine {
             .unwrap_or(&runtime_sid)
             .to_string();
         let conv_id = format!("dm:{gateway_id}:{stored_sid}");
-        let chat_title = normalize_opt(title).unwrap_or_else(|| format!("{gateway_id} Chat"));
+        let chat_title = norm_opt(title).unwrap_or_else(|| format!("{gateway_id} Chat"));
         {
             let mut st = self.state.write().await;
             st.direct_chats
@@ -168,9 +163,10 @@ impl HomiesEngine {
                     session_id: stored_sid,
                     runtime_session_id: Some(runtime_sid),
                     title: chat_title,
-                    profile: normalize_opt(profile),
-                    model: normalize_opt(model),
-                    reasoning_effort: normalize_opt(reasoning_effort),
+                    profile: norm_opt(profile),
+                    model: norm_opt(model),
+                    provider: None,
+                    reasoning_effort: norm_opt(reasoning_effort),
                     running: false,
                     updated_at: now_secs(),
                     last_preview: None,
@@ -204,47 +200,13 @@ impl HomiesEngine {
         }
 
         if conversation_id.starts_with("room:") {
-            let room = {
-                let st = self.state.read().await;
-                let rid = conversation_id
-                    .strip_prefix("room:")
-                    .unwrap_or(conversation_id);
-                st.rooms
-                    .iter()
-                    .find(|r| r.room_id == rid)
-                    .cloned()
-                    .ok_or_else(|| CoreError::NotFound(format!("group '{rid}' not found")))?
-            };
-            let event_id = format!("u-{}", Uuid::new_v4());
-            let tid = normalize_opt(thread_id).unwrap_or_else(|| format!("thr-{}", Uuid::new_v4()));
-
-            match room.transport {
-                RoomTransportKind::HostRpc => {
-                    let ws = self.clone_ws(&room.primary_gateway_id).await?;
-                    let _ = ws
-                        .groups_send(&room.room_id, Some(&event_id), clean, &tid, None)
-                        .await?;
-                }
-                RoomTransportKind::MemberCopy => {
-                    let http = self.clone_http(&room.primary_gateway_id).await?;
-                    let _ = http
-                        .post_room_copy_message(&room.room_id, &event_id, clean)
-                        .await?;
-                }
-                _ => {
-                    let msg = room
-                        .subject_mismatch_notice
-                        .unwrap_or_else(|| "Group is still starting; cannot send yet".to_string());
-                    return Err(CoreError::InvalidCommand(msg));
-                }
-            }
-            self.set_conversation_draft(conversation_id, "").await?;
-            let _ = self.sync_room_messages(conversation_id).await;
-            return Ok(());
+            return self
+                .send_group_message(conversation_id, clean, thread_id)
+                .await;
         }
 
-        let requested_model = normalize_opt(model);
-        let requested_effort = normalize_opt(reasoning_effort);
+        let requested_model = norm_opt(model);
+        let requested_effort = norm_opt(reasoning_effort);
         let (gw_id, stored_sid, existing_runtime_sid, profile, effective_model, effective_effort) = {
             let st = self.state.read().await;
             let chat = st.direct_chats.get(conversation_id).ok_or_else(|| {
@@ -288,6 +250,18 @@ impl HomiesEngine {
             live
         };
 
+        if requested_model.as_deref() != effective_model.as_deref() || requested_effort.is_some() {
+            if let Some(ref m) = requested_model {
+                let _ = ws
+                    .config_set(Some(&target_sid), "model", m, profile.as_deref())
+                    .await;
+            }
+            if let Some(ref r) = requested_effort {
+                let _ = ws
+                    .config_set(Some(&target_sid), "reasoning", r, profile.as_deref())
+                    .await;
+            }
+        }
         let sub_id = format!("sub-{}", Uuid::new_v4());
         {
             let mut st = self.state.write().await;

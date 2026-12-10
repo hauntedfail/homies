@@ -239,7 +239,12 @@ impl Message {
             .and_then(|ii| ii.get("reactions"))
             .and_then(|r| r.get("reactions").or(Some(r)))
             .and_then(Value::as_array)
-            .map(|items| items.iter().filter_map(MessageReaction::from_json).collect())
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(MessageReaction::from_json)
+                    .collect()
+            })
             .unwrap_or_default();
         Some(Self {
             id,

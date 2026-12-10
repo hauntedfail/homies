@@ -59,6 +59,7 @@
   align-items: flex-start;
   align-self: flex-start;
   flex-shrink: 0;
+  min-width: 0;
   max-width: min(76%, 580px);
   gap: 4px;
 }
@@ -71,6 +72,7 @@
 .msg-bubble {
   position: relative;
   flex-shrink: 0;
+  min-width: 0;
   max-width: 100%;
   padding: 10px 14px 8px;
   border-radius: var(--radius-bubble) var(--radius-bubble) var(--radius-bubble) 6px;
@@ -401,4 +403,16 @@
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+@media (max-width: 680px) {
+  .timeline-messages-inner {
+    padding: 14px 12px;
+  }
+  .msg-group {
+    max-width: 92%;
+  }
 }

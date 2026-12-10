@@ -51,6 +51,7 @@ export function NewChatModal({ open, gateways, onClose, onDispatch }: NewChatMod
         className="modal-card"
         style={{ width: "min(440px, 92vw)" }}
         data-glass-island="modal-new-chat"
+        data-glass-layer="3"
         data-glass-variant="overlay"
       >
         <div className="row-between">

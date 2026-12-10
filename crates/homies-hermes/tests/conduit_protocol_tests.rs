@@ -10,8 +10,8 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use homies_hermes::{
     parse_ndjson_frames, AgentEndpoint, DraftMemberInput, GatewayAuthMode, GatewayClient,
-    GatewayConfig, GatewayCredentials, GatewayEvent, GatewayHttpClient, IncomingFrame,
-    RoomMemberInput, RpcNotification, RpcResponse, WsAuth, GATEWAY_SUBPROTOCOL,
+    GatewayConfig, GatewayCredentials, GatewayEvent, GatewayHttpClient, GatewayModelOptions,
+    IncomingFrame, RoomMemberInput, RpcNotification, RpcResponse, WsAuth, GATEWAY_SUBPROTOCOL,
 };
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -548,4 +548,47 @@ async fn legacy_gateway_mode_omits_canonical_fields_and_parses_id_rows() {
         .unwrap();
     assert_eq!(sub["status"], "streaming");
     conn.close().await.unwrap();
+}
+
+#[test]
+fn gateway_model_options_deserializes_provider_catalog_and_capabilities() {
+    let payload = json!({
+        "model": "group/makima",
+        "provider": "sibyl",
+        "providers": [
+            {
+                "slug": "sibyl",
+                "name": "Sibyl Pool",
+                "is_current": true,
+                "models": ["group/makima", "group/yvng-1984"],
+                "capabilities": {
+                    "group/makima": { "reasoning": true, "fast": true },
+                    "group/yvng-1984": { "reasoning": true, "fast": false }
+                }
+            },
+            {
+                "slug": "anthropic",
+                "name": "Anthropic",
+                "is_current": false,
+                "models": ["claude-sonnet-4"],
+                "capabilities": {
+                    "claude-sonnet-4": { "reasoning": true, "fast": false }
+                }
+            }
+        ]
+    });
+
+    let opts: GatewayModelOptions = serde_json::from_value(payload).unwrap();
+    assert_eq!(opts.model.as_deref(), Some("group/makima"));
+    assert_eq!(opts.provider.as_deref(), Some("sibyl"));
+    assert_eq!(opts.providers.len(), 2);
+    assert!(opts.providers[0].is_current);
+    assert_eq!(opts.providers[0].slug, "sibyl");
+    assert_eq!(
+        opts.providers[0].models,
+        vec!["group/makima", "group/yvng-1984"]
+    );
+    assert!(opts.providers[0].capabilities["group/makima"].reasoning);
+    assert!(opts.providers[0].capabilities["group/makima"].fast);
+    assert!(!opts.providers[1].is_current);
 }

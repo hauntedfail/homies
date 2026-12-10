@@ -73,10 +73,7 @@ impl TdError {
     /// Inspects a decoded TDLib JSON value and returns `Err` if its `@type` is `"error"`.
     pub fn check_response(value: &Value, chat_id: Option<i64>) -> Result<(), Self> {
         if value.get("@type").and_then(Value::as_str) == Some("error") {
-            let code = value
-                .get("code")
-                .and_then(Value::as_i64)
-                .unwrap_or(0) as i32;
+            let code = value.get("code").and_then(Value::as_i64).unwrap_or(0) as i32;
             let message = value
                 .get("message")
                 .and_then(Value::as_str)

@@ -185,7 +185,10 @@ async fn client_applies_privacy_startup_and_auth_methods_with_redacted_debug() {
         .set_authentication_phone_number("+15550001111")
         .await
         .expect("phone");
-    client.check_authentication_code("12345").await.expect("code");
+    client
+        .check_authentication_code("12345")
+        .await
+        .expect("code");
     client
         .check_authentication_password("cloud-pass")
         .await

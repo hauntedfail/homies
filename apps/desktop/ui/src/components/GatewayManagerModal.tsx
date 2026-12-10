@@ -97,6 +97,7 @@ export function GatewayManagerModal({
         className="modal-card"
         style={{ width: "min(620px, 94vw)", maxHeight: "86vh", overflowY: "auto" }}
         data-glass-island="modal-gateways"
+        data-glass-layer="3"
         data-glass-variant="overlay"
       >
         <div className="row-between">

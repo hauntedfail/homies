@@ -4,8 +4,10 @@ pub mod auto_import;
 mod auto_import_parsers;
 pub mod dto;
 mod dto_commands;
+mod dto_commands_debug;
 mod dto_views;
 pub mod engine;
+mod engine_config;
 mod engine_gateways;
 mod engine_groups;
 mod engine_messaging;
@@ -16,6 +18,7 @@ pub mod group_orchestrator;
 pub mod room_aggregator;
 mod room_waiting;
 pub mod state;
+mod state_views;
 pub mod store;
 
 pub use homies_hermes;

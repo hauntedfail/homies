@@ -17,7 +17,15 @@ export function ApprovalSheet({ item, onDispatch }: ApprovalSheetProps) {
   const firstAllowOpt = orderedOptions.find((o) => !isDenyOpt(o));
 
   return (
-    <div className="approval-sheet" role="region" aria-label={item.title}>
+    <div
+      className="approval-sheet"
+      role="region"
+      aria-label={item.title}
+      data-glass-island={`approval-${item.id}`}
+      data-glass-layer="2"
+      data-glass-variant="card"
+      data-glass-interactive="true"
+    >
       <div className="approval-header">
         <div className="approval-eyebrow">
           {isClarify ? <IconInfo size={13} /> : <IconShield size={13} />}

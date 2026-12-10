@@ -13,6 +13,7 @@ export interface GlassIslandRect {
   radius: number;
   variant: string;
   interactive: boolean;
+  layer: number;
 }
 
 export interface PlatformCapabilities {

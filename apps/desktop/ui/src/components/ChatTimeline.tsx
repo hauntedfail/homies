@@ -137,6 +137,7 @@ export function ChatTimeline({
       role="region"
       aria-label="Chat Timeline"
       data-glass-island="stage"
+      data-glass-layer="1"
       data-glass-variant="stage"
     >
       <header className="timeline-header">
@@ -285,7 +286,12 @@ export function ChatTimeline({
         }}
       />
 
-      <div className="timeline-messages" ref={scrollRef} onScroll={handleScroll}>
+      <div
+        className="timeline-messages"
+        data-glass-clip="true"
+        ref={scrollRef}
+        onScroll={handleScroll}
+      >
         <div className="timeline-messages-inner">
           {hasMoreHistory && conversation && (
             <button
@@ -314,7 +320,13 @@ export function ChatTimeline({
 
           {(streamingThinking || streamingText || toolEvents.length > 0 || conversation?.working) && (
             <div className="msg-group">
-              <article className="msg-bubble burst-single" aria-label="Streaming response">
+              <article
+                className="msg-bubble burst-single"
+                aria-label="Streaming response"
+                data-glass-island="msg-streaming"
+                data-glass-layer="2"
+                data-glass-variant="bubble-in"
+              >
                 {conversation?.working && !streamingText && (
                   <div className="row" style={{ gap: 8 }}>
                     <span className="typing-pulse-bars" aria-hidden="true">
@@ -354,6 +366,16 @@ export function ChatTimeline({
         replyTarget={replyTarget}
         overlayActive={searchOpen || paletteOpen || modalOpen}
         onClearReply={() => onSetReplyTarget(null)}
+        onConfigureSession={async ({ model, provider, reasoningEffort }) => {
+          if (!conversation || conversation.kind !== "direct") return;
+          await onDispatch({
+            command: "set_session_config",
+            conversation_id: conversation.id,
+            model,
+            provider,
+            reasoning_effort: reasoningEffort,
+          });
+        }}
         onSend={async (text, threadId, model, reasoningEffort) => {
           if (!conversation) return;
           await onDispatch({

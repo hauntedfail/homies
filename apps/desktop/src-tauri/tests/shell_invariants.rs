@@ -258,3 +258,45 @@ fn cargo_toml_enables_custom_protocol_by_default() {
         "custom-protocol feature must forward tauri/custom-protocol"
     );
 }
+
+#[test]
+fn liquid_glass_stacks_uncolored_apple_layers_over_window_bed() {
+    let glass_src = fs::read_to_string(crate_dir().join("src/macos_glass.rs"))
+        .expect("read src/macos_glass.rs");
+    let vib_src =
+        fs::read_to_string(crate_dir().join("src/vibrancy.rs")).expect("read src/vibrancy.rs");
+
+    for src in [&glass_src, &vib_src] {
+        assert!(
+            !src.contains("setTintColor(Some("),
+            "Apple Liquid Glass views must never receive custom tintColor"
+        );
+        assert!(
+            !src.contains(".tint_color("),
+            "window_vibrancy LiquidGlassOptions must never set a custom tint_color"
+        );
+    }
+
+    for marker in [
+        "homies-glass-layer-1",
+        "homies-glass-layer-2",
+        "homies-glass-layer-3",
+        "apply_liquid_glass",
+        "setTintColor(None)",
+    ] {
+        assert!(
+            glass_src.contains(marker),
+            "macos_glass.rs missing stacked Liquid Glass invariant marker: {marker}"
+        );
+    }
+
+    let after_native_guard = glass_src
+        .split("if !native_mode")
+        .nth(1)
+        .and_then(|rest| rest.split("if !supports_liquid_glass()").nth(1))
+        .expect("native Liquid Glass branch");
+    assert!(
+        !after_native_guard.contains("clear_liquid_glass"),
+        "native Liquid Glass branch must keep Layer-0 window glass active"
+    );
+}

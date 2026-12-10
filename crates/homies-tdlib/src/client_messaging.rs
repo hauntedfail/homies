@@ -159,11 +159,7 @@ impl<T: TdTransport> TdClient<T> {
     }
 
     /// Unpins a message in `chat_id` (`unpinChatMessage`).
-    pub async fn unpin_chat_message(
-        &self,
-        chat_id: i64,
-        message_id: i64,
-    ) -> Result<(), TdError> {
+    pub async fn unpin_chat_message(&self, chat_id: i64, message_id: i64) -> Result<(), TdError> {
         self.call(
             json!({
                 "@type": "unpinChatMessage",

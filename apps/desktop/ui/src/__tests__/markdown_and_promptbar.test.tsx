@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MockCoreBridge } from "../ipc/mockBridge";
 import { renderApp } from "../test/renderApp";
 
-describe("Rich Markdown, Prompt Model/Effort Bar, Burst Bubbles & Zero-Header Shell", () => {
+describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header Shell", () => {
   it("renders zero empty header drag bar and places window-controls-island inside rail-column", async () => {
     const bridge = new MockCoreBridge();
     const { container } = await renderApp(bridge);
@@ -47,16 +47,40 @@ describe("Rich Markdown, Prompt Model/Effort Bar, Burst Bubbles & Zero-Header Sh
     expect(within(timeline).getByText("@alpha")).toBeTruthy();
   });
 
-  it("sends selected model and reasoning effort from the prompt bar", async () => {
+  it("hides 1:1 model selector in groups and dispatches per-gateway config from ComposerControls", async () => {
     const bridge = new MockCoreBridge();
     await renderApp(bridge);
 
-    const modelSelect = await screen.findByLabelText("Model selection");
-    fireEvent.change(modelSelect, { target: { value: "gpt-5.4" } });
+    expect(screen.queryByLabelText("Model and reasoning settings")).toBeNull();
 
-    const highBtn = screen.getByRole("button", { name: "High" });
-    fireEvent.click(highBtn);
-    expect(highBtn.getAttribute("aria-pressed")).toBe("true");
+    const sidebar = screen.getByRole("complementary", { name: "Conversations" });
+    fireEvent.click(within(sidebar).getByText("m1n1 Workspace"));
+
+    const trigger = await screen.findByLabelText("Model and reasoning settings");
+    fireEvent.click(trigger);
+
+    const sheet = await screen.findByRole("dialog", { name: "Gateway model and reasoning selector" });
+    fireEvent.click(within(sheet).getByRole("option", { name: /claude-sonnet-4/i }));
+    const medBtn = within(sheet).getByRole("button", { name: "Med" });
+    fireEvent.click(medBtn);
+    expect(medBtn.getAttribute("aria-pressed")).toBe("true");
+
+    const configCmds = bridge.dispatchedCommands.filter((c) => c.command === "set_session_config");
+    expect(configCmds).toContainEqual(
+      expect.objectContaining({
+        command: "set_session_config",
+        conversation_id: "dm:m1n1:sess-main",
+        model: "claude-sonnet-4",
+        provider: "anthropic",
+      }),
+    );
+    expect(configCmds).toContainEqual(
+      expect.objectContaining({
+        command: "set_session_config",
+        conversation_id: "dm:m1n1:sess-main",
+        reasoning_effort: "medium",
+      }),
+    );
 
     const composer = screen.getByLabelText("Message composer");
     fireEvent.change(composer, { target: { value: "Run verification" } });
@@ -68,8 +92,8 @@ describe("Rich Markdown, Prompt Model/Effort Bar, Burst Bubbles & Zero-Header Sh
     expect(sendCmd).toMatchObject({
       command: "send_message",
       text: "Run verification",
-      model: "gpt-5.4",
-      reasoning_effort: "high",
+      model: "claude-sonnet-4",
+      reasoning_effort: "medium",
     });
   });
 

@@ -253,6 +253,23 @@ export class MockCoreBridge implements CoreBridge {
         this.emitState();
         return;
       }
+      case "set_session_config": {
+        this.snapshot.conversations = this.snapshot.conversations.map((c) => {
+          if (c.id !== command.conversation_id) return c;
+          const nextEffort =
+            command.reasoning_effort !== undefined
+              ? command.reasoning_effort || null
+              : c.reasoning_effort ?? null;
+          return {
+            ...c,
+            model: command.model ?? c.model ?? null,
+            provider: command.provider ?? c.provider ?? null,
+            reasoning_effort: nextEffort,
+          };
+        });
+        this.emitState();
+        return;
+      }
       case "set_conversation_draft":
         this.snapshot.conversations = this.snapshot.conversations.map((c) =>
           c.id === command.conversation_id ? { ...c, draft_text: command.text || null } : c,

@@ -37,6 +37,7 @@ export function InspectorPane({
       className="pane-console"
       aria-label="Conversation Inspector"
       data-glass-island="inspector"
+      data-glass-layer="1"
       data-glass-variant="inspector"
     >
       <header className="pane-header">

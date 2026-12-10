@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useImeGuard } from "../state/useImeGuard";
 import type { GatewayView, UnifiedConversationSummary, UnifiedMessage } from "../types/core";
-import { IconClose, IconSend, IconStop } from "./Icons";
-import { ModelEffortBar } from "./ModelEffortBar";
+import { ComposerControls } from "./ComposerControls";
+import { IconArrowUp, IconClose, IconStop } from "./Icons";
 
 interface ChatComposerProps {
   conversation: UnifiedConversationSummary | null;
@@ -10,6 +10,11 @@ interface ChatComposerProps {
   replyTarget: UnifiedMessage | null;
   overlayActive?: boolean;
   onClearReply: () => void;
+  onConfigureSession?: (cfg: {
+    model?: string;
+    provider?: string;
+    reasoningEffort?: string;
+  }) => Promise<void>;
   onSend: (
     text: string,
     threadId?: string,
@@ -19,13 +24,6 @@ interface ChatComposerProps {
   onStop: () => Promise<void>;
   onDraftChange: (text: string) => void;
 }
-
-const DEFAULT_MODELS = [
-  "gpt-5.4",
-  "claude-sonnet-4-6",
-  "gemini-2.5-pro",
-  "deepseek-chat",
-];
 
 const SLASH_COMMANDS = [
   { cmd: "/status", desc: "Inspect active session & workspace status" },
@@ -40,12 +38,14 @@ export function ChatComposer({
   replyTarget,
   overlayActive = false,
   onClearReply,
+  onConfigureSession,
   onSend,
   onStop,
   onDraftChange,
 }: ChatComposerProps) {
   const [text, setText] = useState(conversation?.draft_text ?? "");
   const [selectedModel, setSelectedModel] = useState(conversation?.model ?? "");
+  const [selectedProvider, setSelectedProvider] = useState(conversation?.provider ?? "");
   const [selectedEffort, setSelectedEffort] = useState(conversation?.reasoning_effort ?? "");
   const [sending, setSending] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
@@ -55,23 +55,16 @@ export function ChatComposer({
   const composerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const availableModels = useMemo(() => {
-    const set = new Set<string>(DEFAULT_MODELS);
-    if (conversation?.model) set.add(conversation.model);
-    for (const gw of gateways) {
-      if (conversation && gw.gateway_id !== conversation.gateway_id) continue;
-      for (const p of gw.profiles) {
-        if (p.model) set.add(p.model);
-      }
-    }
-    return Array.from(set);
-  }, [conversation, gateways]);
+  const activeGateway = conversation
+    ? (gateways.find((g) => g.gateway_id === conversation.gateway_id) ?? null)
+    : null;
 
   useEffect(() => {
     if (prevConvId.current !== (conversation?.id ?? null)) {
       prevConvId.current = conversation?.id ?? null;
       setText(conversation?.draft_text ?? "");
       setSelectedModel(conversation?.model ?? "");
+      setSelectedProvider(conversation?.provider ?? "");
       setSelectedEffort(conversation?.reasoning_effort ?? "");
       setActiveSuggestion(0);
       setPopoverDismissed(false);
@@ -212,16 +205,26 @@ export function ChatComposer({
       ? `Message ${conversation.title} (type @ to mention a bot)...`
       : `Message ${conversation.title} (/ for commands)...`;
 
+  const isDirect = conversation?.kind === "direct";
+
   return (
     <div
       ref={composerRef}
-      className="composer-island"
+      className={isDirect ? "composer-island" : "composer-island compact"}
       data-glass-island="composer"
+      data-glass-layer="2"
       data-glass-variant="composer"
       data-glass-interactive="true"
     >
       {mentionCandidates.length > 0 && (
-        <div className="slash-popover" role="listbox" aria-label="Mention bot suggestions">
+        <div
+          className="slash-popover"
+          role="listbox"
+          aria-label="Mention bot suggestions"
+          data-glass-island="composer-popover"
+          data-glass-layer="3"
+          data-glass-variant="overlay"
+        >
           {mentionCandidates.map((cand, idx) => (
             <button
               key={cand.handle}
@@ -240,7 +243,14 @@ export function ChatComposer({
       )}
 
       {slashCandidates.length > 0 && (
-        <div className="slash-popover" role="listbox" aria-label="Slash command suggestions">
+        <div
+          className="slash-popover"
+          role="listbox"
+          aria-label="Slash command suggestions"
+          data-glass-island="composer-popover"
+          data-glass-layer="3"
+          data-glass-variant="overlay"
+        >
           {slashCandidates.map((item, idx) => (
             <button
               key={item.cmd}
@@ -298,37 +308,78 @@ export function ChatComposer({
           />
         </div>
 
-        {conversation?.working && (
-          <button
-            type="button"
-            className="icon-btn"
-            title="Stop active turn"
-            aria-label="Stop"
-            onClick={() => void onStop()}
-          >
-            <IconStop size={15} />
-          </button>
+        {!isDirect && (
+          <div className="composer-inline-actions">
+            {conversation?.working && (
+              <button
+                type="button"
+                className="icon-btn"
+                title="Stop active turn"
+                aria-label="Stop"
+                onClick={() => void onStop()}
+              >
+                <IconStop size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={text.trim() ? "icon-btn composer-send-btn ready" : "icon-btn composer-send-btn"}
+              disabled={!conversation || !text.trim() || sending}
+              aria-label="Send message"
+              onClick={() => void submitMessage()}
+            >
+              <IconArrowUp size={15} />
+            </button>
+          </div>
         )}
-
-        <button
-          type="button"
-          className={text.trim() ? "icon-btn send-ready" : "icon-btn send-idle"}
-          disabled={!conversation || !text.trim() || sending}
-          aria-label="Send message"
-          onClick={() => void submitMessage()}
-        >
-          <IconSend size={15} />
-        </button>
       </div>
 
-      <ModelEffortBar
-        model={selectedModel}
-        effort={selectedEffort}
-        availableModels={availableModels}
-        disabled={!conversation || sending}
-        onChangeModel={setSelectedModel}
-        onChangeEffort={setSelectedEffort}
-      />
+      {isDirect && (
+        <div className="composer-footer">
+          <ComposerControls
+            conversation={conversation}
+            gateway={activeGateway}
+            model={selectedModel}
+            provider={selectedProvider}
+            effort={selectedEffort}
+            disabled={!conversation || sending}
+            onSelectModel={(nextModel, nextProvider) => {
+              setSelectedModel(nextModel);
+              setSelectedProvider(nextProvider);
+              void onConfigureSession?.({ model: nextModel, provider: nextProvider });
+            }}
+            onSelectEffort={(nextEffort) => {
+              setSelectedEffort(nextEffort);
+              void onConfigureSession?.({ reasoningEffort: nextEffort });
+            }}
+          />
+          <div className="composer-inline-actions">
+            <span className="composer-shortcut-hint" aria-hidden="true">
+              ↵ Send
+            </span>
+            {conversation?.working && (
+              <button
+                type="button"
+                className="icon-btn"
+                title="Stop active turn"
+                aria-label="Stop"
+                onClick={() => void onStop()}
+              >
+                <IconStop size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={text.trim() ? "icon-btn composer-send-btn ready" : "icon-btn composer-send-btn"}
+              disabled={!conversation || !text.trim() || sending}
+              aria-label="Send message"
+              onClick={() => void submitMessage()}
+            >
+              <IconArrowUp size={15} />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -41,7 +41,7 @@ pub use protocol::{
 pub use registry::{
     parse_conduit_connect_uri, AgentEndpoint, FleetRegistry, GatewayAuthMode, ParsedConduitUri,
 };
-pub use session_rpc::SessionListRow;
+pub use session_rpc::{GatewayModelOptions, GatewayModelProvider, ModelCapability, SessionListRow};
 pub use ticket::{
     build_cookie_http_client, build_http_client, ensure_rustls_provider, mint_gateway_ticket,
     probe_gateway_health, HealthProbeStatus, TicketResponse, CONDUIT_CLIENT_HEADER,

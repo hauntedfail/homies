@@ -138,9 +138,8 @@ pub fn secure_delete_file(path: &Path) -> Result<(), SecurityError> {
         file.sync_all()?;
     }
 
-    fs::remove_file(path).map_err(|err| {
-        SecurityError::Wipe(format!("cannot remove '{}': {err}", path.display()))
-    })?;
+    fs::remove_file(path)
+        .map_err(|err| SecurityError::Wipe(format!("cannot remove '{}': {err}", path.display())))?;
     Ok(())
 }
 

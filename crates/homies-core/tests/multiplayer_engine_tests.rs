@@ -485,12 +485,33 @@ async fn engine_orchestrates_cross_gateway_group_and_sends_message() {
         conversation_id: "dm:gw-alpha:s-1".into(),
         text: "analyze diff".into(),
         thread_id: None,
-        model: Some("gpt-5.4".into()),
+        model: Some("group/makima".into()),
         reasoning_effort: Some("high".into()),
     })
     .unwrap();
-    assert_eq!(serialized["model"], "gpt-5.4");
+    assert_eq!(serialized["model"], "group/makima");
     assert_eq!(serialized["reasoning_effort"], "high");
+
+    let cfg_serialized = serde_json::to_value(CoreCommand::SetSessionConfig {
+        conversation_id: "dm:gw-alpha:s-1".into(),
+        model: Some("claude-sonnet-4-6".into()),
+        provider: Some("anthropic".into()),
+        reasoning_effort: Some("medium".into()),
+    })
+    .unwrap();
+    assert_eq!(cfg_serialized["command"], "set_session_config");
+    assert_eq!(cfg_serialized["provider"], "anthropic");
+
+    let room_cfg_err = engine
+        .dispatch(CoreCommand::SetSessionConfig {
+            conversation_id: "room:conduit-orch-1".into(),
+            model: Some("group/makima".into()),
+            provider: None,
+            reasoning_effort: None,
+        })
+        .await
+        .unwrap_err();
+    assert!(room_cfg_err.to_string().contains("Multi-gateway rooms"));
 
     assert_eq!(
         st_host.lock().await.sent_host_texts,

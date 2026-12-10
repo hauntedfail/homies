@@ -130,11 +130,10 @@ impl MasterKey {
 
     /// Decodes a standard Base64 string into a 32-byte master key.
     pub fn from_base64(encoded: &str) -> Result<Self, SecurityError> {
-        let decoded = Zeroizing::new(
-            BASE64_STANDARD
-                .decode(encoded.trim())
-                .map_err(|err| SecurityError::InvalidKeyMaterial(format!("invalid base64: {err}")))?,
-        );
+        let decoded =
+            Zeroizing::new(BASE64_STANDARD.decode(encoded.trim()).map_err(|err| {
+                SecurityError::InvalidKeyMaterial(format!("invalid base64: {err}"))
+            })?);
         Self::try_from_slice(&decoded)
     }
 }
@@ -308,29 +307,26 @@ impl fmt::Debug for MemoryKeyStore {
 impl KeyStore for MemoryKeyStore {
     fn get_secret(&self, account: &str) -> Result<Option<Zeroizing<String>>, SecurityError> {
         let account = validate_account_label(account)?;
-        let guard = self
-            .entries
-            .lock()
-            .map_err(|_| SecurityError::KeyStore("in-memory keystore mutex poisoned".to_string()))?;
+        let guard = self.entries.lock().map_err(|_| {
+            SecurityError::KeyStore("in-memory keystore mutex poisoned".to_string())
+        })?;
         Ok(guard.get(account).cloned())
     }
 
     fn set_secret(&self, account: &str, secret: &str) -> Result<(), SecurityError> {
         let account = validate_account_label(account)?;
-        let mut guard = self
-            .entries
-            .lock()
-            .map_err(|_| SecurityError::KeyStore("in-memory keystore mutex poisoned".to_string()))?;
+        let mut guard = self.entries.lock().map_err(|_| {
+            SecurityError::KeyStore("in-memory keystore mutex poisoned".to_string())
+        })?;
         guard.insert(account.to_string(), Zeroizing::new(secret.to_string()));
         Ok(())
     }
 
     fn delete_secret(&self, account: &str) -> Result<(), SecurityError> {
         let account = validate_account_label(account)?;
-        let mut guard = self
-            .entries
-            .lock()
-            .map_err(|_| SecurityError::KeyStore("in-memory keystore mutex poisoned".to_string()))?;
+        let mut guard = self.entries.lock().map_err(|_| {
+            SecurityError::KeyStore("in-memory keystore mutex poisoned".to_string())
+        })?;
         guard.remove(account);
         Ok(())
     }
@@ -358,10 +354,7 @@ pub fn ensure_account_db_key(
 }
 
 /// Deletes an account's database encryption key from the keystore.
-pub fn delete_account_db_key(
-    store: &dyn KeyStore,
-    account_id: &str,
-) -> Result<(), SecurityError> {
+pub fn delete_account_db_key(store: &dyn KeyStore, account_id: &str) -> Result<(), SecurityError> {
     let entry_name = db_key_entry_name(account_id)?;
     store.delete_secret(&entry_name)
 }

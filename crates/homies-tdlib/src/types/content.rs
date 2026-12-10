@@ -196,7 +196,9 @@ impl MessageContent {
                 Self::Audio {
                     file_id: nested_file_id(audio, "audio"),
                     duration: audio.and_then(|v| json_i32(v.get("duration"))).unwrap_or(0),
-                    title: audio.map(|v| json_string(v.get("title"))).unwrap_or_default(),
+                    title: audio
+                        .map(|v| json_string(v.get("title")))
+                        .unwrap_or_default(),
                     performer: audio
                         .map(|v| json_string(v.get("performer")))
                         .unwrap_or_default(),

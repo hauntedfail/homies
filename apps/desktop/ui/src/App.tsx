@@ -18,25 +18,13 @@ import { useGlassIslands } from "./hooks/useGlassIslands";
 import { useThemeAndRenderMode } from "./hooks/useThemeAndRenderMode";
 import type { CoreBridge } from "./ipc/bridge";
 import { useHomiesStore } from "./state/useHomiesStore";
+import { useDetachedCallWindow } from "./hooks/useDetachedCallWindow";
+import { parseCallConversationId, parseFloatingConversationId } from "./utils/windowRoutes";
 import type { CoreCommand, UnifiedConversationSummary } from "./types/core";
 
 interface AppProps {
   bridge?: CoreBridge;
   floatingConversationId?: string | null;
-}
-
-function parseFloatingConversationId(): string | null {
-  if (typeof window === "undefined") return null;
-  const params = new URLSearchParams(window.location.search);
-  if (params.get("window") !== "chat") return null;
-  return params.get("convId") ?? params.get("chatId");
-}
-
-function parseCallConversationId(): string | null {
-  if (typeof window === "undefined") return null;
-  const params = new URLSearchParams(window.location.search);
-  if (params.get("window") !== "call") return null;
-  return params.get("convId");
 }
 
 export function App({ bridge, floatingConversationId }: AppProps) {
@@ -119,6 +107,12 @@ export function App({ bridge, floatingConversationId }: AppProps) {
 
   const layoutKey = `${shellActive ? "1" : "0"}:${isFloatingWindow ? "float" : "main"}:${showInspector ? "split" : "std"}:${inspectorTab}:${paletteOpen ? "pal" : ""}:${modalOpen ? "mod" : ""}:${activeCall || outgoingCall ? "call" : ""}`;
   useGlassIslands(store.bridge, theme, renderMode, layoutKey, glassEnvKey);
+
+  const { detached: callDetached, open: openDetachedCall } = useDetachedCallWindow({
+    incomingCall,
+    openCallWindow: store.openCallWindow,
+  });
+
 
   useEffect(() => {
     if (!shellActive || detachedConvId === null) return;
@@ -205,6 +199,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
   };
 
   const handleStartCall = (conv: UnifiedConversationSummary) => {
+    void openDetachedCall(conv.id, conv.title);
     void requestCall(conv);
   };
 
@@ -221,7 +216,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
     : null;
 
   if (callConversationId) {
-    return <CallWindow bridge={bridge} conversationId={callConversationId} />;
+    return <CallWindow conversationId={callConversationId} />;
   }
 
   if (isFloatingWindow) {
@@ -358,20 +353,24 @@ export function App({ bridge, floatingConversationId }: AppProps) {
         )}
       </div>
 
-      <CallHud
-        call={activeCall}
-        outgoingCall={outgoingCall}
-        onToggleMute={toggleCallMute}
-        onToggleSpeaker={toggleCallSpeaker}
-        onEnd={() => void endActiveCall()}
-        onCancelOutgoing={cancelOutgoingCall}
-      />
+      {!callDetached && (
+        <>
+          <CallHud
+            call={activeCall}
+            outgoingCall={outgoingCall}
+            onToggleMute={toggleCallMute}
+            onToggleSpeaker={toggleCallSpeaker}
+            onEnd={() => void endActiveCall()}
+            onCancelOutgoing={cancelOutgoingCall}
+          />
 
-      <CallSheet
-        call={incomingCall}
-        onAccept={() => void acceptIncomingCall()}
-        onDecline={() => void declineIncomingCall()}
-      />
+          <CallSheet
+            call={incomingCall}
+            onAccept={() => void acceptIncomingCall()}
+            onDecline={() => void declineIncomingCall()}
+          />
+        </>
+      )}
 
       <ImageViewerHost />
 

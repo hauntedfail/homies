@@ -125,12 +125,14 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
   );
 
   const openCallWindow = useCallback(
-    async (conversationId: string, title: string): Promise<void> => {
-      if (!bridge.openCallWindow) return;
+    async (conversationId: string, title: string): Promise<boolean> => {
+      if (!bridge.openCallWindow) return false;
       try {
         await bridge.openCallWindow(conversationId, title);
+        return true;
       } catch (err) {
         setBannerError(err instanceof Error ? err.message : String(err));
+        return false;
       }
     },
     [bridge],

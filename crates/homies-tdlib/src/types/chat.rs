@@ -127,11 +127,19 @@ impl ChatFolderInfo {
         let name = value
             .get("name")
             .and_then(|v| {
-                v.as_str()
-                    .map(str::to_string)
-                    .or_else(|| v.get("text").and_then(|t| t.get("text")).and_then(Value::as_str).map(str::to_string))
+                v.as_str().map(str::to_string).or_else(|| {
+                    v.get("text")
+                        .and_then(|t| t.get("text"))
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                })
             })
-            .or_else(|| value.get("title").and_then(Value::as_str).map(str::to_string))
+            .or_else(|| {
+                value
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
             .unwrap_or_default();
         let icon_name = value
             .get("icon")

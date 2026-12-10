@@ -1,15 +1,48 @@
 import type { AppStateSnapshot, CoreCommand, CoreEvent } from "../types/core";
 import { MockCoreBridge } from "./mockBridge";
 
+export type ThemeMode = "light" | "dark" | "black";
+export type RenderMode = "native" | "standard";
+
+export interface GlassIslandRect {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+  variant: string;
+  interactive: boolean;
+  layer: number;
+}
+
+export interface PlatformCapabilities {
+  os: string;
+  supports_liquid_glass: boolean;
+  native_mode_default: boolean;
+}
+
+export interface GlassEnvironment {
+  tint_amount: number;
+  reduce_transparency: boolean;
+  supports_liquid_glass: boolean;
+}
+
 export interface CoreBridge {
   getSnapshot(): Promise<AppStateSnapshot>;
   dispatch(command: CoreCommand): Promise<void>;
   subscribe(listener: (event: CoreEvent) => void): () => void;
-  resolveMediaUrl?(localPath: string): Promise<string>;
-  readSecretMedia?(chatId: number, mediaId: string, mimeType: string): Promise<string>;
-  openChatWindow?(chatId: number, title: string): Promise<string>;
+  openChatWindow?(conversationId: string, title: string): Promise<string>;
   setWindowAlwaysOnTop?(alwaysOnTop: boolean): Promise<void>;
   focusMainWindow?(): Promise<void>;
+  getPlatformCapabilities?(): Promise<PlatformCapabilities>;
+  getGlassEnvironment?(): Promise<GlassEnvironment>;
+  setWindowAppearance?(theme: ThemeMode): Promise<void>;
+  syncGlassIslands?(
+    islands: GlassIslandRect[],
+    theme: ThemeMode,
+    nativeMode: boolean,
+  ): Promise<void>;
 }
 
 declare global {
@@ -33,30 +66,9 @@ class TauriCoreBridge implements CoreBridge {
     await invoke<void>("homies_dispatch", { command });
   }
 
-  async resolveMediaUrl(localPath: string): Promise<string> {
-    if (localPath.startsWith("data:") || localPath.startsWith("blob:")) {
-      return localPath;
-    }
-    const { convertFileSrc } = await import("@tauri-apps/api/core");
-    return convertFileSrc(localPath);
-  }
-
-  async readSecretMedia(chatId: number, mediaId: string, mimeType: string): Promise<string> {
+  async openChatWindow(conversationId: string, title: string): Promise<string> {
     const { invoke } = await import("@tauri-apps/api/core");
-    const raw = await invoke<ArrayBuffer | Uint8Array | number[]>("homies_read_secret_media", {
-      chatId,
-      mediaId,
-    });
-    const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
-    const blob = new Blob([copy.buffer], { type: mimeType || "application/octet-stream" });
-    return URL.createObjectURL(blob);
-  }
-
-  async openChatWindow(chatId: number, title: string): Promise<string> {
-    const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<string>("homies_open_chat_window", { chatId, title });
+    return invoke<string>("homies_open_chat_window", { conversationId, title });
   }
 
   async setWindowAlwaysOnTop(alwaysOnTop: boolean): Promise<void> {
@@ -67,6 +79,34 @@ class TauriCoreBridge implements CoreBridge {
   async focusMainWindow(): Promise<void> {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke<void>("homies_focus_main_window");
+  }
+
+  async getPlatformCapabilities(): Promise<PlatformCapabilities> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<PlatformCapabilities>("homies_platform_capabilities");
+  }
+
+  async getGlassEnvironment(): Promise<GlassEnvironment> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<GlassEnvironment>("homies_glass_environment");
+  }
+
+  async setWindowAppearance(theme: ThemeMode): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke<void>("homies_set_appearance", { theme });
+  }
+
+  async syncGlassIslands(
+    islands: GlassIslandRect[],
+    theme: ThemeMode,
+    nativeMode: boolean,
+  ): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke<void>("homies_sync_glass_islands", {
+      islands,
+      theme,
+      nativeMode,
+    });
   }
 
   subscribe(listener: (event: CoreEvent) => void): () => void {

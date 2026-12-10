@@ -19,6 +19,10 @@ pub struct GatewayReadyPayload {
     pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heartbeat_timeout_secs: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay_epoch: Option<String>,
+    #[serde(default)]
+    pub session_authority: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -98,29 +102,66 @@ impl ServerPromptResponse {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GatewayEvent {
     Ready(GatewayReadyPayload),
+    MessageStart {
+        session_id: Option<String>,
+        display_kind: Option<String>,
+        text: Option<String>,
+    },
     MessageDelta {
         run_id: Option<String>,
         session_id: Option<String>,
         text: String,
+        segment_break: bool,
     },
     ThinkingDelta {
         run_id: Option<String>,
         session_id: Option<String>,
         text: String,
     },
+    MessageInterim {
+        session_id: Option<String>,
+        text: String,
+        already_streamed: bool,
+    },
+    MessageComplete {
+        session_id: Option<String>,
+        text: String,
+        reasoning: Option<String>,
+        status: String,
+        error: Option<String>,
+    },
     ToolCall {
         run_id: Option<String>,
+        session_id: Option<String>,
         call_id: String,
         name: String,
         arguments: Value,
     },
+    ToolProgress {
+        session_id: Option<String>,
+        call_id: String,
+        name: String,
+        message: Option<String>,
+        percent: Option<f64>,
+    },
     ToolResult {
         run_id: Option<String>,
+        session_id: Option<String>,
         call_id: String,
         name: String,
         output: Value,
         is_error: bool,
     },
+    StatusUpdate {
+        session_id: Option<String>,
+        kind: Option<String>,
+        text: String,
+    },
+    SessionTitle {
+        session_id: Option<String>,
+        title: String,
+    },
+    SessionsChanged,
     RunStatus {
         run_id: String,
         status: String,
@@ -130,6 +171,10 @@ pub enum GatewayEvent {
     RequestCancelled {
         request_id: String,
         reason: Option<String>,
+    },
+    ReplayGap {
+        replay_epoch: Option<String>,
+        latest_seq: Option<i64>,
     },
     RawNotification {
         method: String,
@@ -179,72 +224,147 @@ pub struct SubagentInfo {
 }
 
 /// Convert a JSON-RPC notification into a typed `GatewayEvent`.
+///
+/// Unwraps both canonical `{method: "event", params: {type, session_id, payload, ...}}`
+/// envelopes and direct legacy notification methods.
 pub fn notification_to_event(notif: RpcNotification) -> Result<GatewayEvent> {
-    let params = notif.params.unwrap_or(Value::Null);
-    match notif.method.as_str() {
+    let raw_params = notif.params.unwrap_or(Value::Null);
+    if notif.method == "event" {
+        let Some(event_type) = str_field(&raw_params, &["type"]) else {
+            return Ok(GatewayEvent::RawNotification {
+                method: notif.method,
+                params: raw_params,
+            });
+        };
+        let outer_sid = str_field(&raw_params, &["session_id"]);
+        let payload = raw_params.get("payload").cloned().unwrap_or(Value::Null);
+        return convert_typed_event(&event_type, payload, outer_sid, Some(raw_params));
+    }
+
+    let outer_sid = str_field(&raw_params, &["session_id"]);
+    convert_typed_event(&notif.method, raw_params, outer_sid, None)
+}
+
+fn convert_typed_event(
+    event_type: &str,
+    payload: Value,
+    outer_sid: Option<String>,
+    raw_envelope: Option<Value>,
+) -> Result<GatewayEvent> {
+    let session_id = outer_sid.or_else(|| str_field(&payload, &["session_id"]));
+    match event_type {
         "gateway.ready" => {
-            let ready: GatewayReadyPayload = if params.is_null() {
+            let ready: GatewayReadyPayload = if payload.is_null() {
                 GatewayReadyPayload::default()
             } else {
-                serde_json::from_value(params).map_err(|err| {
+                serde_json::from_value(payload).map_err(|err| {
                     HermesError::Protocol(format!("invalid gateway.ready payload: {err}"))
                 })?
             };
             Ok(GatewayEvent::Ready(ready))
         }
-        "message.delta" => Ok(GatewayEvent::MessageDelta {
-            run_id: str_field(&params, &["run_id"]),
-            session_id: str_field(&params, &["session_id"]),
-            text: str_field(&params, &["text", "delta"]).unwrap_or_default(),
+        "message.start" => Ok(GatewayEvent::MessageStart {
+            session_id,
+            display_kind: str_field(&payload, &["display_kind"]),
+            text: str_field(&payload, &["text", "display_text"]),
         }),
-        "thinking.delta" => Ok(GatewayEvent::ThinkingDelta {
-            run_id: str_field(&params, &["run_id"]),
-            session_id: str_field(&params, &["session_id"]),
-            text: str_field(&params, &["text", "delta"]).unwrap_or_default(),
+        "message.delta" => {
+            let maybe_text = str_field(&payload, &["text", "delta"]);
+            let segment_break =
+                payload.get("text").is_some_and(Value::is_null) && maybe_text.is_none();
+            Ok(GatewayEvent::MessageDelta {
+                run_id: str_field(&payload, &["run_id"]),
+                session_id,
+                text: maybe_text.unwrap_or_default(),
+                segment_break,
+            })
+        }
+        "thinking.delta" | "reasoning.delta" => Ok(GatewayEvent::ThinkingDelta {
+            run_id: str_field(&payload, &["run_id"]),
+            session_id,
+            text: str_field(&payload, &["text", "delta"]).unwrap_or_default(),
         }),
-        "tool.call" => Ok(GatewayEvent::ToolCall {
-            run_id: str_field(&params, &["run_id"]),
-            call_id: str_field(&params, &["call_id", "id"]).unwrap_or_default(),
-            name: str_field(&params, &["name", "tool"]).unwrap_or_default(),
-            arguments: params
+        "message.interim" => Ok(GatewayEvent::MessageInterim {
+            session_id,
+            text: str_field(&payload, &["text"]).unwrap_or_default(),
+            already_streamed: payload
+                .get("already_streamed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        }),
+        "message.complete" => Ok(GatewayEvent::MessageComplete {
+            session_id,
+            text: str_field(&payload, &["text"]).unwrap_or_default(),
+            reasoning: str_field(&payload, &["reasoning"]),
+            status: str_field(&payload, &["status"]).unwrap_or_else(|| "complete".to_string()),
+            error: str_field(&payload, &["error", "failure_reason"]),
+        }),
+        "tool.call" | "tool.start" => Ok(GatewayEvent::ToolCall {
+            run_id: str_field(&payload, &["run_id"]),
+            session_id,
+            call_id: str_field(&payload, &["call_id", "tool_id", "id"]).unwrap_or_default(),
+            name: str_field(&payload, &["name", "tool"]).unwrap_or_default(),
+            arguments: payload
                 .get("arguments")
-                .or_else(|| params.get("args"))
+                .or_else(|| payload.get("args"))
                 .cloned()
                 .unwrap_or_else(|| Value::Object(Map::new())),
         }),
-        "tool.result" => Ok(GatewayEvent::ToolResult {
-            run_id: str_field(&params, &["run_id"]),
-            call_id: str_field(&params, &["call_id", "id"]).unwrap_or_default(),
-            name: str_field(&params, &["name", "tool"]).unwrap_or_default(),
-            output: params
+        "tool.progress" => Ok(GatewayEvent::ToolProgress {
+            session_id,
+            call_id: str_field(&payload, &["call_id", "tool_id", "id"]).unwrap_or_default(),
+            name: str_field(&payload, &["name", "tool"]).unwrap_or_default(),
+            message: str_field(&payload, &["message"]),
+            percent: payload.get("percent").and_then(Value::as_f64),
+        }),
+        "tool.result" | "tool.complete" => Ok(GatewayEvent::ToolResult {
+            run_id: str_field(&payload, &["run_id"]),
+            session_id,
+            call_id: str_field(&payload, &["call_id", "tool_id", "id"]).unwrap_or_default(),
+            name: str_field(&payload, &["name", "tool"]).unwrap_or_default(),
+            output: payload
                 .get("output")
-                .or_else(|| params.get("result"))
+                .or_else(|| payload.get("result"))
+                .or_else(|| payload.get("summary"))
                 .cloned()
                 .unwrap_or(Value::Null),
-            is_error: params
+            is_error: payload
                 .get("is_error")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
         }),
+        "status.update" => Ok(GatewayEvent::StatusUpdate {
+            session_id,
+            kind: str_field(&payload, &["kind"]),
+            text: str_field(&payload, &["text"]).unwrap_or_default(),
+        }),
+        "session.title" => Ok(GatewayEvent::SessionTitle {
+            session_id,
+            title: str_field(&payload, &["title"]).unwrap_or_default(),
+        }),
+        "sessions.changed" => Ok(GatewayEvent::SessionsChanged),
         "run.status" | "run.started" | "run.completed" | "run.failed" | "run.cancelled" => {
-            let fallback_status = notif
-                .method
+            let fallback_status = event_type
                 .strip_prefix("run.")
                 .unwrap_or("unknown")
                 .to_string();
             Ok(GatewayEvent::RunStatus {
-                run_id: str_field(&params, &["run_id", "id"]).unwrap_or_default(),
-                status: str_field(&params, &["status"]).unwrap_or(fallback_status),
-                detail: str_field(&params, &["detail", "error", "message"]),
+                run_id: str_field(&payload, &["run_id", "id"]).unwrap_or_default(),
+                status: str_field(&payload, &["status"]).unwrap_or(fallback_status),
+                detail: str_field(&payload, &["detail", "error", "message"]),
             })
         }
-        "request.cancel" => Ok(GatewayEvent::RequestCancelled {
-            request_id: str_field(&params, &["request_id", "id"]).unwrap_or_default(),
-            reason: str_field(&params, &["reason", "message"]),
+        "request.cancel" | "approval.cancelled" => Ok(GatewayEvent::RequestCancelled {
+            request_id: str_field(&payload, &["request_id", "prompt_id", "id"]).unwrap_or_default(),
+            reason: str_field(&payload, &["reason", "message"]),
+        }),
+        "session.replay_gap" => Ok(GatewayEvent::ReplayGap {
+            replay_epoch: str_field(&payload, &["replay_epoch"]),
+            latest_seq: payload.get("latest_seq").and_then(Value::as_i64),
         }),
         _ => Ok(GatewayEvent::RawNotification {
-            method: notif.method,
-            params,
+            method: event_type.to_string(),
+            params: raw_envelope.unwrap_or(payload),
         }),
     }
 }
@@ -253,7 +373,8 @@ pub fn notification_to_event(notif: RpcNotification) -> Result<GatewayEvent> {
 pub fn server_request_to_event(req: RpcRequest) -> GatewayEvent {
     let params = req.params.unwrap_or_else(|| Value::Object(Map::new()));
     let kind_source = str_field(&params, &["kind", "type"]).unwrap_or(req.method);
-    let prompt = str_field(&params, &["prompt", "message", "question"]).unwrap_or_default();
+    let prompt =
+        str_field(&params, &["prompt", "message", "question", "description"]).unwrap_or_default();
     let options = extract_options(&params);
     GatewayEvent::ServerRequest(ServerPromptRequest {
         id: req.id.to_key(),
@@ -270,7 +391,11 @@ fn str_field(value: &Value, keys: &[&str]) -> Option<String> {
 }
 
 fn extract_options(value: &Value) -> Vec<String> {
-    let Some(items) = value.get("options").and_then(Value::as_array) else {
+    let items = value
+        .get("options")
+        .or_else(|| value.get("choices"))
+        .and_then(Value::as_array);
+    let Some(items) = items else {
         return Vec::new();
     };
     items

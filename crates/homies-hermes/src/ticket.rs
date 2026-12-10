@@ -1,33 +1,42 @@
-//! HTTP socket-ticket minter for Hermes Agent WebSocket authentication.
-//!
-//! Uses `POST /api/webapp/socket-ticket?socket=gateway` with the
-//! `X-Hermes-Session-Token` header, working around upstream
-//! `NousResearch/hermes-agent#164024` where `hermes gateway attach --json`
-//! mints tickets into a mismatched store.
+//! HTTP socket-ticket minter and hardened HTTP transport builders for Hermes gateways.
 
 use std::fmt;
 use std::sync::Once;
 use std::time::Duration;
 
 use reqwest::header::ACCEPT;
+use reqwest::RequestBuilder;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use tokio_tungstenite::tungstenite::http::header::{HeaderName, HeaderValue};
+use tokio_tungstenite::tungstenite::http::HeaderMap as WsHeaderMap;
 
 use crate::error::{HermesError, Result};
 use crate::registry::AgentEndpoint;
 
-/// Session authentication header required by the Hermes webapp ticket endpoint.
+/// Session authentication header for loopback / ungated Hermes gateways.
 pub const SESSION_TOKEN_HEADER: &str = "X-Hermes-Session-Token";
 
-const DEFAULT_HTTP_TIMEOUT: Duration = Duration::from_secs(15);
+/// Conduit client identification headers sent on HTTP and WebSocket requests.
+pub const CONDUIT_CLIENT_HEADER: &str = "X-Conduit-Client";
+pub const CONDUIT_PLATFORM_HEADER: &str = "X-Conduit-Platform";
+pub const CONDUIT_CLIENT_VALUE: &str = "conduit";
+pub const CONDUIT_PLATFORM_VALUE: &str = "desktop";
+
+const DEFAULT_HTTP_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_ERROR_BODY_BYTES: usize = 4096;
 
 static RUSTLS_INIT: Once = Once::new();
 
-/// Response payload returned by `POST /api/webapp/socket-ticket?socket=gateway`.
+/// Response payload returned by `POST /api/auth/ws-ticket`.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TicketResponse {
     pub ticket: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        alias = "ttl_seconds",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub expires_in: Option<u64>,
 }
 
@@ -48,48 +57,55 @@ pub fn ensure_rustls_provider() {
     });
 }
 
-/// Construct a hardened `reqwest::Client` configured for Hermes ticket minting.
+/// Construct a hardened `reqwest::Client` without cookie storage.
 pub fn build_http_client() -> Result<reqwest::Client> {
+    build_http_client_internal(false)
+}
+
+/// Construct a hardened `reqwest::Client` with an isolated in-memory cookie jar.
+pub fn build_cookie_http_client() -> Result<reqwest::Client> {
+    build_http_client_internal(true)
+}
+
+fn build_http_client_internal(cookie_store: bool) -> Result<reqwest::Client> {
     ensure_rustls_provider();
-    reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder()
         .timeout(DEFAULT_HTTP_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
+        .redirect(reqwest::redirect::Policy::none());
+    if cookie_store {
+        builder = builder.cookie_store(true);
+    }
+    builder
         .build()
         .map_err(|err| HermesError::WebSocket(format!("failed to initialize HTTP client: {err}")))
 }
 
-/// Mint a single-use WebSocket ticket for the given Hermes endpoint.
-///
-/// Sends `POST <ticket_url>` with `X-Hermes-Session-Token: <session_token>` and
-/// validates both HTTP 2xx status and a non-empty ticket string.
+/// Mint a single-use WebSocket ticket using an already-authenticated HTTP client or session token.
 pub async fn mint_gateway_ticket(
     http: &reqwest::Client,
     endpoint: &AgentEndpoint,
     session_token: &str,
 ) -> Result<TicketResponse> {
     ensure_rustls_provider();
+    let url = endpoint.ticket_url()?;
+    let mut req = http
+        .post(url)
+        .header(ACCEPT, "application/json")
+        .header(CONDUIT_CLIENT_HEADER, CONDUIT_CLIENT_VALUE)
+        .header(CONDUIT_PLATFORM_HEADER, CONDUIT_PLATFORM_VALUE);
 
     let token = session_token.trim();
-    if token.is_empty() {
-        return Err(HermesError::Protocol(
-            "session token must not be empty".to_string(),
-        ));
+    if !token.is_empty() {
+        req = req.header(SESSION_TOKEN_HEADER, token);
     }
 
-    let url = endpoint.ticket_url()?;
-    let response = http
-        .post(url)
-        .header(SESSION_TOKEN_HEADER, token)
-        .header(ACCEPT, "application/json")
-        .send()
-        .await
-        .map_err(|err| {
-            if err.is_timeout() {
-                HermesError::Timeout
-            } else {
-                HermesError::WebSocket(format!("ticket mint request failed: {err}"))
-            }
-        })?;
+    let response = req.send().await.map_err(|err| {
+        if err.is_timeout() {
+            HermesError::Timeout
+        } else {
+            HermesError::WebSocket(format!("ticket mint request failed: {err}"))
+        }
+    })?;
 
     let status = response.status();
     let body_bytes = response.bytes().await.map_err(|err| {
@@ -109,9 +125,8 @@ pub async fn mint_gateway_ticket(
         });
     }
 
-    let parsed: TicketResponse = serde_json::from_slice(&body_bytes).map_err(|err| {
-        HermesError::Protocol(format!("invalid ticket response JSON: {err}"))
-    })?;
+    let parsed: TicketResponse = serde_json::from_slice(&body_bytes)
+        .map_err(|err| HermesError::Protocol(format!("invalid ticket response JSON: {err}")))?;
 
     let ticket = parsed.ticket.trim().to_string();
     if ticket.is_empty() {
@@ -124,4 +139,76 @@ pub async fn mint_gateway_ticket(
         ticket,
         expires_in: parsed.expires_in,
     })
+}
+
+/// Response payload returned by `GET /api/health`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct HealthProbeStatus {
+    #[serde(default)]
+    pub ok: bool,
+    #[serde(default)]
+    pub auth_required: bool,
+}
+
+/// Probe `<base_http_url>/api/health` with a short timeout (1.5s) to detect live gateways.
+pub async fn probe_gateway_health(base_http_url: &str) -> Result<HealthProbeStatus> {
+    ensure_rustls_provider();
+    let trimmed = base_http_url.trim().trim_end_matches('/');
+    let url = format!("{trimmed}/api/health");
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_millis(1500))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|err| {
+            HermesError::WebSocket(format!("failed to initialize probe client: {err}"))
+        })?;
+    let req = client
+        .get(&url)
+        .header(ACCEPT, "application/json")
+        .header(CONDUIT_CLIENT_HEADER, CONDUIT_CLIENT_VALUE)
+        .header(CONDUIT_PLATFORM_HEADER, CONDUIT_PLATFORM_VALUE);
+    execute_json(req, "/api/health").await
+}
+
+pub(crate) async fn execute_json<T: DeserializeOwned>(
+    req: RequestBuilder,
+    path: &str,
+) -> Result<T> {
+    let resp = req.send().await.map_err(|err| {
+        if err.is_timeout() {
+            HermesError::Timeout
+        } else {
+            HermesError::WebSocket(format!("HTTP request to {path} failed: {err}"))
+        }
+    })?;
+
+    let status = resp.status();
+    let bytes = resp.bytes().await.map_err(|err| {
+        HermesError::Protocol(format!("failed to read response body from {path}: {err}"))
+    })?;
+
+    if !status.is_success() {
+        let truncated = if bytes.len() > MAX_ERROR_BODY_BYTES {
+            &bytes[..MAX_ERROR_BODY_BYTES]
+        } else {
+            &bytes[..]
+        };
+        return Err(HermesError::HttpStatus {
+            status: status.as_u16(),
+            path: path.to_string(),
+            body: String::from_utf8_lossy(truncated).into_owned(),
+        });
+    }
+
+    serde_json::from_slice(&bytes)
+        .map_err(|err| HermesError::Protocol(format!("invalid JSON response from {path}: {err}")))
+}
+
+pub(crate) fn insert_ws_header(headers: &mut WsHeaderMap, name: &str, value: &str) {
+    if let (Ok(hdr_name), Ok(hdr_val)) = (
+        HeaderName::from_bytes(name.trim().as_bytes()),
+        HeaderValue::from_str(value.trim()),
+    ) {
+        headers.insert(hdr_name, hdr_val);
+    }
 }

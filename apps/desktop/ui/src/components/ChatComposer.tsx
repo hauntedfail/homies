@@ -1,134 +1,195 @@
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
-import type { Dispatch, DispatchWithResult } from "../state/planes";
-import type { ComposerContext } from "../state/useHomiesStore";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useImeGuard } from "../state/useImeGuard";
-import { IconClock, IconPaperclip, IconSend } from "./Icons";
+import type { GatewayView, UnifiedConversationSummary, UnifiedMessage } from "../types/core";
+import { ComposerControls } from "./ComposerControls";
+import { IconArrowUp, IconClose, IconStop } from "./Icons";
 
 interface ChatComposerProps {
-  chatId: number;
-  messageThreadId: number;
-  isSecretChat: boolean;
-  context: ComposerContext;
-  onClearContext: () => void;
-  onDispatch: Dispatch;
-  onSubmitCommand: DispatchWithResult;
+  conversation: UnifiedConversationSummary | null;
+  gateways?: GatewayView[];
+  replyTarget: UnifiedMessage | null;
+  overlayActive?: boolean;
+  onClearReply: () => void;
+  onConfigureSession?: (cfg: {
+    model?: string;
+    provider?: string;
+    reasoningEffort?: string;
+  }) => Promise<void>;
+  onSend: (
+    text: string,
+    threadId?: string,
+    model?: string,
+    reasoningEffort?: string,
+  ) => Promise<void>;
+  onStop: () => Promise<void>;
+  onDraftChange: (text: string) => void;
 }
 
 const SLASH_COMMANDS = [
-  { cmd: "/status", desc: "Query current bot or pipeline status" },
-  { cmd: "/deploy", desc: "Trigger deployment check in active thread" },
-  { cmd: "/verify", desc: "Verify key or bundle integrity" },
-  { cmd: "/help", desc: "List available commands" },
+  { cmd: "/status", desc: "Inspect active session & workspace status" },
+  { cmd: "/compact", desc: "Summarize context to free tokens" },
+  { cmd: "/diff", desc: "Review uncommitted workspace changes" },
+  { cmd: "/model", desc: "Check or switch active model" },
 ];
 
 export function ChatComposer({
-  chatId,
-  messageThreadId,
-  isSecretChat,
-  context,
-  onClearContext,
-  onDispatch,
-  onSubmitCommand,
+  conversation,
+  gateways = [],
+  replyTarget,
+  overlayActive = false,
+  onClearReply,
+  onConfigureSession,
+  onSend,
+  onStop,
+  onDraftChange,
 }: ChatComposerProps) {
-  const [text, setText] = useState("");
-  const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [scheduleEnabled, setScheduleEnabled] = useState(false);
-  const [scheduleMinutes, setScheduleMinutes] = useState("15");
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [text, setText] = useState(conversation?.draft_text ?? "");
+  const [selectedModel, setSelectedModel] = useState(conversation?.model ?? "");
+  const [selectedProvider, setSelectedProvider] = useState(conversation?.provider ?? "");
+  const [selectedEffort, setSelectedEffort] = useState(conversation?.reasoning_effort ?? "");
+  const [sending, setSending] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(0);
+  const [popoverDismissed, setPopoverDismissed] = useState(false);
   const ime = useImeGuard();
+  const prevConvId = useRef<string | null>(conversation?.id ?? null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const activeGateway = conversation
+    ? (gateways.find((g) => g.gateway_id === conversation.gateway_id) ?? null)
+    : null;
 
   useEffect(() => {
-    if (context.editTarget?.content.kind === "text") {
-      setText(context.editTarget.content.text.text);
+    if (prevConvId.current !== (conversation?.id ?? null)) {
+      prevConvId.current = conversation?.id ?? null;
+      setText(conversation?.draft_text ?? "");
+      setSelectedModel(conversation?.model ?? "");
+      setSelectedProvider(conversation?.provider ?? "");
+      setSelectedEffort(conversation?.reasoning_effort ?? "");
+      setActiveSuggestion(0);
+      setPopoverDismissed(false);
+      if (conversation && !overlayActive) {
+        textareaRef.current?.focus();
+      }
     }
-  }, [context.editTarget]);
+  }, [conversation, overlayActive]);
 
-  const showSlashMenu = text.startsWith("/") && !/\s/.test(text);
-  const filteredCommands = showSlashMenu
-    ? SLASH_COMMANDS.filter((item) => item.cmd.startsWith(text.toLowerCase()))
-    : [];
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [text]);
 
-  const handleFilePicked = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const kind: "photo" | "video" | "document" = file.type.startsWith("image/")
-      ? "photo"
-      : file.type.startsWith("video/")
-        ? "video"
-        : "document";
-    const nativePath = (file as File & { path?: string }).path;
-    const sendWithPath = (localPath: string) => {
-      void onDispatch({
-        command: "send_media",
-        chat_id: chatId,
-        kind,
-        local_path: localPath,
-        caption: text.trim() || undefined,
-        reply_to_message_id: context.replyTo?.id ?? null,
-        message_thread_id: messageThreadId,
-      });
-      setText("");
-      onClearContext();
+  const mentionMatch =
+    conversation?.kind === "group" ? text.match(/(?:^|\s)@([A-Za-z0-9._-]*)$/) : null;
+  const slashMatch =
+    conversation?.kind === "direct" && text.startsWith("/") && !text.includes(" ")
+      ? text.slice(1).toLowerCase()
+      : null;
+
+  const mentionCandidates =
+    !popoverDismissed && mentionMatch
+      ? [
+          { handle: "all", label: "All group members", gateway: "fleet" },
+          ...conversation!.members.map((m) => ({
+            handle: m.handle,
+            label: m.display_name,
+            gateway: m.gateway_label ?? "",
+          })),
+        ].filter((item) => item.handle.toLowerCase().includes(mentionMatch[1].toLowerCase()))
+      : [];
+
+  const slashCandidates =
+    !popoverDismissed && slashMatch !== null
+      ? SLASH_COMMANDS.filter((s) => s.cmd.slice(1).includes(slashMatch))
+      : [];
+
+  const hasPopover = mentionCandidates.length > 0 || slashCandidates.length > 0;
+
+  useEffect(() => {
+    if (!hasPopover) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (composerRef.current && !composerRef.current.contains(e.target as Node)) {
+        setPopoverDismissed(true);
+      }
     };
-    if (nativePath) {
-      sendWithPath(nativePath);
-    } else if (kind === "photo") {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") sendWithPath(reader.result);
-      };
-      reader.readAsDataURL(file);
-    } else {
-      sendWithPath(file.name);
-    }
-    e.target.value = "";
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [hasPopover]);
+
+  const applyMention = (handle: string) => {
+    if (!mentionMatch) return;
+    const prefixEnd = text.length - mentionMatch[1].length;
+    const updated = `${text.slice(0, prefixEnd)}${handle} `;
+    setText(updated);
+    onDraftChange(updated);
+    setActiveSuggestion(0);
+    setPopoverDismissed(false);
+    textareaRef.current?.focus();
+  };
+
+  const applySlash = (cmd: string) => {
+    const updated = `${cmd} `;
+    setText(updated);
+    onDraftChange(updated);
+    setActiveSuggestion(0);
+    setPopoverDismissed(false);
+    textareaRef.current?.focus();
   };
 
   const submitMessage = async () => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-
-    let ok: boolean;
-    if (context.editTarget) {
-      ok = await onSubmitCommand({
-        command: "edit_message",
-        chat_id: chatId,
-        message_id: context.editTarget.id,
-        text: trimmed,
-        entities: [],
-      });
-    } else {
-      const mins = Number(scheduleMinutes);
-      const scheduleDate =
-        scheduleEnabled && Number.isFinite(mins) && mins > 0
-          ? Math.floor(Date.now() / 1000) + Math.floor(mins * 60)
-          : null;
-
-      ok = await onSubmitCommand({
-        command: "send_text",
-        chat_id: chatId,
-        text: trimmed,
-        entities: [],
-        reply_to_message_id: context.replyTo?.id ?? null,
-        message_thread_id: messageThreadId,
-        schedule_date: scheduleDate,
-      });
+    const clean = text.trim();
+    if (!clean || !conversation || sending) return;
+    setSending(true);
+    try {
+      await onSend(
+        clean,
+        replyTarget?.thread_id ?? undefined,
+        selectedModel || undefined,
+        selectedEffort || undefined,
+      );
+      setText("");
+      setPopoverDismissed(false);
+      onClearReply();
+    } finally {
+      setSending(false);
     }
-
-    // Keep the typed text when the engine rejected the command so nothing is lost.
-    if (!ok) return;
-    setText("");
-    onClearContext();
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (ime.isImeKeyEvent(e)) {
+    if (ime.isImeKeyEvent(e)) return;
+
+    if (hasPopover && e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setPopoverDismissed(true);
       return;
     }
 
-    if (e.key === "Tab" && filteredCommands.length > 0) {
+    if (mentionCandidates.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setActiveSuggestion((i) => (i + 1) % mentionCandidates.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setActiveSuggestion((i) => (i - 1 + mentionCandidates.length) % mentionCandidates.length);
+        return;
+      }
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+        e.preventDefault();
+        const picked = mentionCandidates[activeSuggestion] ?? mentionCandidates[0];
+        if (picked) applyMention(picked.handle);
+        return;
+      }
+    }
+
+    if (slashCandidates.length > 0 && e.key === "Tab") {
       e.preventDefault();
-      setText(`${filteredCommands[0].cmd} `);
+      const picked = slashCandidates[activeSuggestion] ?? slashCandidates[0];
+      if (picked) applySlash(picked.cmd);
       return;
     }
 
@@ -138,128 +199,185 @@ export function ChatComposer({
     }
   };
 
-  const cancelContext = () => {
-    if (context.editTarget) setText("");
-    onClearContext();
-  };
+  const placeholder = !conversation
+    ? "Select a conversation"
+    : conversation.kind === "group"
+      ? `Message ${conversation.title} (type @ to mention a bot)...`
+      : `Message ${conversation.title} (/ for commands)...`;
+
+  const isDirect = conversation?.kind === "direct";
 
   return (
-    <div className="composer-bar">
-      {filteredCommands.length > 0 && (
-        <div className="slash-popover" role="listbox" aria-label="Slash commands">
-          {filteredCommands.map((item) => (
+    <div
+      ref={composerRef}
+      className={isDirect ? "composer-island" : "composer-island compact"}
+      data-glass-island="composer"
+      data-glass-layer="2"
+      data-glass-variant="composer"
+      data-glass-interactive="true"
+    >
+      {mentionCandidates.length > 0 && (
+        <div
+          className="slash-popover"
+          role="listbox"
+          aria-label="Mention bot suggestions"
+          data-glass-island="composer-popover"
+          data-glass-layer="3"
+          data-glass-variant="overlay"
+        >
+          {mentionCandidates.map((cand, idx) => (
             <button
-              key={item.cmd}
+              key={cand.handle}
               type="button"
-              role="option"
-              aria-selected={false}
-              className="palette-item"
-              onClick={() => setText(`${item.cmd} `)}
+              className={idx === activeSuggestion ? "palette-item selected" : "palette-item"}
+              onMouseEnter={() => setActiveSuggestion(idx)}
+              onClick={() => applyMention(cand.handle)}
             >
-              <strong>{item.cmd}</strong>
-              <span className="pane-subtitle">{item.desc}</span>
+              <span className="palette-item-label">
+                <strong>@{cand.handle}</strong> · {cand.label}
+              </span>
+              {cand.gateway && <span className="badge">{cand.gateway}</span>}
             </button>
           ))}
         </div>
       )}
 
-      {(context.replyTo || context.editTarget) && (
-        <div className="row-between msg-reply-bar">
-          <span>
-            {context.editTarget
-              ? `Editing message #${context.editTarget.id}`
-              : `Replying to message #${context.replyTo?.id}`}
-          </span>
-          <button type="button" className="btn btn-ghost" onClick={cancelContext}>
-            Cancel
-          </button>
+      {slashCandidates.length > 0 && (
+        <div
+          className="slash-popover"
+          role="listbox"
+          aria-label="Slash command suggestions"
+          data-glass-island="composer-popover"
+          data-glass-layer="3"
+          data-glass-variant="overlay"
+        >
+          {slashCandidates.map((item, idx) => (
+            <button
+              key={item.cmd}
+              type="button"
+              className={idx === activeSuggestion ? "palette-item selected" : "palette-item"}
+              onMouseEnter={() => setActiveSuggestion(idx)}
+              onClick={() => applySlash(item.cmd)}
+            >
+              <span className="palette-item-label">
+                <strong>{item.cmd}</strong>
+              </span>
+              <span className="pane-subtitle palette-item-hint">{item.desc}</span>
+            </button>
+          ))}
         </div>
       )}
 
-      <input
-        ref={fileInputRef}
-        type="file"
-        aria-label="Attach media file"
-        style={{ display: "none" }}
-        onChange={handleFilePicked}
-      />
+      {replyTarget && (
+        <div className="msg-reply-bar">
+          <div className="row-between">
+            <span className="msg-reply-author">
+              Replying to {replyTarget.sender_name}
+            </span>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ width: 20, height: 20 }}
+              aria-label="Cancel reply"
+              onClick={onClearReply}
+            >
+              <IconClose size={12} />
+            </button>
+          </div>
+          <span className="msg-reply-snippet">{replyTarget.text}</span>
+        </div>
+      )}
 
       <div className="composer-input-row">
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label="Attach photo or file"
-          title="Attach photo, video, or file"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <IconPaperclip size={16} />
-        </button>
-
         <div className="composer-pill">
           <textarea
+            ref={textareaRef}
             aria-label="Message composer"
             className="composer-textarea"
             rows={1}
-            placeholder={
-              isSecretChat
-                ? "Encrypted message..."
-                : messageThreadId > 0
-                  ? `Message thread #${messageThreadId}...`
-                  : "Write a message..."
-            }
+            disabled={!conversation}
+            placeholder={placeholder}
             value={text}
-            onChange={(e) => setText(e.target.value)}
-            onCompositionStart={ime.compositionProps.onCompositionStart}
-            onCompositionEnd={ime.compositionProps.onCompositionEnd}
+            onChange={(e) => {
+              setText(e.target.value);
+              setPopoverDismissed(false);
+              onDraftChange(e.target.value);
+            }}
             onKeyDown={handleKeyDown}
+            {...ime.compositionProps}
           />
         </div>
 
-        <button
-          type="button"
-          className={scheduleEnabled ? "icon-btn active" : "icon-btn"}
-          aria-label="Schedule message"
-          title="Schedule delivery"
-          onClick={() => setScheduleOpen((v) => !v)}
-        >
-          <IconClock size={16} />
-        </button>
-
-        <button
-          type="button"
-          className={text.trim() ? "icon-btn send-ready" : "icon-btn send-idle"}
-          aria-label={context.editTarget ? "Save" : "Send"}
-          title={context.editTarget ? "Save edit" : "Send (Enter)"}
-          onClick={() => void submitMessage()}
-        >
-          <IconSend size={17} />
-        </button>
+        {!isDirect && (
+          <div className="composer-inline-actions">
+            {conversation?.working && (
+              <button
+                type="button"
+                className="icon-btn"
+                title="Stop active turn"
+                aria-label="Stop"
+                onClick={() => void onStop()}
+              >
+                <IconStop size={14} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={text.trim() ? "icon-btn composer-send-btn ready" : "icon-btn composer-send-btn"}
+              disabled={!conversation || !text.trim() || sending}
+              aria-label="Send message"
+              onClick={() => void submitMessage()}
+            >
+              <IconArrowUp size={15} />
+            </button>
+          </div>
+        )}
       </div>
 
-      {scheduleOpen && (
-        <div className="row-between" style={{ padding: "0 4px" }}>
-          <div className="row-wrap">
-            <label className="row" style={{ fontSize: 12 }}>
-              <input
-                type="checkbox"
-                checked={scheduleEnabled}
-                onChange={(e) => setScheduleEnabled(e.target.checked)}
-              />
-              <span className="pane-subtitle">Schedule (+min)</span>
-            </label>
-            {scheduleEnabled && (
-              <input
-                aria-label="Schedule delay minutes"
-                className="input"
-                style={{ width: 64, padding: "3px 6px" }}
-                value={scheduleMinutes}
-                onChange={(e) => setScheduleMinutes(e.target.value)}
-              />
+      {isDirect && (
+        <div className="composer-footer">
+          <ComposerControls
+            conversation={conversation}
+            gateway={activeGateway}
+            model={selectedModel}
+            provider={selectedProvider}
+            effort={selectedEffort}
+            disabled={!conversation || sending}
+            onSelectModel={(nextModel, nextProvider) => {
+              setSelectedModel(nextModel);
+              setSelectedProvider(nextProvider);
+              void onConfigureSession?.({ model: nextModel, provider: nextProvider });
+            }}
+            onSelectEffort={(nextEffort) => {
+              setSelectedEffort(nextEffort);
+              void onConfigureSession?.({ reasoningEffort: nextEffort });
+            }}
+          />
+          <div className="composer-inline-actions">
+            <span className="composer-shortcut-hint" aria-hidden="true">
+              ↵ Send
+            </span>
+            {conversation?.working && (
+              <button
+                type="button"
+                className="icon-btn"
+                title="Stop active turn"
+                aria-label="Stop"
+                onClick={() => void onStop()}
+              >
+                <IconStop size={14} />
+              </button>
             )}
+            <button
+              type="button"
+              className={text.trim() ? "icon-btn composer-send-btn ready" : "icon-btn composer-send-btn"}
+              disabled={!conversation || !text.trim() || sending}
+              aria-label="Send message"
+              onClick={() => void submitMessage()}
+            >
+              <IconArrowUp size={15} />
+            </button>
           </div>
-          {messageThreadId > 0 && (
-            <span className="meta-text">Thread #{messageThreadId}</span>
-          )}
         </div>
       )}
     </div>

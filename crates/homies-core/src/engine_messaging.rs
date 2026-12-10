@@ -1,291 +1,423 @@
-//! Full messaging, reactions, polls, inline callback, and search dispatch on [`HomiesEngine`].
+//! Conversation opening, history loading, and unified messaging for `HomiesEngine`.
 
-use homies_tdlib::{FormattedText, SendTextOptions, TdTransport, TextEntity};
-use serde_json::json;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::dto::CoreEvent;
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::dto_views::{RoomTransportKind, UnifiedMessage};
 use crate::engine::HomiesEngine;
-use crate::error::CoreResult;
+use crate::engine_config::norm_opt;
+use crate::error::{CoreError, CoreResult};
+use crate::state::{parse_history_row, DirectChatRecord};
+use crate::store::ConversationPref;
 
-impl<T: TdTransport + 'static> HomiesEngine<T> {
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) async fn handle_send_text(
-        &self,
-        chat_id: i64,
-        text: String,
-        entities: Vec<TextEntity>,
-        reply_to_message_id: Option<i64>,
-        quote_text: Option<FormattedText>,
-        message_thread_id: i64,
-        schedule_date: Option<i32>,
-        disable_notification: bool,
-    ) -> CoreResult<CoreEvent> {
-        let effective_thread = {
-            let state = self.state.read().await;
-            if state.topics.is_degraded_flat_mode(chat_id) {
-                0
-            } else {
-                message_thread_id
-            }
-        };
-
-        let options = SendTextOptions {
-            chat_id,
-            message_thread_id: effective_thread,
-            reply_to_message_id,
-            quote_text,
-            text: FormattedText { text, entities },
-            schedule_date,
-            disable_notification,
-        };
-
-        match self.td_client.send_text_message(options).await {
-            Ok(message) => {
-                let events = self
-                    .apply_td_update_and_emit(homies_tdlib::TdUpdate::NewMessage(message.clone()))
-                    .await;
-                if let Some(ev) = events
-                    .into_iter()
-                    .find(|e| matches!(e, CoreEvent::MessagesUpdated { .. }))
-                {
-                    Ok(ev)
-                } else {
-                    Ok(self.emit_ack(
-                        "send_text",
-                        json!({ "chat_id": chat_id, "message_id": message.id }),
-                    ))
-                }
-            }
-            Err(err) => {
-                if err.is_bot_topic_wrong_home() {
-                    let reason = {
-                        let mut state = self.state.write().await;
-                        state
-                            .topics
-                            .handle_bot_topic_error(chat_id, &err)
-                            .unwrap_or_else(|| err.to_string())
-                    };
-                    let degraded = CoreEvent::BotTopicDegraded { chat_id, reason };
-                    self.emit(degraded.clone());
-                    return Ok(degraded);
-                }
-                Err(self.fail_telegram(Some(chat_id), err).await)
-            }
-        }
-    }
-
-    pub(crate) async fn handle_edit_message(
-        &self,
-        chat_id: i64,
-        message_id: i64,
-        text: String,
-        entities: Vec<TextEntity>,
-    ) -> CoreResult<CoreEvent> {
-        let formatted = FormattedText { text, entities };
-        let edited = match self
-            .td_client
-            .edit_message_text(chat_id, message_id, &formatted)
-            .await
+impl HomiesEngine {
+    pub(crate) async fn open_conversation(&self, conversation_id: &str) -> CoreResult<()> {
         {
-            Ok(msg) => msg,
-            Err(err) => return Err(self.fail_telegram(Some(chat_id), err).await),
-        };
-        let events = self
-            .apply_td_update_and_emit(homies_tdlib::TdUpdate::MessageContent {
-                chat_id,
-                message_id: edited.id,
-                new_content: edited.content.clone(),
-            })
-            .await;
-        if let Some(ev) = events.into_iter().next() {
-            Ok(ev)
+            self.state.write().await.open_conversation_id = Some(conversation_id.to_string());
+        }
+        if conversation_id.starts_with("room:") {
+            self.sync_room_messages(conversation_id).await?;
         } else {
-            Ok(self.emit_ack(
-                "edit_message",
-                json!({ "chat_id": chat_id, "message_id": edited.id }),
-            ))
+            self.load_direct_history(conversation_id, false).await?;
         }
+        Ok(())
     }
 
-    pub(crate) async fn handle_delete_messages(
-        &self,
-        chat_id: i64,
-        message_ids: Vec<i64>,
-        revoke: bool,
-    ) -> CoreResult<CoreEvent> {
-        if let Err(err) = self
-            .td_client
-            .delete_messages(chat_id, &message_ids, revoke)
-            .await
-        {
-            return Err(self.fail_telegram(Some(chat_id), err).await);
+    pub(crate) async fn load_more_messages(&self, conversation_id: &str) -> CoreResult<()> {
+        if conversation_id.starts_with("room:") {
+            return self.sync_room_messages(conversation_id).await;
         }
-        let _ = self
-            .apply_td_update_and_emit(homies_tdlib::TdUpdate::DeleteMessages {
-                chat_id,
-                message_ids: message_ids.clone(),
-                is_permanent: revoke,
-                from_cache: false,
-            })
-            .await;
-        Ok(self.emit_ack(
-            "delete_messages",
-            json!({ "chat_id": chat_id, "deleted_ids": message_ids }),
-        ))
+        self.load_direct_history(conversation_id, true).await
     }
 
-    pub(crate) async fn handle_forward_messages(
-        &self,
-        chat_id: i64,
-        from_chat_id: i64,
-        message_ids: Vec<i64>,
-        send_copy: bool,
-        remove_caption: bool,
-    ) -> CoreResult<CoreEvent> {
-        let forwarded = match self
-            .td_client
-            .forward_messages(chat_id, from_chat_id, &message_ids, send_copy, remove_caption)
-            .await
-        {
-            Ok(msgs) => msgs,
-            Err(err) => return Err(self.fail_telegram(Some(chat_id), err).await),
+    async fn load_direct_history(&self, conv_id: &str, append_older: bool) -> CoreResult<()> {
+        let (gw_id, sid, profile, offset) = {
+            let st = self.state.read().await;
+            let chat = st.direct_chats.get(conv_id).ok_or_else(|| {
+                CoreError::NotFound(format!("conversation '{conv_id}' not found"))
+            })?;
+            let off = if append_older {
+                chat.messages.len() as u32
+            } else {
+                0
+            };
+            (
+                chat.gateway_id.clone(),
+                chat.session_id.clone(),
+                chat.profile.clone(),
+                off,
+            )
         };
-        for msg in &forwarded {
-            let _ = self
-                .apply_td_update_and_emit(homies_tdlib::TdUpdate::NewMessage(msg.clone()))
+
+        let http = self.clone_http(&gw_id).await?;
+        let ws = self.clone_ws(&gw_id).await?;
+        let mut got_resume_msgs = false;
+
+        if let Ok(snap) = ws.session_resume(&sid, profile.as_deref()).await {
+            let live_sid = snap
+                .get("session_id")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let gen_val = snap.get("execution_generation").and_then(Value::as_i64);
+            let mut resumed_msgs = Vec::new();
+            if !append_older {
+                if let Some(rows) = snap.get("messages").and_then(Value::as_array) {
+                    for (idx, row) in rows.iter().enumerate() {
+                        if let Some(msg) = parse_history_row(conv_id, (idx as i64) + 1, row) {
+                            resumed_msgs.push(msg);
+                        }
+                    }
+                }
+            }
+            if let Some(chat) = self.state.write().await.direct_chats.get_mut(conv_id) {
+                if live_sid.is_some() {
+                    chat.runtime_session_id = live_sid;
+                }
+                if let Some(gv) = gen_val {
+                    chat.execution_generation = gv;
+                }
+                if !resumed_msgs.is_empty() {
+                    got_resume_msgs = true;
+                    chat.messages = resumed_msgs;
+                }
+            }
+        }
+
+        if append_older || !got_resume_msgs {
+            if let Ok(page) = http.post_history_page(&sid, 50, offset).await {
+                let rows = page
+                    .get("messages")
+                    .or_else(|| page.get("items"))
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let has_more = page
+                    .get("has_more")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+
+                let mut parsed = Vec::with_capacity(rows.len());
+                for (idx, row) in rows.iter().enumerate() {
+                    if let Some(msg) =
+                        parse_history_row(conv_id, (offset as i64) + (idx as i64) + 1, row)
+                    {
+                        parsed.push(msg);
+                    }
+                }
+
+                let mut st = self.state.write().await;
+                if let Some(chat) = st.direct_chats.get_mut(conv_id) {
+                    if append_older {
+                        for m in parsed {
+                            if !chat.messages.iter().any(|ex| ex.id == m.id) {
+                                chat.messages.push(m);
+                            }
+                        }
+                        chat.messages.sort_by_key(|m| m.seq);
+                    } else if !parsed.is_empty() {
+                        chat.messages = parsed;
+                    }
+                    chat.has_more = has_more;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn create_direct_chat(
+        &self,
+        gateway_id: &str,
+        profile: Option<&str>,
+        title: Option<&str>,
+        model: Option<&str>,
+        reasoning_effort: Option<&str>,
+    ) -> CoreResult<()> {
+        let ws = self.clone_ws(gateway_id).await?;
+        let res = ws
+            .session_create(title, profile, model, reasoning_effort)
+            .await?;
+        let runtime_sid = res
+            .get("session_id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                CoreError::InvalidCommand("session.create returned no session_id".into())
+            })?
+            .to_string();
+        let stored_sid = res
+            .get("stored_session_id")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&runtime_sid)
+            .to_string();
+        let conv_id = format!("dm:{gateway_id}:{stored_sid}");
+        let chat_title = norm_opt(title).unwrap_or_else(|| format!("{gateway_id} Chat"));
+        {
+            let mut st = self.state.write().await;
+            st.direct_chats
+                .entry(conv_id.clone())
+                .or_insert_with(|| DirectChatRecord {
+                    conversation_id: conv_id.clone(),
+                    gateway_id: gateway_id.to_string(),
+                    session_id: stored_sid,
+                    runtime_session_id: Some(runtime_sid),
+                    title: chat_title,
+                    profile: norm_opt(profile),
+                    model: norm_opt(model),
+                    provider: None,
+                    reasoning_effort: norm_opt(reasoning_effort),
+                    running: false,
+                    updated_at: now_secs(),
+                    last_preview: None,
+                    messages: Vec::new(),
+                    has_more: false,
+                    execution_generation: 0,
+                    streaming_thinking: String::new(),
+                    streaming_text: String::new(),
+                    tool_events: Vec::new(),
+                });
+            st.open_conversation_id = Some(conv_id.clone());
+        }
+        let _ = self.sync_one_gateway(gateway_id).await;
+        self.state.write().await.open_conversation_id = Some(conv_id);
+        Ok(())
+    }
+
+    pub(crate) async fn send_message(
+        &self,
+        conversation_id: &str,
+        text: &str,
+        thread_id: Option<&str>,
+        model: Option<&str>,
+        reasoning_effort: Option<&str>,
+    ) -> CoreResult<()> {
+        let clean = text.trim();
+        if clean.is_empty() {
+            return Err(CoreError::InvalidCommand(
+                "message text must not be empty".to_string(),
+            ));
+        }
+
+        if conversation_id.starts_with("room:") {
+            return self
+                .send_group_message(conversation_id, clean, thread_id)
                 .await;
         }
-        Ok(self.emit_ack(
-            "forward_messages",
-            json!({ "chat_id": chat_id, "count": forwarded.len() }),
-        ))
-    }
 
-    pub(crate) async fn handle_pin_message(
-        &self,
-        chat_id: i64,
-        message_id: i64,
-        pin: bool,
-        disable_notification: bool,
-        only_for_self: bool,
-    ) -> CoreResult<CoreEvent> {
-        let res = if pin {
-            self.td_client
-                .pin_chat_message(chat_id, message_id, disable_notification, only_for_self)
-                .await
+        let requested_model = norm_opt(model);
+        let requested_effort = norm_opt(reasoning_effort);
+        let (gw_id, stored_sid, existing_runtime_sid, profile, effective_model, effective_effort) = {
+            let st = self.state.read().await;
+            let chat = st.direct_chats.get(conversation_id).ok_or_else(|| {
+                CoreError::NotFound(format!("chat '{conversation_id}' not found"))
+            })?;
+            (
+                chat.gateway_id.clone(),
+                chat.session_id.clone(),
+                chat.runtime_session_id.clone(),
+                chat.profile.clone(),
+                requested_model.clone().or_else(|| chat.model.clone()),
+                requested_effort
+                    .clone()
+                    .or_else(|| chat.reasoning_effort.clone()),
+            )
+        };
+        let ws = self.clone_ws(&gw_id).await?;
+        let target_sid = if let Some(rt) = existing_runtime_sid {
+            rt
         } else {
-            self.td_client.unpin_chat_message(chat_id, message_id).await
-        };
-        if let Err(err) = res {
-            return Err(self.fail_telegram(Some(chat_id), err).await);
-        }
-        Ok(self.emit_ack(
-            "pin_message",
-            json!({ "chat_id": chat_id, "message_id": message_id, "pinned": pin }),
-        ))
-    }
-
-    pub(crate) async fn handle_toggle_reaction(
-        &self,
-        chat_id: i64,
-        message_id: i64,
-        emoji: String,
-        add: bool,
-        is_big: bool,
-    ) -> CoreResult<CoreEvent> {
-        let res = if add {
-            self.td_client
-                .add_message_reaction(chat_id, message_id, &emoji, is_big)
+            let snap = ws.session_resume(&stored_sid, profile.as_deref()).await?;
+            let live = snap
+                .get("session_id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&stored_sid)
+                .to_string();
+            let gen_val = snap.get("execution_generation").and_then(Value::as_i64);
+            if let Some(chat) = self
+                .state
+                .write()
                 .await
-        } else {
-            self.td_client
-                .remove_message_reaction(chat_id, message_id, &emoji)
-                .await
+                .direct_chats
+                .get_mut(conversation_id)
+            {
+                chat.runtime_session_id = Some(live.clone());
+                if let Some(gv) = gen_val {
+                    chat.execution_generation = gv;
+                }
+            }
+            live
         };
-        if let Err(err) = res {
-            return Err(self.fail_telegram(Some(chat_id), err).await);
+
+        if requested_model.as_deref() != effective_model.as_deref() || requested_effort.is_some() {
+            if let Some(ref m) = requested_model {
+                let _ = ws
+                    .config_set(Some(&target_sid), "model", m, profile.as_deref())
+                    .await;
+            }
+            if let Some(ref r) = requested_effort {
+                let _ = ws
+                    .config_set(Some(&target_sid), "reasoning", r, profile.as_deref())
+                    .await;
+            }
         }
-        Ok(self.emit_ack(
-            "toggle_reaction",
-            json!({ "chat_id": chat_id, "message_id": message_id, "emoji": emoji, "added": add }),
-        ))
-    }
-
-    pub(crate) async fn handle_vote_poll(
-        &self,
-        chat_id: i64,
-        message_id: i64,
-        option_ids: Vec<i32>,
-    ) -> CoreResult<CoreEvent> {
-        if let Err(err) = self
-            .td_client
-            .set_poll_answer(chat_id, message_id, &option_ids)
-            .await
+        let sub_id = format!("sub-{}", Uuid::new_v4());
         {
-            return Err(self.fail_telegram(Some(chat_id), err).await);
+            let mut st = self.state.write().await;
+            if let Some(chat) = st.direct_chats.get_mut(conversation_id) {
+                let ts = now_secs();
+                let next_seq = (chat.messages.len() as i64) + 1;
+                if let Some(m) = requested_model {
+                    chat.model = Some(m);
+                }
+                if let Some(r) = requested_effort {
+                    chat.reasoning_effort = Some(r);
+                }
+                chat.running = true;
+                chat.last_preview = Some(clean.to_string());
+                chat.updated_at = ts;
+                chat.messages.push(UnifiedMessage {
+                    id: format!("local:{sub_id}"),
+                    conversation_id: conversation_id.to_string(),
+                    seq: next_seq,
+                    role: "user".to_string(),
+                    sender_name: "You".to_string(),
+                    sender_handle: None,
+                    sender_gateway_label: None,
+                    is_outgoing: true,
+                    text: clean.to_string(),
+                    reasoning: None,
+                    tool_events: Vec::new(),
+                    timestamp: ts,
+                    thread_id: None,
+                    delivery_status: Some("sent".to_string()),
+                    event_kind: "message.user".to_string(),
+                });
+            }
         }
-        Ok(self.emit_ack(
-            "vote_poll",
-            json!({ "chat_id": chat_id, "message_id": message_id, "option_ids": option_ids }),
-        ))
-    }
-
-    pub(crate) async fn handle_click_inline_button(
-        &self,
-        chat_id: i64,
-        message_id: i64,
-        payload_base64: String,
-    ) -> CoreResult<CoreEvent> {
-        let answer = match self
-            .td_client
-            .get_callback_query_answer(chat_id, message_id, &payload_base64)
-            .await
-        {
-            Ok(ans) => ans,
-            Err(err) => return Err(self.fail_telegram(Some(chat_id), err).await),
-        };
-        Ok(self.emit_ack("click_inline_button", serde_json::to_value(answer)?))
-    }
-
-    pub(crate) async fn handle_search_chats(
-        &self,
-        query: String,
-        limit: i32,
-    ) -> CoreResult<CoreEvent> {
-        let chat_ids = match self.td_client.search_chats(&query, limit).await {
-            Ok(ids) => ids,
-            Err(err) => return Err(self.fail_telegram(None, err).await),
-        };
-        Ok(self.emit_ack("search_chats", json!({ "query": query, "chat_ids": chat_ids })))
-    }
-
-    pub(crate) async fn handle_search_messages(
-        &self,
-        chat_id: i64,
-        query: String,
-        from_message_id: i64,
-        offset: i32,
-        limit: i32,
-        message_thread_id: i64,
-    ) -> CoreResult<CoreEvent> {
-        let messages = match self
-            .td_client
-            .search_chat_messages(
-                chat_id,
-                &query,
-                from_message_id,
-                offset,
-                limit,
-                message_thread_id,
+        self.set_conversation_draft(conversation_id, "").await?;
+        self.emit_state().await;
+        if let Err(err) = ws
+            .prompt_submit(
+                &target_sid,
+                clean,
+                Some(&sub_id),
+                profile.as_deref(),
+                effective_model.as_deref(),
+                effective_effort.as_deref(),
             )
             .await
         {
-            Ok(msgs) => msgs,
-            Err(err) => return Err(self.fail_telegram(Some(chat_id), err).await),
-        };
-        Ok(self.emit_ack(
-            "search_messages",
-            json!({ "chat_id": chat_id, "query": query, "messages": messages }),
-        ))
+            if let Some(chat) = self
+                .state
+                .write()
+                .await
+                .direct_chats
+                .get_mut(conversation_id)
+            {
+                chat.running = false;
+            }
+            self.emit_state().await;
+            return Err(CoreError::Hermes(err));
+        }
+        Ok(())
     }
+
+    pub(crate) async fn stop_conversation(&self, conversation_id: &str) -> CoreResult<()> {
+        if conversation_id.starts_with("room:") {
+            let rid = conversation_id
+                .strip_prefix("room:")
+                .unwrap_or(conversation_id);
+            let room = self
+                .state
+                .read()
+                .await
+                .rooms
+                .iter()
+                .find(|r| r.room_id == rid)
+                .cloned()
+                .ok_or_else(|| CoreError::NotFound(format!("group '{rid}' not found")))?;
+            if room.transport == RoomTransportKind::HostRpc {
+                let ws = self.clone_ws(&room.primary_gateway_id).await?;
+                let _ = ws.groups_stop(rid, None, None).await?;
+                let _ = self.sync_room_messages(conversation_id).await;
+            }
+            return Ok(());
+        }
+
+        let (gw_id, sid, gen_val) = {
+            let st = self.state.read().await;
+            let chat = st.direct_chats.get(conversation_id).ok_or_else(|| {
+                CoreError::NotFound(format!("chat '{conversation_id}' not found"))
+            })?;
+            let sid = chat
+                .runtime_session_id
+                .clone()
+                .unwrap_or_else(|| chat.session_id.clone());
+            (chat.gateway_id.clone(), sid, chat.execution_generation)
+        };
+        let ws = self.clone_ws(&gw_id).await?;
+        let _ = ws.session_interrupt(&sid, gen_val, None).await?;
+        Ok(())
+    }
+
+    pub(crate) async fn toggle_pref(
+        &self,
+        conversation_id: &str,
+        pin: Option<bool>,
+        archive: Option<bool>,
+    ) -> CoreResult<()> {
+        let pref = {
+            let mut st = self.state.write().await;
+            let entry = st
+                .prefs
+                .entry(conversation_id.to_string())
+                .or_insert_with(|| ConversationPref {
+                    conversation_id: conversation_id.to_string(),
+                    is_pinned: false,
+                    is_archived: false,
+                });
+            if let Some(p) = pin {
+                entry.is_pinned = p;
+            }
+            if let Some(a) = archive {
+                entry.is_archived = a;
+            }
+            entry.clone()
+        };
+        self.store
+            .lock()
+            .expect("store lock")
+            .save_conversation_pref(&pref)?;
+        Ok(())
+    }
+
+    pub(crate) async fn set_conversation_draft(
+        &self,
+        conversation_id: &str,
+        text: &str,
+    ) -> CoreResult<()> {
+        {
+            let mut st = self.state.write().await;
+            if text.is_empty() {
+                st.drafts_text.remove(conversation_id);
+            } else {
+                st.drafts_text
+                    .insert(conversation_id.to_string(), text.to_string());
+            }
+        }
+        self.store
+            .lock()
+            .expect("store lock")
+            .save_draft(conversation_id, text)?;
+        Ok(())
+    }
+}
+
+fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }

@@ -1,27 +1,49 @@
-//! Direct Hermes Agent `hermes-gateway-v1` WebSocket JSON-RPC 2.0 client.
+//! Direct Hermes Agent `hermes-gateway-v1` WebSocket JSON-RPC 2.0 & Conduit plugin client.
 
+pub mod auth;
 pub mod client;
+pub mod conduit_api;
+pub mod conduit_types;
 pub mod error;
 pub mod events;
+pub mod groups_rpc;
+pub mod groups_types;
 mod io_loop;
 pub mod protocol;
 pub mod registry;
+pub mod session_rpc;
 pub mod ticket;
 
+pub use auth::{AuthSessionInfo, GatewayCredentials, GatewayHttpClient, WsAuth};
 pub use client::{GatewayClient, GatewayConfig, GatewayConnection};
+pub use conduit_types::{
+    ConduitCapabilities, ConduitLink, ConduitLinkInvite, CreateLinkInviteResponse,
+    DraftMemberInput, LinksResponse, OwnBotEntry, OwnBotsLinkEntry, OwnBotsResponse,
+    RoomApprovalItem, RoomCopy, RoomCopyLogResponse, RoomCopyState, RoomDraft, RoomInvite,
+    RoomsIdentity, RoomsSetupState, WaitingItemRaw, WaitingResponse,
+};
 pub use error::{HermesError, Result};
 pub use events::{
     notification_to_event, server_request_to_event, ClientCapabilities, GatewayEvent,
     GatewayReadyPayload, ProfileInfo, ServerPromptKind, ServerPromptRequest, ServerPromptResponse,
     SubagentInfo, TranscriptPage,
 };
+pub use groups_types::{
+    GroupsCapabilitiesResult, GroupsListResult, GroupsLogResult, GroupsSendResult,
+    GroupsStateResult, PeerRouteStatus, Room, RoomActor, RoomAuthority, RoomDriverStatus,
+    RoomEvent, RoomMember, RoomMemberActivity, RoomMemberInput,
+};
 pub use protocol::{
     parse_ndjson_frames, parse_ndjson_line, IncomingFrame, RpcErrorObject, RpcId, RpcNotification,
     RpcRequest, RpcResponse, GATEWAY_SUBPROTOCOL, GATEWAY_TICKET_SUBPROTOCOL_PREFIX,
     JSONRPC_VERSION, MAX_TRANSCRIPT_PAGE_BYTES,
 };
-pub use registry::{AgentEndpoint, FleetRegistry};
+pub use registry::{
+    parse_conduit_connect_uri, AgentEndpoint, FleetRegistry, GatewayAuthMode, ParsedConduitUri,
+};
+pub use session_rpc::{GatewayModelOptions, GatewayModelProvider, ModelCapability, SessionListRow};
 pub use ticket::{
-    build_http_client, ensure_rustls_provider, mint_gateway_ticket, TicketResponse,
-    SESSION_TOKEN_HEADER,
+    build_cookie_http_client, build_http_client, ensure_rustls_provider, mint_gateway_ticket,
+    probe_gateway_health, HealthProbeStatus, TicketResponse, CONDUIT_CLIENT_HEADER,
+    CONDUIT_PLATFORM_HEADER, SESSION_TOKEN_HEADER,
 };

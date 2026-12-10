@@ -4,9 +4,9 @@
 
 use homies_tdlib::{
     ChatList, ChatNotificationSettings, ChatType, ConnectionState, DraftMessage, FormattedText,
-    InlineKeyboardButton, MessageContent, ReplyMarkup, RichMessageBlock, SecretChatState,
-    SendTextOptions, TdClient, TdError, TdUpdate, TextEntity, TextEntityType, UserTypeBot,
-    MockTdTransport,
+    InlineKeyboardButton, MessageContent, MockTdTransport, ReplyMarkup, RichMessageBlock,
+    SecretChatState, SendTextOptions, TdClient, TdError, TdUpdate, TextEntity, TextEntityType,
+    UserTypeBot,
 };
 use serde_json::json;
 
@@ -564,5 +564,7 @@ fn internally_tagged_enums_roundtrip_serde_json_and_proxy_debug_redacts_secrets(
     let socks_dbg = format!("{socks:?}");
     let mt_dbg = format!("{mtproto:?}");
     assert!(socks_dbg.contains("[REDACTED]") && !socks_dbg.contains("proxy-password-secret"));
-    assert!(mt_dbg.contains("[REDACTED]") && !mt_dbg.contains("ee00112233445566778899aabbccddeeff"));
+    assert!(
+        mt_dbg.contains("[REDACTED]") && !mt_dbg.contains("ee00112233445566778899aabbccddeeff")
+    );
 }

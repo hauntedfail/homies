@@ -4,12 +4,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use homies_core::{AppStateSnapshot, CoreCommand, CoreEvent};
-use serde_json::json;
-use tauri::{AppHandle, Emitter, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
 use tokio::sync::broadcast::error::RecvError;
 use tracing::{debug, info, warn};
 
 use crate::config::ShellConfig;
+use crate::macos_glass::{
+    platform_capabilities, read_glass_environment, set_window_appearance, sync_glass_islands,
+    GlassEnvironment, GlassIslandRect, PlatformCapabilities,
+};
 use crate::runtime::EngineRuntime;
 use crate::vibrancy::apply_window_vibrancy;
 
@@ -17,12 +22,45 @@ use crate::vibrancy::apply_window_vibrancy;
 pub const CORE_EVENT_CHANNEL: &str = "homies://event";
 
 /// Builds a deterministic, Tauri-safe window label matching `capabilities/chat-window.json` (`chat-*`).
-pub fn floating_window_label(chat_id: i64) -> String {
-    if chat_id < 0 {
-        format!("chat-n{}", chat_id.unsigned_abs())
+pub fn floating_window_label(conversation_id: &str) -> String {
+    let sanitized: String = conversation_id
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .take(40)
+        .collect();
+    let hash = fnv1a_hex(conversation_id);
+    if sanitized.is_empty() {
+        format!("chat-{hash}")
     } else {
-        format!("chat-{chat_id}")
+        format!("chat-{sanitized}-{hash}")
     }
+}
+
+fn fnv1a_hex(input: &str) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in input.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{:08x}", (hash >> 32) as u32)
+}
+
+fn encode_query_component(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for byte in raw.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 /// Managed Tauri application state bridging IPC commands to [`EngineRuntime`].
@@ -32,29 +70,24 @@ pub struct ShellState {
 }
 
 impl ShellState {
-    /// Creates a new [`ShellState`] around the initialized [`EngineRuntime`] and [`ShellConfig`].
     pub fn new(runtime: Arc<EngineRuntime>, config: ShellConfig) -> Self {
         Self { runtime, config }
     }
 
-    /// Returns a cloned [`Arc`] handle to the active [`EngineRuntime`].
     pub fn runtime(&self) -> Arc<EngineRuntime> {
         Arc::clone(&self.runtime)
     }
 
-    /// Borrows the resolved desktop [`ShellConfig`].
     pub fn config(&self) -> &ShellConfig {
         &self.config
     }
 }
 
-/// Returns the current immutable [`AppStateSnapshot`] to the webview frontend.
 #[tauri::command]
 pub async fn homies_snapshot(state: State<'_, ShellState>) -> Result<AppStateSnapshot, String> {
     Ok(state.runtime().snapshot().await)
 }
 
-/// Dispatches a typed [`CoreCommand`] into [`EngineRuntime`] without duplicating domain logic.
 #[tauri::command]
 pub async fn homies_dispatch(
     state: State<'_, ShellState>,
@@ -68,28 +101,14 @@ pub async fn homies_dispatch(
         .map_err(|err| err.to_string())
 }
 
-/// Returns decrypted raw bytes of a Secret Chat vaulted media entry without touching plaintext disk.
-#[tauri::command]
-pub fn homies_read_secret_media(
-    state: State<'_, ShellState>,
-    chat_id: i64,
-    media_id: String,
-) -> Result<tauri::ipc::Response, String> {
-    state
-        .runtime()
-        .read_secret_media(chat_id, &media_id)
-        .map(tauri::ipc::Response::new)
-        .map_err(|err| err.to_string())
-}
-
 /// Opens (or focuses) an independent Floating Chat Window for a specific conversation.
 #[tauri::command]
 pub fn homies_open_chat_window(
     app: AppHandle,
-    chat_id: i64,
+    conversation_id: String,
     title: String,
 ) -> Result<String, String> {
-    let label = floating_window_label(chat_id);
+    let label = floating_window_label(&conversation_id);
     if let Some(existing) = app.get_webview_window(&label) {
         let _ = existing.unminimize();
         let _ = existing.show();
@@ -99,29 +118,33 @@ pub fn homies_open_chat_window(
 
     let trimmed = title.trim();
     let window_title = if trimmed.is_empty() {
-        format!("Homies — Chat {chat_id}")
+        format!("Homies — {conversation_id}")
     } else {
         format!("{trimmed} — Homies")
     };
+    let encoded_id = encode_query_component(&conversation_id);
     let url = WebviewUrl::App(PathBuf::from(format!(
-        "index.html?window=chat&chatId={chat_id}"
+        "index.html?window=chat&convId={encoded_id}"
     )));
-    let window = WebviewWindowBuilder::new(&app, &label, url)
+    let builder = WebviewWindowBuilder::new(&app, &label, url)
         .title(window_title)
-        .inner_size(540.0, 740.0)
+        .inner_size(560.0, 760.0)
         .min_inner_size(380.0, 480.0)
         .transparent(true)
         .decorations(true)
-        .resizable(true)
-        .build()
-        .map_err(|err| err.to_string())?;
+        .resizable(true);
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(19.0, 26.0));
+    let window = builder.build().map_err(|err| err.to_string())?;
 
     apply_window_vibrancy(&window);
-    info!(label = %label, chat_id, "opened detached floating chat window");
+    info!(label = %label, conversation_id = %conversation_id, "opened detached floating chat window");
     Ok(label)
 }
 
-/// Toggles Always-on-Top pinning for the calling desktop window (used by Floating Chat Windows).
 #[tauri::command]
 pub fn homies_set_window_always_on_top(
     window: WebviewWindow,
@@ -132,7 +155,6 @@ pub fn homies_set_window_always_on_top(
         .map_err(|err| err.to_string())
 }
 
-/// Brings the primary Homies window back to focus from a detached Floating Chat Window.
 #[tauri::command]
 pub fn homies_focus_main_window(app: AppHandle) -> Result<(), String> {
     if let Some(main) = app.get_webview_window("main") {
@@ -143,6 +165,31 @@ pub fn homies_focus_main_window(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+pub fn homies_platform_capabilities() -> PlatformCapabilities {
+    platform_capabilities()
+}
+
+#[tauri::command]
+pub fn homies_glass_environment() -> GlassEnvironment {
+    read_glass_environment()
+}
+
+#[tauri::command]
+pub fn homies_set_appearance(window: WebviewWindow, theme: String) -> Result<(), String> {
+    set_window_appearance(&window, &theme)
+}
+
+#[tauri::command]
+pub fn homies_sync_glass_islands(
+    window: WebviewWindow,
+    islands: Vec<GlassIslandRect>,
+    theme: String,
+    native_mode: bool,
+) -> Result<(), String> {
+    sync_glass_islands(&window, islands, theme, native_mode)
+}
+
 /// Spawns a background task forwarding every [`CoreEvent`] to the Tauri `"homies://event"` channel.
 pub fn spawn_event_forwarder<R: Runtime>(
     app_handle: AppHandle<R>,
@@ -150,16 +197,11 @@ pub fn spawn_event_forwarder<R: Runtime>(
 ) -> tauri::async_runtime::JoinHandle<()> {
     let mut rx = runtime.subscribe();
     let mode = runtime.mode_label().to_string();
-    let offline_reason = runtime.offline_reason().map(ToOwned::to_owned);
 
     tauri::async_runtime::spawn(async move {
-        let startup_event = CoreEvent::CommandAck {
-            command: "runtime_bootstrap".to_string(),
-            correlation_id: "shell-bootstrap".to_string(),
-            detail: json!({
-                "mode": mode,
-                "offline_reason": offline_reason,
-            }),
+        let startup_event = CoreEvent::ToastNotice {
+            level: "info".to_string(),
+            message: format!("Homies Conduit runtime ready ({mode})"),
         };
         if let Err(err) = app_handle.emit(CORE_EVENT_CHANNEL, &startup_event) {
             warn!(error = %err, "failed to emit shell bootstrap status event");
@@ -173,7 +215,10 @@ pub fn spawn_event_forwarder<R: Runtime>(
                     }
                 }
                 Err(RecvError::Lagged(skipped)) => {
-                    warn!(skipped, "Tauri IPC event forwarder lagged behind CoreEvent stream");
+                    warn!(
+                        skipped,
+                        "Tauri IPC event forwarder lagged behind CoreEvent stream"
+                    );
                 }
                 Err(RecvError::Closed) => {
                     debug!("CoreEvent broadcast closed; stopping Tauri IPC event forwarder");

@@ -1,6 +1,5 @@
-/* Controls, Interaction Roles, Borderless Status Tags, Modals & Gate Screens */
+/* Monochrome Controls, Elevated Buttons, Custom Selects, Modals & Gate Screens */
 
-/* Segmented Tab Bar */
 .segmented-bar {
   display: inline-flex;
   align-items: center;
@@ -8,6 +7,7 @@
   padding: 3px;
   border-radius: var(--radius-md);
   background: var(--fill-1);
+  border: 1px solid var(--border-subtle);
   width: 100%;
 }
 
@@ -23,27 +23,26 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 
-.segmented-item:hover {
-  color: var(--text-primary);
-}
+.segmented-item:hover { color: var(--text-primary); }
 
 .segmented-item.active {
   background: var(--bg-elevated);
   color: var(--text-primary);
+  box-shadow: var(--control-shadow);
 }
 
-/* Buttons: Clear Visual Distinction from Passive Status Tags */
+/* Tactile Monochrome Buttons */
 .btn,
 .glass-pill-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 11px;
+  height: 31px;
+  padding: 0 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-control);
   background: var(--fill-2);
@@ -51,7 +50,8 @@
   font-size: 12px;
   font-weight: 550;
   white-space: nowrap;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  box-shadow: var(--island-specular);
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 100ms ease;
 }
 
 .btn:hover:not(:disabled),
@@ -60,77 +60,83 @@
   border-color: var(--separator-strong);
 }
 
+.btn:active:not(:disabled) { transform: scale(0.98); }
+
 .btn:disabled,
 .glass-pill-btn:disabled {
-  opacity: 0.42;
+  opacity: 0.4;
   cursor: default;
 }
 
 .btn-accent {
-  background: var(--accent-solid);
-  border-color: transparent;
-  color: var(--accent-on);
+  background: var(--cta-bg);
+  border-color: var(--border-control);
+  color: var(--cta-text);
   font-weight: 600;
+  box-shadow: var(--island-specular), 0 1px 3px rgba(0, 0, 0, 0.25);
 }
 
 .btn-accent:hover:not(:disabled) {
-  background: var(--accent-solid-hover);
-  border-color: transparent;
+  background: var(--cta-hover);
+  border-color: var(--separator-strong);
 }
 
 .btn-danger {
-  background: rgba(248, 113, 113, 0.18);
-  border-color: rgba(248, 113, 113, 0.42);
+  background: var(--danger-wash);
+  border-color: rgba(248, 113, 113, 0.36);
   color: var(--danger-strong-text);
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: rgba(248, 113, 113, 0.28);
+  background: var(--danger-wash);
+  border-color: rgba(248, 113, 113, 0.54);
 }
 
 .btn-ghost {
   background: transparent;
   border-color: transparent;
-  color: var(--accent-text);
+  box-shadow: none;
+  color: var(--text-secondary);
   height: 28px;
-  padding: 0 8px;
+  padding: 0 9px;
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: var(--accent-wash);
+  background: var(--bg-hover);
   border-color: transparent;
-  color: var(--accent-text);
+  color: var(--text-primary);
 }
 
 .btn-subtle-action {
   background: transparent;
   border-color: transparent;
-  color: var(--accent-text);
+  box-shadow: none;
+  color: var(--text-secondary);
   height: 24px;
-  padding: 0 6px;
+  padding: 0 7px;
   font-size: 11.5px;
-  font-weight: 500;
+  font-weight: 550;
 }
 
 .btn-subtle-action:hover:not(:disabled) {
-  background: var(--accent-wash);
+  background: var(--fill-2);
   border-color: transparent;
-  color: var(--accent-text);
+  color: var(--text-primary);
 }
 
-/* Borderless Native Toolbar / Composer Icon Button */
+/* Borderless Native Toolbar & Composer Icon Buttons */
 .icon-btn {
   width: 32px;
   height: 32px;
-  border-radius: var(--radius-sm);
-  border: none;
+  border-radius: 10px;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
 .icon-btn:hover:not(:disabled) {
@@ -139,36 +145,36 @@
 }
 
 .icon-btn.active {
-  background: var(--accent-wash);
-  color: var(--accent-text);
+  background: transparent;
+  border-color: var(--separator-strong);
+  color: var(--text-primary);
+  box-shadow: var(--island-specular), var(--control-shadow);
 }
 
 .icon-btn.send-ready {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: var(--accent-solid);
-  color: var(--accent-on);
+  background: var(--cta-bg);
+  color: var(--cta-text);
+  border-color: transparent;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
 }
 
 .icon-btn.send-ready:hover:not(:disabled) {
-  background: var(--accent-solid-hover);
+  background: var(--cta-hover);
 }
 
 .icon-btn.send-idle {
-  color: var(--accent);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--text-muted);
 }
 
-.icon-btn.send-idle:disabled {
-  opacity: 0.62;
-}
+.icon-btn:disabled { opacity: 0.36; cursor: default; }
 
-.icon-btn:disabled {
-  opacity: 0.36;
-  cursor: default;
-}
-
-/* Passive Status Tags (Borderless — never confused with clickable buttons) */
+/* Passive Status Tags (Borderless — distinct from interactive buttons) */
 .status-tag,
 .badge {
   display: inline-flex;
@@ -177,29 +183,25 @@
   padding: 2px 7px;
   border-radius: var(--radius-xs);
   border: none;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
   background: var(--fill-2);
   color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .status-tag.accent,
-.badge-accent {
-  background: var(--accent-wash);
-  color: var(--accent-text);
-}
-
+.badge-accent,
 .status-tag.ok {
-  background: var(--ok-wash);
-  color: var(--ok);
+  background: var(--fill-2);
+  color: var(--text-primary);
 }
 
 .status-tag.warn,
 .badge-warn {
-  background: var(--warn-wash);
-  color: var(--warn-text);
+  background: var(--fill-2);
+  color: var(--text-secondary);
 }
 
 .status-tag.danger,
@@ -208,7 +210,7 @@
   color: var(--danger-text);
 }
 
-/* Inputs */
+/* Inputs & Styled Selects */
 .input,
 .select,
 .textarea {
@@ -230,7 +232,7 @@
 .input:focus,
 .select:focus,
 .textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--separator-strong);
   background: var(--bg-input-focus);
   outline: none;
 }
@@ -254,13 +256,13 @@
   border-color: rgba(245, 158, 11, 0.24);
 }
 
-/* Native macOS Sheet / Modal */
+/* Floating Modal Sheets & Backdrops */
 .modal-backdrop {
   position: fixed;
   inset: 0;
   background: var(--scrim);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -274,8 +276,10 @@
   overflow-y: auto;
   background: var(--bg-modal);
   border: 1px solid var(--separator-strong);
-  border-radius: var(--radius-lg);
+  border-radius: 18px;
   box-shadow: var(--shadow-modal);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
   padding: 20px;
   display: flex;
   flex-direction: column;
@@ -294,11 +298,11 @@
 }
 
 .gate-card {
-  width: min(480px, 100%);
+  width: min(440px, 100%);
   background: var(--bg-sidebar);
-  border: 1px solid var(--separator-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-modal);
+  border: 1px solid var(--island-border);
+  border-radius: 20px;
+  box-shadow: var(--island-specular), var(--shadow-modal);
   padding: 24px;
   display: flex;
   flex-direction: column;

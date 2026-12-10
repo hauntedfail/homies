@@ -141,3 +141,49 @@ invariants:
         - "let dir = directories::ProjectDirs::from(\"fail\", \"haunted\", \"homies\");"
       examples_fail:
         - "let dir = \"C:/Users/kafka/ops/homies\";"
+    - id: no-pure-white-fills
+      globs:
+        - "apps/desktop/ui/src/styles/**/*.css"
+      pattern: "(?i)(?:#fff\\b|#ffffff\\b|rgba?\\(\\s*255\\s*,\\s*255\\s*,\\s*255\\b)"
+      severity: error
+      message: "Pure white fills break the stacked monochrome and Liquid Glass surface discipline."
+      remediation: "Use neutral stepped luminance tokens in standard mode and transparent surfaces in native mode."
+      examples_pass:
+        - "color: var(--text-primary);"
+      examples_fail:
+        - "background: #ffffff;"
+    - id: no-liquid-glass-tint-color
+      globs:
+        - "apps/desktop/src-tauri/src/**/*.rs"
+      pattern: "(?:setTintColor\\(Some\\(|NSColor::colorWithSRGBRed)"
+      severity: error
+      message: "Apple NSGlassEffectView layers must remain uncolored (setTintColor(None))."
+      remediation: "Call glass_view.setTintColor(None) so Apple Liquid Glass renders without custom color tints."
+      examples_pass:
+        - "glass_view.setTintColor(None);"
+      examples_fail:
+        - "glass_view.setTintColor(Some(&color));"
+    - id: no-raw-select-in-composer
+      globs:
+        - "apps/desktop/ui/src/components/ChatComposer.tsx"
+        - "apps/desktop/ui/src/components/ComposerControls.tsx"
+      pattern: "<select\\b"
+      severity: error
+      message: "Composer controls must use crafted glass popovers rather than raw HTML <select> elements."
+      remediation: "Use the ComposerControls dialog popover backed by gateway model catalogs."
+      examples_pass:
+        - "<div role=\"listbox\" aria-label=\"Gateway models\">"
+      examples_fail:
+        - "<select aria-label=\"Model selection\">"
+    - id: no-dummy-models-in-composer
+      globs:
+        - "apps/desktop/ui/src/components/ComposerControls.tsx"
+        - "apps/desktop/ui/src/components/ChatComposer.tsx"
+      pattern: "(?i)(?:claude-3-5|gpt-4o|o3-mini|MODEL_OPTIONS\\s*=)"
+      severity: error
+      message: "Composer controls must consume per-gateway model_providers from core instead of dummy hardcoded lists."
+      remediation: "Derive options exclusively from GatewayView.model_providers and GatewayView.profiles."
+      examples_pass:
+        - "for (const gp of gateway?.model_providers ?? [])"
+      examples_fail:
+        - "const MODEL_OPTIONS = [\"gpt-4o\"];"

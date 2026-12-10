@@ -43,7 +43,14 @@ impl fmt::Debug for TdProxyType {
             Self::Socks5 { username, password } => f
                 .debug_struct("Socks5")
                 .field("username", username)
-                .field("password", &if password.is_empty() { "" } else { "[REDACTED]" })
+                .field(
+                    "password",
+                    &if password.is_empty() {
+                        ""
+                    } else {
+                        "[REDACTED]"
+                    },
+                )
                 .finish(),
             Self::Http {
                 username,
@@ -52,7 +59,14 @@ impl fmt::Debug for TdProxyType {
             } => f
                 .debug_struct("Http")
                 .field("username", username)
-                .field("password", &if password.is_empty() { "" } else { "[REDACTED]" })
+                .field(
+                    "password",
+                    &if password.is_empty() {
+                        ""
+                    } else {
+                        "[REDACTED]"
+                    },
+                )
                 .field("http_only", http_only)
                 .finish(),
             Self::Mtproto { .. } => f

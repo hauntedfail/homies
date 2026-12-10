@@ -123,7 +123,9 @@ impl TdJsonLibrary {
         if ptr.is_null() {
             return None;
         }
-        let text = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
+        let text = unsafe { CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned();
         Some(text)
     }
 
@@ -135,7 +137,9 @@ impl TdJsonLibrary {
         if ptr.is_null() {
             return Ok(None);
         }
-        let text = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned();
+        let text = unsafe { CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned();
         Ok(Some(text))
     }
 }

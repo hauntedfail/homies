@@ -1,41 +1,41 @@
 ---
-version: alpha
+version: beta
 name: Homies Native Desktop
-description: Edge-to-edge macOS-native Telegram client and dual-plane Hermes agent console with Telegram Blue accents and switchable light and dark themes.
+description: Component-level floating island desktop shell with monochrome luminance depth, Light/Dark/OLED Black themes, icon-only rail navigation, and macOS Liquid Glass native mode.
 colors:
-  primary: "#3390EC"
-  primary-solid: "#2374CC"
-  primary-solid-hover: "#1C6EC2"
-  primary-text: "#1A66B5"
-  primary-surface: "#CBE3FD"
-  bg-window: "#F5F5F7"
-  bg-rail: "#E9EBEE"
-  bg-sidebar: "#FFFFFF"
-  bg-canvas: "#E6EBF0"
-  bg-chrome: "#FFFFFF"
-  bg-elevated: "#FFFFFF"
-  bg-bubble-in: "#FFFFFF"
-  text-primary: "#17191C"
-  text-secondary: "#525D6B"
-  text-muted: "#606A79"
-  text-on-accent: "#FFFFFF"
-  semantic-ok: "#0F7A4A"
-  semantic-warn: "#B45309"
-  semantic-danger: "#DC2626"
+  primary: "#3B82F6"
+  primary-solid: "#E5E7EC"
+  primary-solid-hover: "#F1F2F5"
+  primary-text: "#7AAEF8"
+  primary-surface: "#2A2D36"
+  bg-window: "#0A0B0D"
+  bg-rail: "#131418"
+  bg-sidebar: "#14151A"
+  bg-canvas: "#121317"
+  bg-chrome: "#17181D"
+  bg-elevated: "#1E2027"
+  bg-bubble-in: "#1C1E24"
+  text-primary: "#F2F3F5"
+  text-secondary: "#9FA6B2"
+  text-muted: "#8B92A0"
+  text-on-accent: "#0B0C0E"
+  semantic-ok: "#34D399"
+  semantic-warn: "#FBBF24"
+  semantic-danger: "#FECACA"
 typography:
   pane-title:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Display, Segoe UI Variable Display, system-ui, sans-serif"
-    fontSize: 15px
+    fontFamily: "Inter Variable, IBM Plex Sans JP, -apple-system, BlinkMacSystemFont, SF Pro Display, Segoe UI Variable Display, system-ui, sans-serif"
+    fontSize: 14.5px
     fontWeight: 600
     lineHeight: 1.3
     letterSpacing: "-0.015em"
   body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI Variable, system-ui, sans-serif"
+    fontFamily: "Inter Variable, IBM Plex Sans JP, -apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI Variable, system-ui, sans-serif"
     fontSize: 13.5px
     fontWeight: 400
-    lineHeight: 1.45
+    lineHeight: 1.48
   meta:
-    fontFamily: "-apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI Variable, system-ui, sans-serif"
+    fontFamily: "Inter Variable, IBM Plex Sans JP, -apple-system, BlinkMacSystemFont, SF Pro Text, Segoe UI Variable, system-ui, sans-serif"
     fontSize: 11.5px
     fontWeight: 500
     lineHeight: 1.35
@@ -49,7 +49,8 @@ rounded:
   sm: 8px
   md: 10px
   lg: 14px
-  bubble: 16px
+  island: 16px
+  bubble: 18px
   pill: 999px
 spacing:
   xs: 4px
@@ -65,11 +66,11 @@ components:
   folder-rail:
     backgroundColor: "{colors.bg-rail}"
     textColor: "{colors.text-secondary}"
-    width: 72px
+    width: 74px
   chat-sidebar:
     backgroundColor: "{colors.bg-sidebar}"
     textColor: "{colors.text-primary}"
-    width: 304px
+    width: 292px
   chat-canvas:
     backgroundColor: "{colors.bg-canvas}"
     textColor: "{colors.text-primary}"
@@ -126,49 +127,23 @@ components:
 
 ## Overview
 
-Homies is a native-feeling desktop Telegram client and dual-plane Hermes Agent console modeled directly on Swift/AppKit Telegram for macOS. Every pane meets edge to edge along crisp 1px hairline separators rather than floating inside rounded card gutters, so the application reads as an authentic OS client rather than a web dashboard.
+Homies is a native macOS-first multi-gateway Hermes Conduit desktop shell built around component-level floating islands, monochrome luminance hierarchy, and per-island macOS Liquid Glass rendering.
 
-## Colors
+## Monochrome Depth & Three Themes
 
-- **Light Theme First:** Light is the default and the reference theme (`#F5F5F7` window, white sidebar and chrome, `#E6EBF0` canvas, white incoming bubbles with a soft shadow, pale blue `#CBE3FD` outgoing bubbles with dark text). The front matter above lists the light values. Dark keeps the neutral graphite hierarchy (`#111214` to `#20242B`) with a deep blue `#2B5278` outgoing bubble. The rail theme toggle persists the choice in `localStorage` under `homies-theme`, and both themes share the same geometry and hairline system.
-- **Telegram Blue Accent (`#3390EC` / `#2374CC` / `#1A66B5`):** Reserve Telegram Blue exclusively for active navigation indicators, outgoing message bubbles, unread counters, links/mentions, and primary committing actions. White labels never sit on `#3390EC` (3.3:1); filled controls and the selected row use the solid step `#2374CC` (4.7:1), and blue text on light surfaces uses `#1A66B5`.
-- **Theme-Aware Overlays:** Never hard-code white or black alpha fills in component styles. Use `--fill-1` to `--fill-3`, `--inset`, `--scrim`, and the `--bubble-*` tokens so every surface resolves in both themes. Chips drawn over media and the lightbox stage pin the dark set (`--on-media-*`).
-- **Distinct Semantic States:** Use green (`#0F7A4A` light, `#34D399` dark) for healthy/completed states, amber (`#B45309` light, `#F59E0B` dark) for pending approvals and kill-switch warnings, and red (`#DC2626` light, `#F87171` dark) for errors, drafts, and destructive actions so semantic status never collides with the brand accent.
+- **Achromatic Luminance & Zero Pure White:** Zero pure white (`#FFFFFF`) fills appear anywhere across Dark, Light, or OLED Black themes. Cool slate-blue (`#3B82F6` / `#2563EB`) is reserved strictly for keyboard focus outlines, hyperlinks, and `@mention` references. Selected chat rows, active rail tabs, and active composer selections keep `background: transparent` across all modes and distinguish selection via concentric `10px` geometry, hairline specular borders, left indicator bars, and Layer-2 native glass elevation.
+- **Dark (Graphite, default):** Neutral obsidian/graphite steps (`#0A0B0D` window bed, `#131418` rail, `#14151A` sidebar/inspector, `#17181D` timeline stage) with crisp `1px` specular top highlights (`inset 0 1px 0`) and soft ambient shadows.
+- **Light (Paper):** Tonal alabaster surfaces (`#E1E3E8` window bed, `#E7E9EE` rail, `#ECEEF2` sidebar, `#F2F3F6` stage, `#F7F8FA` text surfaces) with dark `#141518` primary CTAs in Standard mode.
+- **Black (OLED):** True `#000000` canvas and window bed with `#08080A`–`#09090B` islands separated by subtle specular edges.
 
-## Typography
+## Stacked Apple Liquid Glass & Per-Gateway Composer
 
-- Rely exclusively on bundled OS system font stacks (`SF Pro`, `Segoe UI Variable`, `SF Mono`, `Cascadia Mono`) with zero remote font requests.
-- Enforce an 11px legibility floor across the entire app; never ship 9px micro-telemetry inside narrow rails.
-- Use `tabular-nums` for all timestamps, unread counters, and durations.
+- **Stacked Uncolored Apple Liquid Glass (`macos_glass.rs`):** Native mode mounts `window_vibrancy::apply_liquid_glass` at Layer 0 as the full-window glass bed, stacks three `NSGlassEffectContainerView` strata (`homies-glass-layer-1` shell islands, `homies-glass-layer-2` message bubbles/active rows/composer, `homies-glass-layer-3` modals/popovers/command palette), keeps every `NSGlassEffectView` strictly uncolored (`setTintColor(None)`), disables all CSS `backdrop-filter`, and sets every CSS web surface/fill/CTA/avatar variable to `transparent`.
+- **Zero-Header Spatial Island Grid & Responsive Breakpoints:** The `74px` left column places a `36px` floating `.window-controls-island` capsule directly above the icon rail (`titleBarStyle: "Overlay"`, traffic lights centered at `19, 26`), aligned flush at the top edge alongside the sidebar (`292px`), timeline stage (`1fr`), and optional inspector (`340px`) with `8px` gutters and draggable panel headers (`-webkit-app-region: drag`). Narrow viewports collapse gracefully (`<= 920px` single inspector drawer, `<= 680px` compact `58px` rail, `<= 520px` concise composer trigger).
+- **Per-Gateway Model & Reasoning Popover (`ComposerControls`):** Direct chats (`conversation.kind === "direct"`) show one compact `26px` capsule trigger opening a single Layer-3 popover (`min(320px, calc(100vw - 24px))`) populated dynamically from the owning gateway's Hermes `model.options` provider catalog + profiles, alongside a conditional 5-level `Reasoning effort` scale (`Off`/`Low`/`Med`/`High`/`Max`), syncing live via `config.set` (`CoreCommand::SetSessionConfig`) and `session.info` events. Multi-gateway groups hide the 1:1 selector cleanly.
+- **Rich Markdown & iMessage Bubbles:** Renders fenced code blocks with Copy, tables, lists, links, and `@mentions` in `14.5px` / `1.68` body text with `"palt"` kerning on headings. Consecutive same-sender messages within 120s group into bursts with continuous outer corners, curved Bézier tails on `single`/`last` bubbles, and spring arrival animation.
 
-## Layout
+## Icon-Only Rail & UX Laws
 
-- **Edge-to-Edge Split View:** Far-left folder rail (`72px`) | conversation sidebar (`304px`) | conversation timeline (`1fr`) | optional Hermes agent console (`360px`–`420px` in split mode). Separated solely by 1px hairline dividers (`--separator`).
-- **Unified 52px Header Rhythm:** Sidebar search bar, conversation header, and Hermes console header share an exact `52px` height and bottom hairline so the horizontal horizon stays continuous across all columns.
-- **Docked Chronology & Composer:** Headers and composers participate in normal flex layout (`flex-shrink: 0`) rather than `position: absolute` overlays so messages never clip or scroll beneath the composer.
-- **Floating Chat Windows:** "Floating" refers to Telegram macOS's detached multi-window chat pop-out (`chat-<id>` Tauri window with optional Always-on-Top pin), never floating island cards inside the main viewport.
-
-## Elevation & Depth
-
-- Structural panes use tonal surface stepping (light: `#E9EBEE` rail, white sidebar/chrome, `#E6EBF0` timeline canvas; dark: `#141619` rail, `#181A1F` sidebar/chrome, `#111317` timeline canvas) and 1px hairlines instead of heavy drop shadows.
-- Reserve backdrop blur and drop shadows strictly for transient overlays: command palette, modals, lightboxes, slash-command menus, and hover message action bars.
-
-## Shapes
-
-- Panes have `0px` outer corner radius; inner interactive rows use `10px`, controls use `8px`, message bubbles use `16px` with subtle directional tails, and avatars are uniform circles (`50%`) including Secret Chats (distinguished by a crisp lock badge).
-- Never use circular status dots (`rounded-full` tiny dots). Represent connection and run states with typographic labels or crisp 2px–3px geometric bars.
-
-## Components
-
-- **Folder Rail:** Telegram macOS vertical icon + 11px label rhythm with explicit dividers separating Accounts, Folders, Plane Mode, and Utility/Health actions.
-- **Chat Row:** 42px circular avatar with deterministic muted hue, single-line title with inline `[E2EE]` marker where required, right-aligned timestamp, second-line preview with highlighted draft prefix, unread pill, and hover pop-out button.
-- **Message Bubble:** Clean incoming/outgoing contrast, spoiler-masked reply quotes, Telegram-style double-check delivery mark on outgoing messages, and hover-revealed compact action strip.
-- **Hermes Console:** Identical 52px header and docked composer baseline as Telegram; flat 1px section dividers instead of nested stroked cards; approval prompts and live output prioritized above collapsible reasoning/tools/subagents.
-
-## Do's and Don'ts
-
-- **Do** align headers and composers across split panes to the exact same pixel height.
-- **Do** keep static status tags borderless and visually distinct from interactive buttons.
-- **Don't** wrap main columns in rounded floating cards with viewport gutters.
-- **Don't** overlap the message list with `position: absolute` headers or composers.
-- **Don't** leak blurred spoiler text inside quoted reply previews.
+- **Icon-Only Navigation Tabs:** Modeled on Muse and ChatGPT desktop, the 4 scope tabs (`All`, `Chats`, `Groups`, `Needs`) omit visible text labels and enlarge crisp monochrome icons to `21px` inside `42px x 42px` squircles with delayed hover tooltips and numeric badges for pending approvals.
+- **Click-Outside Dismissal & Keyboard Parity:** Clicking outside the Command Palette (`Cmd/Ctrl+K` toggle), modals, or composer `@mention` / `/` popovers dismisses them cleanly (drag-safe backdrop detection so selecting text never closes a dialog).

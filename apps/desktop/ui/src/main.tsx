@@ -1,3 +1,7 @@
+import "@fontsource-variable/inter";
+import "@fontsource/ibm-plex-sans-jp/400.css";
+import "@fontsource/ibm-plex-sans-jp/500.css";
+import "@fontsource/ibm-plex-sans-jp/700.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -7,18 +11,34 @@ import "./styles/layout.css";
 import "./styles/controls.css";
 import "./styles/sidebar.css";
 import "./styles/components.css";
+import "./styles/messages.css";
+import "./styles/composer.css";
 import "./styles/panels.css";
 import "./styles/media.css";
 
 try {
   const storedTheme = window.localStorage.getItem("homies-theme");
-  document.documentElement.dataset.theme = storedTheme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme =
+    storedTheme === "light" || storedTheme === "dark" || storedTheme === "black"
+      ? storedTheme
+      : "dark";
+
+  const storedRenderMode = window.localStorage.getItem("homies-render-mode");
+  if (storedRenderMode === "native" || storedRenderMode === "standard") {
+    document.documentElement.dataset.renderMode = storedRenderMode;
+  } else {
+    document.documentElement.dataset.renderMode = isTauriEnvironment() ? "native" : "standard";
+  }
 } catch {
-  document.documentElement.dataset.theme = "light";
+  document.documentElement.dataset.theme = "dark";
+  document.documentElement.dataset.renderMode = "standard";
 }
 
 if (isTauriEnvironment()) {
   document.documentElement.dataset.nativeVibrancy = "true";
+  if (navigator.platform.toLowerCase().includes("mac")) {
+    document.documentElement.dataset.macosOverlay = "true";
+  }
 }
 
 const container = document.getElementById("root");

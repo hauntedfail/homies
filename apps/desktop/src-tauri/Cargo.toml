@@ -3,7 +3,11 @@ name = "homies-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Hardened Tauri v2 desktop shell for Homies (Dual-Plane Telegram + Hermes Agent)."
+description = "Hardened Tauri v2 desktop shell for Homies (Unified Multi-Gateway Hermes Conduit Wrapper)."
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
 
 [lib]
 name = "homies_desktop"
@@ -19,7 +23,6 @@ tauri-build = { version = "2.8.0", features = [] }
 directories.workspace = true
 homies-core = { path = "../../../crates/homies-core" }
 homies-security = { path = "../../../crates/homies-security" }
-homies-tdlib = { path = "../../../crates/homies-tdlib" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13.0", features = ["protocol-asset", "macos-private-api"] }
@@ -30,3 +33,29 @@ window-vibrancy = "0.8.1"
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+  "std",
+  "objc2-core-foundation",
+  "objc2-quartz-core",
+  "NSAppearance",
+  "NSApplication",
+  "NSColor",
+  "NSGlassEffectView",
+  "NSResponder",
+  "NSUserInterfaceItemIdentification",
+  "NSView",
+  "NSWindow",
+  "NSWorkspace",
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSArray",
+  "NSGeometry",
+  "NSString",
+  "NSThread",
+  "NSUserDefaults",
+] }

@@ -115,10 +115,7 @@ fn validate_server(server: &str) -> Result<(), SecurityError> {
             "proxy server host must not be empty".to_string(),
         ));
     }
-    if server
-        .chars()
-        .any(|c| c.is_whitespace() || c.is_control())
-    {
+    if server.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(SecurityError::InvalidProxy(
             "proxy server host must not contain whitespace or control characters".to_string(),
         ));
@@ -163,10 +160,7 @@ fn validate_mtproto_secret(secret: &str) -> Result<(), SecurityError> {
             "MTProto secret must not be empty".to_string(),
         ));
     }
-    if secret
-        .chars()
-        .any(|c| c.is_whitespace() || c.is_control())
-    {
+    if secret.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(SecurityError::InvalidProxy(
             "MTProto secret must not contain whitespace or control characters".to_string(),
         ));
@@ -175,8 +169,9 @@ fn validate_mtproto_secret(secret: &str) -> Result<(), SecurityError> {
     // Prefer hex decoding when every character is an ASCII hex digit and length is even.
     let decoded = if secret.len().is_multiple_of(2) && secret.bytes().all(|b| b.is_ascii_hexdigit())
     {
-        hex::decode(secret)
-            .map_err(|err| SecurityError::InvalidProxy(format!("invalid hex MTProto secret: {err}")))?
+        hex::decode(secret).map_err(|err| {
+            SecurityError::InvalidProxy(format!("invalid hex MTProto secret: {err}"))
+        })?
     } else {
         decode_mtproto_base64(secret)?
     };

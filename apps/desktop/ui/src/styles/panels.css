@@ -1,22 +1,34 @@
-/* Docked Native Composer, Secret Fingerprint, Flat Hermes Console & Command Palette */
+/* Floating Composer Island, Inspector Cards & Spotlight Command Palette */
 
-/* Docked Bottom Composer (Identical Baseline across Telegram and Hermes Panes) */
-.composer-bar {
+/* Floating Composer Island anchored inside the bottom of the Stage Island */
+.composer-island {
   flex-shrink: 0;
-  padding: 8px 12px;
-  background: var(--bg-chrome);
-  border-top: 1px solid var(--separator);
+  margin: 0 14px 14px;
+  padding: 10px 12px 9px 14px;
+  border-radius: 18px;
+  background: var(--bg-composer-island);
+  border: 1px solid var(--island-border);
+  box-shadow: var(--island-specular), var(--composer-shadow);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   position: relative;
   z-index: 10;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.composer-island.compact {
+  padding: 8px 10px 8px 14px;
+}
+
+.composer-island:focus-within {
+  border-color: var(--separator-strong);
 }
 
 .composer-input-row {
   display: flex;
   align-items: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 
 .composer-pill {
@@ -24,50 +36,38 @@
   min-width: 0;
   display: flex;
   align-items: flex-end;
-  background: var(--fill-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: 18px;
-  padding: 2px 12px;
-  transition: border-color 120ms ease, background 120ms ease;
-}
-
-.composer-pill:focus-within {
-  border-color: var(--accent);
-  background: var(--bg-input);
+  padding: 2px 0;
 }
 
 .composer-textarea {
   flex: 1;
-  min-height: 28px;
-  max-height: 120px;
+  min-height: 26px;
+  max-height: 160px;
   resize: none;
   border: none;
   background: transparent;
-  padding: 4px 0;
-  font-size: 13.5px;
-  line-height: 1.4;
+  padding: 3px 0;
+  font-size: 14px;
+  line-height: 1.58;
   color: var(--text-primary);
 }
 
-.composer-textarea:focus {
-  outline: none;
-}
-
-.composer-textarea::placeholder {
-  color: var(--text-muted);
-}
+.composer-textarea:focus { outline: none; }
+.composer-textarea::placeholder { color: var(--text-muted); }
 
 .slash-popover,
 .attach-popover {
   position: absolute;
-  bottom: calc(100% + 6px);
-  left: 12px;
-  right: 12px;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
   padding: 6px;
   border-radius: var(--radius-lg);
   background: var(--bg-popover);
   border: 1px solid var(--separator-strong);
   box-shadow: var(--shadow-popover);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -86,12 +86,7 @@
   width: fit-content;
 }
 
-.fp-cell {
-  width: 34px;
-  height: 34px;
-  border-radius: 5px;
-}
-
+.fp-cell { width: 34px; height: 34px; border-radius: 5px; }
 .fp-cell.tone-0 { background: var(--fp-tone-0); }
 .fp-cell.tone-1 { background: var(--fp-tone-1); }
 .fp-cell.tone-2 { background: var(--fp-tone-2); }
@@ -102,14 +97,14 @@
   font-size: 12.5px;
   line-height: 1.65;
   letter-spacing: 0.05em;
-  color: var(--accent-text);
+  color: var(--text-primary);
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: var(--bg-input);
   word-break: break-word;
 }
 
-/* Flat Hermes Agent Console (Hairline Sections, Zero Border Spam) */
+/* Inspector & Agent Console */
 .console-scroll {
   flex: 1;
   min-height: 0;
@@ -129,22 +124,22 @@
   gap: 8px;
 }
 
-.agent-section.first {
-  border-top: none;
-  padding-top: 6px;
-}
+.agent-section.first { border-top: none; padding-top: 6px; }
 
 .section-heading {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
-  color: var(--text-secondary);
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
 }
 
 .agent-card,
 .agent-surface {
   padding: 10px 12px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-card);
   background: var(--fill-1);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--island-specular);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -154,6 +149,7 @@
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--fill-1);
+  border: 1px solid var(--border-subtle);
   font-size: 12px;
   display: flex;
   flex-direction: column;
@@ -162,6 +158,7 @@
 
 .tool-event-row.err {
   background: var(--danger-wash);
+  border-color: rgba(248, 113, 113, 0.25);
 }
 
 .tool-mono-line {
@@ -173,15 +170,120 @@
   text-overflow: ellipsis;
 }
 
-.prompt-card {
-  padding: 12px 14px;
-  border-radius: var(--radius-md);
+.approval-sheet {
+  width: 100%;
+  max-width: min(82%, 540px);
+  align-self: flex-start;
+  border-radius: 14px;
   border: 1px solid var(--border-control);
-  background: var(--bg-elevated);
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: var(--bg-bubble-in);
+  box-shadow: var(--island-specular), var(--bubble-in-shadow);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+}
+
+.approval-header {
+  padding: 12px 14px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.approval-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+  margin-bottom: 2px;
+}
+
+.approval-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.approval-detail {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.approval-command {
+  margin: 0;
+  padding: 9px 14px;
+  background: var(--inset);
+  border-top: 1px solid var(--separator);
+  border-bottom: 1px solid var(--separator);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--text-primary);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.approval-prompt-sigil {
+  color: var(--text-muted);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.approval-clarify-row {
+  padding: 10px 14px 2px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.approval-footer {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.approval-footer.clarify {
+  justify-content: flex-start;
+}
+
+.approval-action-btn {
+  text-transform: capitalize;
+  height: 29px;
+  padding: 0 13px;
+  border-radius: 8px;
+}
+
+.approval-btn-deny {
+  background: transparent;
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+  box-shadow: none;
+}
+
+.approval-btn-deny:hover:not(:disabled) {
+  background: var(--danger-wash);
+  border-color: rgba(248, 113, 113, 0.3);
+  color: var(--danger-text);
+}
+
+.approval-choice-btn {
+  height: 29px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--fill-2);
+  border-color: var(--border-control);
+  color: var(--text-primary);
 }
 
 .stream-output {
@@ -191,62 +293,90 @@
   color: var(--text-primary);
 }
 
-/* Command Palette */
+/* Spotlight / Antigravity Floating Command Palette Island */
+.palette-dialog {
+  width: min(560px, 92vw);
+  background: var(--bg-modal);
+  border: 1px solid var(--separator-strong);
+  border-radius: 18px;
+  box-shadow: var(--shadow-modal);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.palette-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.palette-search-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.palette-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-size: 14.5px;
+  color: var(--text-primary);
+  padding: 2px 0;
+}
+
+.palette-search-input:focus { outline: none; }
+.palette-search-input::placeholder { color: var(--text-muted); }
+
+.palette-kbd {
+  padding: 2px 7px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--fill-1);
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--text-muted);
+}
+
 .palette-item {
   width: 100%;
   text-align: left;
-  padding: 8px 10px;
+  padding: 8px 11px;
   border-radius: var(--radius-sm);
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   font-size: 13px;
-  transition: background 100ms ease;
+  transition: background 100ms ease, border-color 100ms ease;
 }
 
-.palette-item-main {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.palette-item-label,
-.palette-item-hint {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.palette-item-label {
-  min-width: 0;
-}
-
-.palette-item-hint {
-  flex: 0 0 auto;
-  max-width: 42%;
-  text-align: right;
-}
+.palette-item-main { flex: 1 1 auto; min-width: 0; }
+.palette-item-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-item-meta { flex: 0 0 auto; max-width: 48%; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.palette-item-hint { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 
 .palette-item:hover {
-  background: var(--bg-hover);
+  background: transparent;
+  border-color: var(--border-subtle);
 }
 
 .palette-item.selected,
 .palette-item.selected:hover {
-  background: var(--bg-active-row);
-  color: #ffffff;
+  background: transparent;
+  border-color: var(--separator-strong);
+  box-shadow: var(--island-specular), var(--control-shadow);
+  color: var(--text-primary);
 }
 
-.palette-item.selected .pane-subtitle {
-  color: rgba(255, 255, 255, 0.86);
-}
-
-.palette-item.selected .badge {
-  background: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
-}
+.palette-item.selected .pane-subtitle { color: var(--text-secondary); }
 
 .palette-list {
   display: flex;
@@ -254,12 +384,22 @@
   gap: 2px;
   max-height: 52vh;
   overflow-y: auto;
-  padding-bottom: 12px;
+  padding: 8px 8px 14px;
   --scroll-fade: 12px;
 }
 
-/* Fade the trailing edge so a clipped row reads as scrollable. The matching bottom
-   padding keeps the last row fully opaque once the list is scrolled to the end. */
+.palette-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--separator);
+  background: var(--fill-1);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .console-scroll,
 .palette-list {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--scroll-fade)), transparent);

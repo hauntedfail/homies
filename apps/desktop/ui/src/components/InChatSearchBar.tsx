@@ -1,45 +1,18 @@
-import { useEffect, useState } from "react";
-import type { CoreCommand } from "../types/core";
-
 interface InChatSearchBarProps {
   open: boolean;
-  chatId: number;
-  messageThreadId: number;
+  query: string;
+  matchCount: number;
+  onChangeQuery: (q: string) => void;
   onClose: () => void;
-  onDispatch: (command: CoreCommand) => Promise<void>;
 }
-
-export const SEARCH_DEBOUNCE_MS = 900;
 
 export function InChatSearchBar({
   open,
-  chatId,
-  messageThreadId,
+  query,
+  matchCount,
+  onChangeQuery,
   onClose,
-  onDispatch,
 }: InChatSearchBarProps) {
-  const [query, setQuery] = useState("");
-
-  useEffect(() => {
-    if (!open) return;
-    const trimmed = query.trim();
-    if (!trimmed) return;
-
-    const timer = window.setTimeout(() => {
-      void onDispatch({
-        command: "search_messages",
-        chat_id: chatId,
-        query: trimmed,
-        limit: 50,
-        message_thread_id: messageThreadId,
-      });
-    }, SEARCH_DEBOUNCE_MS);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [open, query, chatId, messageThreadId, onDispatch]);
-
   if (!open) return null;
 
   return (
@@ -48,10 +21,11 @@ export function InChatSearchBar({
         autoFocus
         aria-label="Search in chat"
         className="input"
-        placeholder="Search messages in this conversation..."
+        placeholder="Filter messages in this conversation..."
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => onChangeQuery(e.target.value)}
       />
+      {query.trim() && <span className="meta-text">{matchCount} matches</span>}
       <button type="button" className="btn btn-ghost" onClick={onClose}>
         Close
       </button>

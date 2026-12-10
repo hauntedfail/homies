@@ -1,31 +1,53 @@
 //! Unit tests for `FleetRegistry`, `AgentEndpoint`, and NDJSON JSON-RPC protocol parsing.
 
 use homies_hermes::{
-    notification_to_event, parse_ndjson_frames, parse_ndjson_line, server_request_to_event,
-    AgentEndpoint, FleetRegistry, GatewayEvent, HermesError, IncomingFrame, RpcId, RpcNotification,
-    RpcRequest, ServerPromptKind, ServerPromptResponse,
+    notification_to_event, parse_conduit_connect_uri, parse_ndjson_frames, parse_ndjson_line,
+    server_request_to_event, AgentEndpoint, FleetRegistry, GatewayAuthMode, GatewayEvent,
+    HermesError, IncomingFrame, RpcId, RpcNotification, RpcRequest, ServerPromptKind,
+    ServerPromptResponse,
 };
 use serde_json::json;
 
 #[test]
 fn endpoint_url_derivation_handles_schemes_paths_and_profiles() {
     let ep = AgentEndpoint::new("alpha", "Sister Alpha", "http://127.0.0.1:8787")
-        .with_profile("research prod");
+        .with_profile("research prod")
+        .with_auth_mode(GatewayAuthMode::Password)
+        .with_username("vvx");
     assert_eq!(
         ep.ticket_url().unwrap().as_str(),
-        "http://127.0.0.1:8787/api/webapp/socket-ticket?socket=gateway&profile=research+prod"
+        "http://127.0.0.1:8787/api/auth/ws-ticket"
     );
     assert_eq!(ep.ws_url().unwrap().as_str(), "ws://127.0.0.1:8787/api/ws");
+    assert_eq!(
+        ep.ws_url_with_query("ticket", "abc").unwrap().as_str(),
+        "ws://127.0.0.1:8787/api/ws?ticket=abc"
+    );
 
     let tls_ep = AgentEndpoint::new("beta", "Sister Beta", "https://fleet.example/hermes/");
     assert_eq!(
         tls_ep.ticket_url().unwrap().as_str(),
-        "https://fleet.example/hermes/api/webapp/socket-ticket?socket=gateway"
+        "https://fleet.example/hermes/api/auth/ws-ticket"
     );
     assert_eq!(
         tls_ep.ws_url().unwrap().as_str(),
         "wss://fleet.example/hermes/api/ws"
     );
+}
+
+#[test]
+fn conduit_connect_uri_parses_and_redacts_password() {
+    let parsed = parse_conduit_connect_uri(
+        "conduit://connect?url=https%3A%2F%2Fnode.example.ts.net%3A9120&username=alice&password=s3cr3t%21",
+    )
+    .unwrap();
+    assert_eq!(parsed.base_http_url, "https://node.example.ts.net:9120");
+    assert_eq!(parsed.username.as_deref(), Some("alice"));
+    assert_eq!(parsed.password.as_deref(), Some("s3cr3t!"));
+    let dbg = format!("{parsed:?}");
+    assert!(dbg.contains("[REDACTED]"));
+    assert!(!dbg.contains("s3cr3t!"));
+    assert!(parse_conduit_connect_uri("https://example.com").is_err());
 }
 
 #[test]
@@ -68,7 +90,10 @@ fn fleet_registry_crud_and_json_roundtrip_without_tokens() {
 
     assert_eq!(reg.len(), 2);
     assert_eq!(reg.enabled_endpoints().len(), 1);
-    assert_eq!(reg.find("alpha").unwrap().role_tag.as_deref(), Some("coordinator"));
+    assert_eq!(
+        reg.find("alpha").unwrap().role_tag.as_deref(),
+        Some("coordinator")
+    );
 
     let updated_beta = beta.with_enabled(true);
     reg.update(updated_beta).unwrap();
@@ -128,7 +153,10 @@ fn server_request_kinds_and_response_serialization() {
         ("request.clarify", ServerPromptKind::Clarify),
         ("sudo", ServerPromptKind::Sudo),
         ("secret", ServerPromptKind::Secret),
-        ("custom.prompt", ServerPromptKind::Other("custom.prompt".into())),
+        (
+            "custom.prompt",
+            ServerPromptKind::Other("custom.prompt".into()),
+        ),
     ] {
         let req = RpcRequest::new(
             RpcId::from("srq-9"),
@@ -184,6 +212,25 @@ fn ndjson_parser_rejects_malformed_and_invalid_version_frames() {
         GatewayEvent::RawNotification {
             method: "custom.event".to_string(),
             params: json!({"k": 1}),
+        }
+    );
+
+    let canonical_delta = RpcNotification::new(
+        "event",
+        Some(json!({
+            "type": "message.delta",
+            "session_id": "sess-9",
+            "payload": { "text": null },
+            "seq": 12
+        })),
+    );
+    assert_eq!(
+        notification_to_event(canonical_delta).unwrap(),
+        GatewayEvent::MessageDelta {
+            run_id: None,
+            session_id: Some("sess-9".to_string()),
+            text: String::new(),
+            segment_break: true,
         }
     );
 }

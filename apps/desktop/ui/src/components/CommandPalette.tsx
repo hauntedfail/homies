@@ -1,189 +1,195 @@
-import { useMemo, useState, type KeyboardEvent } from "react";
-import type { Dispatch } from "../state/planes";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useModalDismiss } from "../hooks/useModalDismiss";
+import type { RenderMode, ThemeMode } from "../ipc/bridge";
 import { useImeGuard } from "../state/useImeGuard";
-import type {
-  AgentSessionView,
-  ChatSummary,
-  DualPlaneHealth,
-  PlaneMode,
-  TopicView,
-} from "../types/core";
+import type { GatewayView, UnifiedConversationSummary } from "../types/core";
+import { IconSearch } from "./Icons";
 
-export interface CommandPaletteProps {
+interface CommandPaletteProps {
   open: boolean;
+  conversations: UnifiedConversationSummary[];
+  gateways: GatewayView[];
+  theme: ThemeMode;
+  renderMode: RenderMode;
+  supportsLiquidGlass: boolean;
+  onSelectTheme: (theme: ThemeMode) => void;
+  onToggleRenderMode: () => void;
   onClose: () => void;
-  chats: ChatSummary[];
-  openChat?: ChatSummary | null;
-  topicsByChat: Record<string, TopicView[]>;
-  agents: AgentSessionView[];
-  health: DualPlaneHealth;
-  onOpenChat: (chatId: number) => void;
-  onPopOutChat?: (chatId: number, title: string) => void;
-  onOpenTopic: (chatId: number, threadId: number) => void;
-  onSelectAgent: (agentId: string) => void;
-  onSelectPlane: (mode: PlaneMode) => void;
-  onOpenProxy: () => void;
-  onDispatch: Dispatch;
+  onOpenConversation: (conversationId: string) => void;
+  onOpenGateways: () => void;
+  onOpenNewGroup: () => void;
+  onOpenNewChat: () => void;
 }
 
-interface PaletteItem {
+interface PaletteRow {
   id: string;
-  group: string;
   label: string;
-  hint?: string;
-  keepOpen?: boolean;
+  hint: string;
+  badge?: string;
   run: () => void;
 }
 
-type PaletteMode = "root" | "secret-peer";
-
-function matchesQuery(item: PaletteItem, query: string): boolean {
-  const haystack = `${item.group} ${item.label} ${item.hint ?? ""}`.toLowerCase();
-  return query
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((token) => haystack.includes(token));
-}
-
-function PaletteBody(props: CommandPaletteProps) {
-  const { onClose, chats, topicsByChat, agents, health, onDispatch } = props;
+export function CommandPalette({
+  open,
+  conversations,
+  gateways,
+  theme,
+  renderMode,
+  supportsLiquidGlass,
+  onSelectTheme,
+  onToggleRenderMode,
+  onClose,
+  onOpenConversation,
+  onOpenGateways,
+  onOpenNewGroup,
+  onOpenNewChat,
+}: CommandPaletteProps) {
   const [query, setQuery] = useState("");
-  const [index, setIndex] = useState(0);
-  const [mode, setMode] = useState<PaletteMode>("root");
+  const [selectedIdx, setSelectedIdx] = useState(0);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const ime = useImeGuard();
+  const dismiss = useModalDismiss(open, onClose);
 
-  const items = useMemo<PaletteItem[]>(() => {
-    if (mode === "secret-peer") {
-      return chats
-        .filter((c) => c.chat_type.kind === "private" && !c.view_as_topics)
-        .map((c) => ({
-          id: `secret-peer-${c.id}`,
-          group: "Secret Chat",
-          label: `Start Secret Chat with ${c.title}`,
-          hint: "End-to-end encrypted, single device",
-          run: () => {
-            if (c.chat_type.kind === "private") {
-              void onDispatch({ command: "create_secret_chat", user_id: c.chat_type.user_id });
-            }
-          },
-        }));
-    }
-
-    const commands: PaletteItem[] = [
-      ...(props.openChat && props.onPopOutChat
-        ? [
-            {
-              id: "cmd-popout-chat",
-              group: "Window",
-              label: `Pop Out Active Chat: ${props.openChat.title}`,
-              hint: "Separate window",
-              run: () => props.onPopOutChat?.(props.openChat!.id, props.openChat!.title),
-            },
-          ]
-        : []),
+  const items = useMemo<PaletteRow[]>(() => {
+    const q = query.trim().toLowerCase();
+    const rows: PaletteRow[] = [
       {
-        id: "cmd-new-secret",
-        group: "Command",
-        label: "New Secret Chat",
-        hint: "Pick a peer",
-        keepOpen: true,
+        id: "act:new-group",
+        label: "New Multiplayer Group Chat",
+        hint: "Action",
         run: () => {
-          setMode("secret-peer");
-          setQuery("");
-          setIndex(0);
+          onClose();
+          onOpenNewGroup();
         },
       },
       {
-        id: "cmd-kill-switch",
-        group: "Command",
-        label: "Toggle Kill-Switch",
-        hint: health.kill_switch_enabled ? "Currently ON" : "Currently OFF",
-        run: () =>
-          void onDispatch({ command: "set_kill_switch", enabled: !health.kill_switch_enabled }),
+        id: "act:new-chat",
+        label: "New 1:1 Hermes Chat",
+        hint: "Action",
+        run: () => {
+          onClose();
+          onOpenNewChat();
+        },
       },
       {
-        id: "cmd-proxy",
-        group: "Command",
-        label: "Configure Proxy",
-        hint: health.proxy_active ? "Proxy active" : "Direct mode",
-        run: () => props.onOpenProxy(),
+        id: "act:gateways",
+        label: "Manage Gateways & Links",
+        hint: `${gateways.filter((g) => g.connected).length}/${gateways.length} connected`,
+        run: () => {
+          onClose();
+          onOpenGateways();
+        },
       },
       {
-        id: "cmd-lock",
-        group: "Command",
-        label: "Lock App",
-        hint: "Wipes vaulted Secret Chat media",
-        run: () => void onDispatch({ command: "lock_app" }),
+        id: "theme:light",
+        label: "Switch Theme: Light",
+        hint: theme === "light" ? "Active" : "Theme",
+        run: () => {
+          onSelectTheme("light");
+          onClose();
+        },
       },
-      ...(["telegram", "hermes", "split"] as PlaneMode[]).map((plane) => ({
-        id: `cmd-plane-${plane}`,
-        group: "Command",
-        label: `Switch Plane: ${plane.charAt(0).toUpperCase()}${plane.slice(1)}`,
-        run: () => props.onSelectPlane(plane),
+      {
+        id: "theme:dark",
+        label: "Switch Theme: Dark",
+        hint: theme === "dark" ? "Active" : "Theme",
+        run: () => {
+          onSelectTheme("dark");
+          onClose();
+        },
+      },
+      {
+        id: "theme:black",
+        label: "Switch Theme: Black (OLED)",
+        hint: theme === "black" ? "Active" : "Theme",
+        run: () => {
+          onSelectTheme("black");
+          onClose();
+        },
+      },
+      ...(supportsLiquidGlass
+        ? [
+            {
+              id: "render:liquid-glass",
+              label:
+                renderMode === "native"
+                  ? "Disable Native Liquid Glass Mode"
+                  : "Enable Native Liquid Glass Mode",
+              hint: renderMode === "native" ? "On" : "Off",
+              run: () => {
+                onToggleRenderMode();
+                onClose();
+              },
+            },
+          ]
+        : []),
+      ...conversations.map((c) => ({
+        id: `conv:${c.id}`,
+        label: c.title,
+        hint: c.gateway_labels.join(" + "),
+        badge: c.kind === "group" ? "GROUP" : "CHAT",
+        run: () => {
+          onClose();
+          onOpenConversation(c.id);
+        },
       })),
     ];
 
-    const chatItems: PaletteItem[] = chats.map((c) => ({
-      id: `chat-${c.id}`,
-      group: c.is_secret ? "Secret Chat" : "Chat",
-      label: c.is_secret ? `[E2EE] ${c.title}` : c.title,
-      hint: c.unread_count > 0 ? `${c.unread_count} unread` : undefined,
-      run: () => props.onOpenChat(c.id),
-    }));
-
-    const topicItems: PaletteItem[] = chats.flatMap((c) =>
-      (topicsByChat[String(c.id)] ?? [])
-        .filter((t) => !t.is_deleted)
-        .map((t) => ({
-          id: `topic-${c.id}-${t.message_thread_id}`,
-          group: "Topic",
-          label: `${c.title} / ${t.name}`,
-          hint: t.is_closed ? "Closed" : undefined,
-          run: () => props.onOpenTopic(c.id, t.message_thread_id),
-        })),
+    if (!q) return rows;
+    return rows.filter(
+      (r) =>
+        r.label.toLowerCase().includes(q) ||
+        r.hint.toLowerCase().includes(q) ||
+        (r.badge ?? "").toLowerCase().includes(q),
     );
+  }, [
+    query,
+    conversations,
+    gateways,
+    theme,
+    renderMode,
+    supportsLiquidGlass,
+    onSelectTheme,
+    onToggleRenderMode,
+    onClose,
+    onOpenConversation,
+    onOpenGateways,
+    onOpenNewGroup,
+    onOpenNewChat,
+  ]);
 
-    const agentItems: PaletteItem[] = agents.map((a) => ({
-      id: `agent-${a.agent_id}`,
-      group: "Agent",
-      label: a.display_name,
-      hint: a.connected ? "Live" : "Offline",
-      run: () => props.onSelectAgent(a.agent_id),
-    }));
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setSelectedIdx(0);
+    }
+  }, [open]);
 
-    return [...commands, ...chatItems, ...topicItems, ...agentItems];
-  }, [mode, chats, topicsByChat, agents, health, onDispatch, props]);
+  useEffect(() => {
+    setSelectedIdx(0);
+  }, [query]);
 
-  const filtered = items.filter((item) => matchesQuery(item, query));
-  const activeIndex = filtered.length === 0 ? -1 : Math.min(index, filtered.length - 1);
+  useEffect(() => {
+    itemRefs.current[selectedIdx]?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedIdx]);
 
-  const execute = (item: PaletteItem) => {
-    item.run();
-    if (!item.keepOpen) onClose();
-  };
+  if (!open) return null;
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (ime.isImeKeyEvent(e)) return;
+
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setIndex(filtered.length === 0 ? 0 : (activeIndex + 1) % filtered.length);
+      setSelectedIdx((i) => (items.length ? (i + 1) % items.length : 0));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setIndex(filtered.length === 0 ? 0 : (activeIndex - 1 + filtered.length) % filtered.length);
+      setSelectedIdx((i) => (items.length ? (i - 1 + items.length) % items.length : 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (activeIndex >= 0) execute(filtered[activeIndex]);
+      items[selectedIdx]?.run();
     } else if (e.key === "Escape") {
       e.preventDefault();
-      e.stopPropagation();
-      if (mode === "secret-peer") {
-        setMode("root");
-        setQuery("");
-        setIndex(0);
-      } else {
-        onClose();
-      }
+      onClose();
     }
   };
 
@@ -192,56 +198,64 @@ function PaletteBody(props: CommandPaletteProps) {
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Command palette"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      aria-label="Command Palette"
+      onMouseDown={dismiss.onBackdropMouseDown}
+      onClick={dismiss.onBackdropClick}
     >
-      <div className="modal-card">
-        <input
-          autoFocus
-          aria-label="Palette filter"
-          className="input"
-          placeholder={
-            mode === "secret-peer"
-              ? "Pick a peer for the new Secret Chat..."
-              : "Jump to a chat, topic, agent, or command..."
-          }
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setIndex(0);
-          }}
-          {...ime.compositionProps}
-          onKeyDown={handleKeyDown}
-        />
-        <div className="palette-list" role="listbox" aria-label="Palette results">
-          {filtered.map((item, i) => (
+      <div
+        className="palette-dialog"
+        data-glass-island="palette"
+        data-glass-layer="3"
+        data-glass-variant="overlay"
+      >
+        <div className="palette-search-row">
+          <IconSearch size={16} className="palette-search-icon" />
+          <input
+            autoFocus
+            aria-label="Command palette search"
+            className="palette-search-input"
+            placeholder="Jump to conversation, theme, or gateway action..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
+            {...ime.compositionProps}
+          />
+          <span className="palette-kbd">ESC</span>
+        </div>
+
+        <div className="palette-list" role="listbox" aria-label="Command results">
+          {items.map((item, idx) => (
             <button
               key={item.id}
+              ref={(el) => {
+                itemRefs.current[idx] = el;
+              }}
               type="button"
               role="option"
-              aria-selected={i === activeIndex}
-              className={i === activeIndex ? "palette-item selected" : "palette-item"}
-              onMouseEnter={() => setIndex(i)}
-              onClick={() => execute(item)}
+              aria-selected={idx === selectedIdx}
+              className={idx === selectedIdx ? "palette-item selected" : "palette-item"}
+              onMouseEnter={() => setSelectedIdx(idx)}
+              onClick={item.run}
             >
-              <span className="row palette-item-main">
-                <span className="badge">{item.group}</span>
-                <span className="palette-item-label">{item.label}</span>
+              <span className="palette-item-label">{item.label}</span>
+              <span className="palette-item-meta">
+                {item.badge && <span className="badge">{item.badge}</span>}
+                <span className="pane-subtitle palette-item-hint">{item.hint}</span>
               </span>
-              {item.hint && <span className="pane-subtitle palette-item-hint">{item.hint}</span>}
             </button>
           ))}
-          {filtered.length === 0 && <span className="pane-subtitle">No matching results.</span>}
+          {items.length === 0 && (
+            <div style={{ padding: "18px 12px", textAlign: "center" }}>
+              <span className="pane-subtitle">No matching conversations or commands.</span>
+            </div>
+          )}
         </div>
-        <span className="pane-subtitle">Up/Down to move, Enter to run, Esc to close</span>
+
+        <div className="palette-footer">
+          <span>↑↓ Navigate · ↵ Open</span>
+          <span>Click outside or Esc to close</span>
+        </div>
       </div>
     </div>
   );
-}
-
-export function CommandPalette(props: CommandPaletteProps) {
-  if (!props.open) return null;
-  return <PaletteBody {...props} />;
 }

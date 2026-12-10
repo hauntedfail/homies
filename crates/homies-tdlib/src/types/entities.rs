@@ -394,7 +394,13 @@ impl RichMessageBlock {
                 };
                 Self::Heading {
                     level,
-                    text: extract_rich_text(value.get("title").or_else(|| value.get("header")).or_else(|| value.get("subheader")).or_else(|| value.get("text"))),
+                    text: extract_rich_text(
+                        value
+                            .get("title")
+                            .or_else(|| value.get("header"))
+                            .or_else(|| value.get("subheader"))
+                            .or_else(|| value.get("text")),
+                    ),
                 }
             }
             "pageBlockPreformatted" => Self::Preformatted {

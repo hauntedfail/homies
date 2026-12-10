@@ -1,4 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
+import { openImageViewer } from "./ImageViewer";
 
 interface RichMarkdownProps {
   text: string;
@@ -15,7 +16,7 @@ type BlockNode =
   | { kind: "paragraph"; lines: string[] };
 
 const INLINE_TOKEN_RE =
-  /(`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|\[[^\]\n]+\]\((?:https?:\/\/|mailto:)[^)\s]+\)|https?:\/\/[^\s<>()]+|@[A-Za-z0-9._-]+)/g;
+  /(!\[[^\]\n]*\]\([^)\s]+\)|`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|\[[^\]\n]+\]\((?:https?:\/\/|mailto:)[^)\s]+\)|https?:\/\/[^\s<>()]+|@[A-Za-z0-9._-]+)/g;
 
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -29,7 +30,22 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
     }
     const token = m[0];
     const k = `${keyPrefix}-${matchIndex++}`;
-    if (token.startsWith("`") && token.endsWith("`")) {
+    const imageMatch = token.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    if (imageMatch) {
+      const alt = imageMatch[1];
+      const src = imageMatch[2];
+      nodes.push(
+        <button
+          key={k}
+          type="button"
+          className="md-image-button"
+          title={alt || "Open image"}
+          onClick={() => openImageViewer({ src, alt })}
+        >
+          <img className="md-image" src={src} alt={alt} loading="lazy" />
+        </button>,
+      );
+    } else if (token.startsWith("`") && token.endsWith("`")) {
       nodes.push(
         <code key={k} className="md-inline-code">
           {token.slice(1, -1)}

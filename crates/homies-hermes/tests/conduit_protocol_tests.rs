@@ -11,7 +11,8 @@ use futures_util::{SinkExt, StreamExt};
 use homies_hermes::{
     parse_ndjson_frames, AgentEndpoint, DraftMemberInput, GatewayAuthMode, GatewayClient,
     GatewayConfig, GatewayCredentials, GatewayEvent, GatewayHttpClient, GatewayModelOptions,
-    IncomingFrame, RoomMemberInput, RpcNotification, RpcResponse, WsAuth, GATEWAY_SUBPROTOCOL,
+    IncomingFrame, PromptSubmitRequest, RoomMemberInput, RpcNotification, RpcResponse, WsAuth,
+    GATEWAY_SUBPROTOCOL,
 };
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -406,7 +407,11 @@ async fn basic_password_auth_canonical_events_groups_and_conduit_http() {
 
     let mut events = conn.subscribe();
     let _ = conn
-        .prompt_submit("s-42", "check", None, None, Some("gpt-5.4"), Some("high"))
+        .prompt_submit(&PromptSubmitRequest {
+            session_id: "s-42",
+            text: "check",
+            ..Default::default()
+        })
         .await
         .unwrap();
 
@@ -543,7 +548,12 @@ async fn legacy_gateway_mode_omits_canonical_fields_and_parses_id_rows() {
     assert_eq!(sessions[0].preview.as_deref(), Some("hi"));
 
     let sub = conn
-        .prompt_submit("s-legacy", "hello", Some("sub-1"), None, None, None)
+        .prompt_submit(&PromptSubmitRequest {
+            session_id: "s-legacy",
+            text: "hello",
+            submission_id: Some("sub-1"),
+            ..Default::default()
+        })
         .await
         .unwrap();
     assert_eq!(sub["status"], "streaming");

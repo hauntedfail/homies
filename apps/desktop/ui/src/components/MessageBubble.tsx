@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { UnifiedMessage } from "../types/core";
+import { formatMessageTime } from "../utils/time";
 import { Avatar } from "./Avatar";
 import { IconCheck, IconChecks } from "./Icons";
+import { MessageAttachments } from "./MessageAttachments";
 import { RichMarkdown } from "./RichMarkdown";
 
 export type BurstPosition = "single" | "first" | "middle" | "last";
@@ -15,14 +17,6 @@ interface MessageBubbleProps {
   showAvatar?: boolean;
   isIntermediate?: boolean;
   onReply: (message: UnifiedMessage) => void;
-}
-
-function formatMessageTime(unixSecs: number): string {
-  if (!unixSecs) return "";
-  const d = new Date(unixSecs * 1000);
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
 }
 
 export function MessageBubble({
@@ -50,6 +44,9 @@ export function MessageBubble({
     return (
       <div className="msg-service" data-surface="service" role="status">
         <span>{message.text}</span>
+        {message.timestamp ? (
+          <span className="msg-service-time">{formatMessageTime(message.timestamp)}</span>
+        ) : null}
       </div>
     );
   }
@@ -121,14 +118,46 @@ export function MessageBubble({
         </div>
       )}
 
+      {message.attachments && message.attachments.length > 0 && (
+        <MessageAttachments attachments={message.attachments} />
+      )}
+
       <RichMarkdown text={message.text} />
 
       <div className="msg-footer">
         <span className="msg-meta">
           <span>{formatMessageTime(message.timestamp)}</span>
           {isOut && (
-            <span className="msg-check-icon" aria-label="Delivered">
-              <IconChecks size={13} />
+            <span
+              className={
+                message.delivery_status === "failed"
+                  ? "msg-check-icon failed"
+                  : message.delivery_status === "pending"
+                    ? "msg-check-icon pending"
+                    : "msg-check-icon"
+              }
+              aria-label={
+                message.delivery_status === "failed"
+                  ? "Failed to send"
+                  : message.delivery_status === "pending"
+                    ? "Sending"
+                    : "Delivered"
+              }
+              title={
+                message.delivery_status === "failed"
+                  ? "Failed to send"
+                  : message.delivery_status === "pending"
+                    ? "Sending"
+                    : "Delivered"
+              }
+            >
+              {message.delivery_status === "failed" ? (
+                "!"
+              ) : message.delivery_status === "pending" ? (
+                "…"
+              ) : (
+                <IconChecks size={13} />
+              )}
             </span>
           )}
         </span>

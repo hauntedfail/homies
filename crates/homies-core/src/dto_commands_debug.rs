@@ -126,6 +126,7 @@ impl fmt::Debug for CoreCommand {
                 thread_id,
                 model,
                 reasoning_effort,
+                attachments,
             } => f
                 .debug_struct("SendMessage")
                 .field("conversation_id", conversation_id)
@@ -133,6 +134,11 @@ impl fmt::Debug for CoreCommand {
                 .field("thread_id", thread_id)
                 .field("model", model)
                 .field("reasoning_effort", reasoning_effort)
+                .field("attachment_count", &attachments.len())
+                .finish(),
+            Self::ReadAttachment { path } => f
+                .debug_struct("ReadAttachment")
+                .field("path_len", &path.len())
                 .finish(),
             Self::SetSessionConfig {
                 conversation_id,

@@ -140,6 +140,29 @@ export interface ToolEventView {
   completed: boolean;
 }
 
+export interface MessageAttachment {
+  path: string;
+  mime: string;
+  name?: string | null;
+  size?: number | null;
+  url?: string | null;
+}
+
+export interface ComposerAttachment {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  dataUrl: string;
+  dataBase64: string;
+}
+
+export interface AttachmentInput {
+  name: string;
+  mime: string;
+  data_base64: string;
+}
+
 export interface UnifiedMessage {
   id: string;
   conversation_id: string;
@@ -152,9 +175,13 @@ export interface UnifiedMessage {
   text: string;
   reasoning?: string | null;
   tool_events: ToolEventView[];
+  attachments?: MessageAttachment[];
   timestamp: number;
   thread_id?: string | null;
   delivery_status?: string | null;
+  submission_id?: string | null;
+  client_id?: string | null;
+  admission_id?: string | null;
   event_kind: string;
 }
 
@@ -187,6 +214,7 @@ export interface WaitingItemView {
 export interface GatewayView {
   gateway_id: string;
   display_name: string;
+  instance_id?: string | null;
   base_http_url: string;
   auth_mode: GatewayAuthMode;
   username?: string | null;
@@ -314,6 +342,7 @@ export type CoreCommand =
       thread_id?: string;
       model?: string;
       reasoning_effort?: string;
+      attachments?: AttachmentInput[];
     }
   | {
       command: "set_session_config";

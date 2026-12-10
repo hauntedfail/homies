@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { GatewayView, UnifiedConversationSummary } from "../types/core";
 import { resolveConversationAvatar } from "../utils/avatars";
 import { Avatar } from "./Avatar";
-import { IconCheck, IconChevronDown, IconSearch, IconSparkModel } from "./Icons";
+import { IconCheck, IconChevronDown, IconSearch } from "./Icons";
 
 interface ComposerControlsProps {
   conversation: UnifiedConversationSummary | null;
@@ -214,16 +214,6 @@ export function ComposerControls({
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
       >
-        {activeAvatar.src ? (
-          <Avatar
-            src={activeAvatar.src}
-            name={activeAvatar.name}
-            seed={activeAvatar.seed}
-            size="xs"
-          />
-        ) : (
-          <IconSparkModel size={12} />
-        )}
         <span className="composer-trigger-model">{shortModelName(effectiveModel)}</span>
         {supportsReasoning && (
           <>

@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useComposerAttachments } from "../state/useComposerAttachments";
 import { useImeGuard } from "../state/useImeGuard";
-import type { GatewayView, UnifiedConversationSummary, UnifiedMessage } from "../types/core";
+import type {
+  ComposerAttachment,
+  GatewayView,
+  UnifiedConversationSummary,
+  UnifiedMessage,
+} from "../types/core";
+import { ComposerAttachments, ComposerAttachButton } from "./ComposerAttachments";
 import { ComposerControls } from "./ComposerControls";
 import { IconArrowUp, IconClose, IconStop } from "./Icons";
 
@@ -20,6 +27,7 @@ interface ChatComposerProps {
     threadId?: string,
     model?: string,
     reasoningEffort?: string,
+    attachments?: ComposerAttachment[],
   ) => Promise<void>;
   onStop: () => Promise<void>;
   onDraftChange: (text: string) => void;
@@ -54,6 +62,14 @@ export function ChatComposer({
   const prevConvId = useRef<string | null>(conversation?.id ?? null);
   const composerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const {
+    attachments,
+    attachmentError,
+    fileInputRef,
+    handleFileChange,
+    removeAttachment,
+    clearAttachments,
+  } = useComposerAttachments();
 
   const activeGateway = conversation
     ? (gateways.find((g) => g.gateway_id === conversation.gateway_id) ?? null)
@@ -68,6 +84,7 @@ export function ChatComposer({
       setSelectedEffort(conversation?.reasoning_effort ?? "");
       setActiveSuggestion(0);
       setPopoverDismissed(false);
+      clearAttachments();
       if (conversation && !overlayActive) {
         textareaRef.current?.focus();
       }
@@ -140,7 +157,7 @@ export function ChatComposer({
 
   const submitMessage = async () => {
     const clean = text.trim();
-    if (!clean || !conversation || sending) return;
+    if ((!clean && attachments.length === 0) || !conversation || sending) return;
     setSending(true);
     try {
       await onSend(
@@ -148,8 +165,10 @@ export function ChatComposer({
         replyTarget?.thread_id ?? undefined,
         selectedModel || undefined,
         selectedEffort || undefined,
+        attachments.length > 0 ? attachments : undefined,
       );
       setText("");
+      clearAttachments();
       setPopoverDismissed(false);
       onClearReply();
     } finally {
@@ -216,6 +235,13 @@ export function ChatComposer({
       data-glass-variant="composer"
       data-glass-interactive="true"
     >
+      <ComposerAttachments
+        attachments={attachments}
+        error={attachmentError}
+        fileInputRef={fileInputRef}
+        onChange={handleFileChange}
+        onRemove={removeAttachment}
+      />
       {mentionCandidates.length > 0 && (
         <div
           className="slash-popover"
@@ -289,6 +315,10 @@ export function ChatComposer({
       )}
 
       <div className="composer-input-row">
+        <ComposerAttachButton
+          onClick={() => fileInputRef.current?.click()}
+          disabled={!conversation || sending}
+        />
         <div className="composer-pill">
           <textarea
             ref={textareaRef}
@@ -323,8 +353,14 @@ export function ChatComposer({
             )}
             <button
               type="button"
-              className={text.trim() ? "icon-btn composer-send-btn ready" : "icon-btn composer-send-btn"}
-              disabled={!conversation || !text.trim() || sending}
+              className={
+                text.trim() || attachments.length > 0
+                  ? "icon-btn composer-send-btn ready"
+                  : "icon-btn composer-send-btn"
+              }
+              disabled={
+                !conversation || (!text.trim() && attachments.length === 0) || sending
+              }
               aria-label="Send message"
               onClick={() => void submitMessage()}
             >
@@ -370,8 +406,14 @@ export function ChatComposer({
             )}
             <button
               type="button"
-              className={text.trim() ? "icon-btn composer-send-btn ready" : "icon-btn composer-send-btn"}
-              disabled={!conversation || !text.trim() || sending}
+              className={
+                text.trim() || attachments.length > 0
+                  ? "icon-btn composer-send-btn ready"
+                  : "icon-btn composer-send-btn"
+              }
+              disabled={
+                !conversation || (!text.trim() && attachments.length === 0) || sending
+              }
               aria-label="Send message"
               onClick={() => void submitMessage()}
             >

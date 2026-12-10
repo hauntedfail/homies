@@ -2,25 +2,36 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use homies_hermes::{PromptAdmission, PromptAttachment, PromptSubmitRequest};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::dto_views::{RoomTransportKind, UnifiedMessage};
+use crate::dto_commands::AttachmentInput;
+use crate::dto_views::RoomTransportKind;
 use crate::engine::HomiesEngine;
 use crate::engine_config::norm_opt;
 use crate::error::{CoreError, CoreResult};
-use crate::state::{parse_history_row, DirectChatRecord};
+use crate::history_parse::row_message_id;
+use crate::instance_identity::direct_conversation_key;
+use crate::message_merge::{
+    build_optimistic_message, mark_submission_failed, mark_submission_sent, next_seq,
+    upsert_message,
+};
+use crate::state::DirectChatRecord;
 use crate::store::ConversationPref;
 
 impl HomiesEngine {
     pub(crate) async fn open_conversation(&self, conversation_id: &str) -> CoreResult<()> {
-        {
-            self.state.write().await.open_conversation_id = Some(conversation_id.to_string());
-        }
+        let conversation_id = {
+            let mut st = self.state.write().await;
+            let resolved = st.resolve_direct_id(conversation_id);
+            st.open_conversation_id = Some(resolved.clone());
+            resolved
+        };
         if conversation_id.starts_with("room:") {
-            self.sync_room_messages(conversation_id).await?;
+            self.sync_room_messages(&conversation_id).await?;
         } else {
-            self.load_direct_history(conversation_id, false).await?;
+            self.load_direct_history(&conversation_id, false).await?;
         }
         Ok(())
     }
@@ -32,100 +43,6 @@ impl HomiesEngine {
         self.load_direct_history(conversation_id, true).await
     }
 
-    async fn load_direct_history(&self, conv_id: &str, append_older: bool) -> CoreResult<()> {
-        let (gw_id, sid, profile, offset) = {
-            let st = self.state.read().await;
-            let chat = st.direct_chats.get(conv_id).ok_or_else(|| {
-                CoreError::NotFound(format!("conversation '{conv_id}' not found"))
-            })?;
-            let off = if append_older {
-                chat.messages.len() as u32
-            } else {
-                0
-            };
-            (
-                chat.gateway_id.clone(),
-                chat.session_id.clone(),
-                chat.profile.clone(),
-                off,
-            )
-        };
-
-        let http = self.clone_http(&gw_id).await?;
-        let ws = self.clone_ws(&gw_id).await?;
-        let mut got_resume_msgs = false;
-
-        if let Ok(snap) = ws.session_resume(&sid, profile.as_deref()).await {
-            let live_sid = snap
-                .get("session_id")
-                .and_then(Value::as_str)
-                .map(str::to_string);
-            let gen_val = snap.get("execution_generation").and_then(Value::as_i64);
-            let mut resumed_msgs = Vec::new();
-            if !append_older {
-                if let Some(rows) = snap.get("messages").and_then(Value::as_array) {
-                    for (idx, row) in rows.iter().enumerate() {
-                        if let Some(msg) = parse_history_row(conv_id, (idx as i64) + 1, row) {
-                            resumed_msgs.push(msg);
-                        }
-                    }
-                }
-            }
-            if let Some(chat) = self.state.write().await.direct_chats.get_mut(conv_id) {
-                if live_sid.is_some() {
-                    chat.runtime_session_id = live_sid;
-                }
-                if let Some(gv) = gen_val {
-                    chat.execution_generation = gv;
-                }
-                if !resumed_msgs.is_empty() {
-                    got_resume_msgs = true;
-                    chat.messages = resumed_msgs;
-                }
-            }
-        }
-
-        if append_older || !got_resume_msgs {
-            if let Ok(page) = http.post_history_page(&sid, 50, offset).await {
-                let rows = page
-                    .get("messages")
-                    .or_else(|| page.get("items"))
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                let has_more = page
-                    .get("has_more")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-
-                let mut parsed = Vec::with_capacity(rows.len());
-                for (idx, row) in rows.iter().enumerate() {
-                    if let Some(msg) =
-                        parse_history_row(conv_id, (offset as i64) + (idx as i64) + 1, row)
-                    {
-                        parsed.push(msg);
-                    }
-                }
-
-                let mut st = self.state.write().await;
-                if let Some(chat) = st.direct_chats.get_mut(conv_id) {
-                    if append_older {
-                        for m in parsed {
-                            if !chat.messages.iter().any(|ex| ex.id == m.id) {
-                                chat.messages.push(m);
-                            }
-                        }
-                        chat.messages.sort_by_key(|m| m.seq);
-                    } else if !parsed.is_empty() {
-                        chat.messages = parsed;
-                    }
-                    chat.has_more = has_more;
-                }
-            }
-        }
-        Ok(())
-    }
-
     pub(crate) async fn create_direct_chat(
         &self,
         gateway_id: &str,
@@ -134,7 +51,9 @@ impl HomiesEngine {
         model: Option<&str>,
         reasoning_effort: Option<&str>,
     ) -> CoreResult<()> {
-        let ws = self.clone_ws(gateway_id).await?;
+        // Create through the canonical alias so the new chat's events arrive on its I/O alias.
+        let io_gateway = self.canonical_gateway_id(gateway_id).await;
+        let ws = self.clone_ws(&io_gateway).await?;
         let res = ws
             .session_create(title, profile, model, reasoning_effort)
             .await?;
@@ -151,35 +70,24 @@ impl HomiesEngine {
             .filter(|s| !s.is_empty())
             .unwrap_or(&runtime_sid)
             .to_string();
-        let conv_id = format!("dm:{gateway_id}:{stored_sid}");
         let chat_title = norm_opt(title).unwrap_or_else(|| format!("{gateway_id} Chat"));
-        {
+        let conv_id = {
             let mut st = self.state.write().await;
-            st.direct_chats
-                .entry(conv_id.clone())
-                .or_insert_with(|| DirectChatRecord {
-                    conversation_id: conv_id.clone(),
-                    gateway_id: gateway_id.to_string(),
-                    session_id: stored_sid,
-                    runtime_session_id: Some(runtime_sid),
-                    title: chat_title,
-                    profile: norm_opt(profile),
-                    model: norm_opt(model),
-                    provider: None,
-                    reasoning_effort: norm_opt(reasoning_effort),
-                    running: false,
-                    updated_at: now_secs(),
-                    last_preview: None,
-                    messages: Vec::new(),
-                    has_more: false,
-                    execution_generation: 0,
-                    streaming_thinking: String::new(),
-                    streaming_text: String::new(),
-                    tool_events: Vec::new(),
-                });
+            let conv_id = direct_conversation_key(&st.gateways, &io_gateway, &stored_sid);
+            st.direct_chats.entry(conv_id.clone()).or_insert_with(|| {
+                let mut chat =
+                    DirectChatRecord::new(&conv_id, &io_gateway, &stored_sid, &chat_title);
+                chat.runtime_session_id = Some(runtime_sid);
+                chat.profile = norm_opt(profile);
+                chat.model = norm_opt(model);
+                chat.reasoning_effort = norm_opt(reasoning_effort);
+                chat.updated_at = now_secs();
+                chat
+            });
             st.open_conversation_id = Some(conv_id.clone());
-        }
-        let _ = self.sync_one_gateway(gateway_id).await;
+            conv_id
+        };
+        let _ = self.sync_one_gateway(&io_gateway).await;
         self.state.write().await.open_conversation_id = Some(conv_id);
         Ok(())
     }
@@ -191,15 +99,21 @@ impl HomiesEngine {
         thread_id: Option<&str>,
         model: Option<&str>,
         reasoning_effort: Option<&str>,
+        attachments: &[AttachmentInput],
     ) -> CoreResult<()> {
         let clean = text.trim();
-        if clean.is_empty() {
+        if clean.is_empty() && attachments.is_empty() {
             return Err(CoreError::InvalidCommand(
                 "message text must not be empty".to_string(),
             ));
         }
 
         if conversation_id.starts_with("room:") {
+            if !attachments.is_empty() {
+                return Err(CoreError::InvalidCommand(
+                    "attachments are not supported in group chats yet".to_string(),
+                ));
+            }
             return self
                 .send_group_message(conversation_id, clean, thread_id)
                 .await;
@@ -207,42 +121,29 @@ impl HomiesEngine {
 
         let requested_model = norm_opt(model);
         let requested_effort = norm_opt(reasoning_effort);
-        let (gw_id, stored_sid, existing_runtime_sid, profile, effective_model, effective_effort) = {
-            let st = self.state.read().await;
-            let chat = st.direct_chats.get(conversation_id).ok_or_else(|| {
-                CoreError::NotFound(format!("chat '{conversation_id}' not found"))
-            })?;
-            (
-                chat.gateway_id.clone(),
-                chat.session_id.clone(),
-                chat.runtime_session_id.clone(),
-                chat.profile.clone(),
-                requested_model.clone().or_else(|| chat.model.clone()),
-                requested_effort
-                    .clone()
-                    .or_else(|| chat.reasoning_effort.clone()),
-            )
-        };
-        let ws = self.clone_ws(&gw_id).await?;
-        let target_sid = if let Some(rt) = existing_runtime_sid {
+        let target = self.direct_target(conversation_id).await?;
+        let conv_id = target.conversation_id.as_str();
+        let profile = target.profile.as_deref();
+        let ws = self.clone_ws(&target.gateway_id).await?;
+        if !attachments.is_empty() && !ws.is_session_authority() {
+            return Err(CoreError::InvalidCommand(
+                "attachments need a gateway that is the session authority".to_string(),
+            ));
+        }
+        let target_sid = if let Some(rt) = target.runtime_session_id.clone() {
             rt
         } else {
-            let snap = ws.session_resume(&stored_sid, profile.as_deref()).await?;
+            let snap = ws.session_resume(&target.session_id, profile).await?;
             let live = snap
                 .get("session_id")
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
-                .unwrap_or(&stored_sid)
+                .unwrap_or(&target.session_id)
                 .to_string();
             let gen_val = snap.get("execution_generation").and_then(Value::as_i64);
-            if let Some(chat) = self
-                .state
-                .write()
-                .await
-                .direct_chats
-                .get_mut(conversation_id)
-            {
+            if let Some(chat) = self.state.write().await.direct_chats.get_mut(conv_id) {
                 chat.runtime_session_id = Some(live.clone());
+                chat.needs_resubscribe = false;
                 if let Some(gv) = gen_val {
                     chat.execution_generation = gv;
                 }
@@ -250,24 +151,36 @@ impl HomiesEngine {
             live
         };
 
-        if requested_model.as_deref() != effective_model.as_deref() || requested_effort.is_some() {
-            if let Some(ref m) = requested_model {
-                let _ = ws
-                    .config_set(Some(&target_sid), "model", m, profile.as_deref())
-                    .await;
-            }
-            if let Some(ref r) = requested_effort {
-                let _ = ws
-                    .config_set(Some(&target_sid), "reasoning", r, profile.as_deref())
-                    .await;
-            }
+        // `prompt.submit` takes no model or reasoning keys; a changed choice goes through
+        // `config.set` on the session before the turn is submitted.
+        if let Some(m) = requested_model
+            .as_deref()
+            .filter(|m| Some(*m) != target.model.as_deref())
+        {
+            let _ = ws.config_set(Some(&target_sid), "model", m, profile).await;
         }
-        let sub_id = format!("sub-{}", Uuid::new_v4());
+        if let Some(r) = requested_effort
+            .as_deref()
+            .filter(|r| Some(*r) != target.reasoning_effort.as_deref())
+        {
+            let _ = ws
+                .config_set(Some(&target_sid), "reasoning", r, profile)
+                .await;
+        }
+
+        let stored = self.store_outgoing_attachments(attachments).await?;
+        let prompt_files: Vec<PromptAttachment> = stored
+            .iter()
+            .map(|file| PromptAttachment {
+                path: file.path.clone(),
+                mime: file.mime.clone(),
+            })
+            .collect();
+        let submission_id = Uuid::new_v4().to_string();
         {
             let mut st = self.state.write().await;
-            if let Some(chat) = st.direct_chats.get_mut(conversation_id) {
+            if let Some(chat) = st.direct_chats.get_mut(conv_id) {
                 let ts = now_secs();
-                let next_seq = (chat.messages.len() as i64) + 1;
                 if let Some(m) = requested_model {
                     chat.model = Some(m);
                 }
@@ -275,53 +188,53 @@ impl HomiesEngine {
                     chat.reasoning_effort = Some(r);
                 }
                 chat.running = true;
-                chat.last_preview = Some(clean.to_string());
-                chat.updated_at = ts;
-                chat.messages.push(UnifiedMessage {
-                    id: format!("local:{sub_id}"),
-                    conversation_id: conversation_id.to_string(),
-                    seq: next_seq,
-                    role: "user".to_string(),
-                    sender_name: "You".to_string(),
-                    sender_handle: None,
-                    sender_gateway_label: None,
-                    is_outgoing: true,
-                    text: clean.to_string(),
-                    reasoning: None,
-                    tool_events: Vec::new(),
-                    timestamp: ts,
-                    thread_id: None,
-                    delivery_status: Some("sent".to_string()),
-                    event_kind: "message.user".to_string(),
+                chat.last_preview = Some(if clean.is_empty() {
+                    "Attachment".to_string()
+                } else {
+                    clean.to_string()
                 });
+                chat.updated_at = ts;
+                let seq = next_seq(&chat.messages);
+                let optimistic =
+                    build_optimistic_message(conv_id, clean, &submission_id, seq, ts, stored);
+                upsert_message(&mut chat.messages, optimistic);
             }
         }
-        self.set_conversation_draft(conversation_id, "").await?;
+        self.set_conversation_draft(conv_id, "").await?;
         self.emit_state().await;
-        if let Err(err) = ws
-            .prompt_submit(
-                &target_sid,
-                clean,
-                Some(&sub_id),
-                profile.as_deref(),
-                effective_model.as_deref(),
-                effective_effort.as_deref(),
-            )
-            .await
-        {
-            if let Some(chat) = self
-                .state
-                .write()
-                .await
-                .direct_chats
-                .get_mut(conversation_id)
-            {
-                chat.running = false;
+
+        let outcome = ws
+            .prompt_submit(&PromptSubmitRequest {
+                session_id: &target_sid,
+                text: clean,
+                submission_id: Some(&submission_id),
+                profile,
+                attachments: &prompt_files,
+            })
+            .await;
+        if let Some(chat) = self.state.write().await.direct_chats.get_mut(conv_id) {
+            match &outcome {
+                Ok(value) => {
+                    let admission = PromptAdmission::from_value(value);
+                    if let Some(generation) = admission.execution_generation {
+                        chat.execution_generation = generation;
+                    }
+                    mark_submission_sent(
+                        &mut chat.messages,
+                        &submission_id,
+                        admission.admission_id.as_deref(),
+                        admission.user_row_id.map(|row| (row_message_id(row), row)),
+                    );
+                }
+                Err(_) => {
+                    // The message stays visible, marked failed, so the user can see and retry it.
+                    mark_submission_failed(&mut chat.messages, &submission_id);
+                    chat.running = false;
+                }
             }
-            self.emit_state().await;
-            return Err(CoreError::Hermes(err));
         }
-        Ok(())
+        self.emit_state().await;
+        outcome.map(|_| ()).map_err(CoreError::Hermes)
     }
 
     pub(crate) async fn stop_conversation(&self, conversation_id: &str) -> CoreResult<()> {
@@ -346,19 +259,15 @@ impl HomiesEngine {
             return Ok(());
         }
 
-        let (gw_id, sid, gen_val) = {
-            let st = self.state.read().await;
-            let chat = st.direct_chats.get(conversation_id).ok_or_else(|| {
-                CoreError::NotFound(format!("chat '{conversation_id}' not found"))
-            })?;
-            let sid = chat
-                .runtime_session_id
-                .clone()
-                .unwrap_or_else(|| chat.session_id.clone());
-            (chat.gateway_id.clone(), sid, chat.execution_generation)
-        };
-        let ws = self.clone_ws(&gw_id).await?;
-        let _ = ws.session_interrupt(&sid, gen_val, None).await?;
+        let target = self.direct_target(conversation_id).await?;
+        let sid = target
+            .runtime_session_id
+            .as_deref()
+            .unwrap_or(&target.session_id);
+        let ws = self.clone_ws(&target.gateway_id).await?;
+        let _ = ws
+            .session_interrupt(sid, target.execution_generation, None)
+            .await?;
         Ok(())
     }
 
@@ -370,14 +279,15 @@ impl HomiesEngine {
     ) -> CoreResult<()> {
         let pref = {
             let mut st = self.state.write().await;
-            let entry = st
-                .prefs
-                .entry(conversation_id.to_string())
-                .or_insert_with(|| ConversationPref {
-                    conversation_id: conversation_id.to_string(),
-                    is_pinned: false,
-                    is_archived: false,
-                });
+            let conversation_id = st.resolve_direct_id(conversation_id);
+            let entry =
+                st.prefs
+                    .entry(conversation_id.clone())
+                    .or_insert_with(|| ConversationPref {
+                        conversation_id,
+                        is_pinned: false,
+                        is_archived: false,
+                    });
             if let Some(p) = pin {
                 entry.is_pinned = p;
             }
@@ -398,19 +308,21 @@ impl HomiesEngine {
         conversation_id: &str,
         text: &str,
     ) -> CoreResult<()> {
-        {
+        let conversation_id = {
             let mut st = self.state.write().await;
+            let conversation_id = st.resolve_direct_id(conversation_id);
             if text.is_empty() {
-                st.drafts_text.remove(conversation_id);
+                st.drafts_text.remove(&conversation_id);
             } else {
                 st.drafts_text
-                    .insert(conversation_id.to_string(), text.to_string());
+                    .insert(conversation_id.clone(), text.to_string());
             }
-        }
+            conversation_id
+        };
         self.store
             .lock()
             .expect("store lock")
-            .save_draft(conversation_id, text)?;
+            .save_draft(&conversation_id, text)?;
         Ok(())
     }
 }

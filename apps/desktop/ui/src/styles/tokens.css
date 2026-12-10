@@ -38,6 +38,10 @@
   --bg-bubble-out: #2a2d36;
   --bg-modal: rgba(20, 21, 26, 0.94);
   --bg-popover: rgba(23, 25, 32, 0.985);
+  --overlay-surface: rgba(18, 21, 28, 0.94);
+  --overlay-surface-soft: rgba(18, 21, 28, 0.78);
+  --overlay-border: rgba(226, 232, 244, 0.16);
+  --overlay-hover: rgba(226, 232, 244, 0.07);
   --bg-subbar: rgba(220, 224, 232, 0.025);
 
   /* Tonal Fills, Wells & Scrims */
@@ -162,6 +166,10 @@
   --bg-bubble-out: #d4d8e2;
   --bg-modal: rgba(226, 229, 236, 0.96);
   --bg-popover: rgba(230, 232, 238, 0.98);
+  --overlay-surface: rgba(247, 249, 252, 0.97);
+  --overlay-surface-soft: rgba(247, 249, 252, 0.84);
+  --overlay-border: rgba(17, 19, 22, 0.16);
+  --overlay-hover: rgba(17, 19, 22, 0.06);
   --bg-subbar: rgba(17, 19, 22, 0.03);
 
   --fill-1: rgba(17, 19, 22, 0.036);
@@ -246,6 +254,10 @@
   --bg-bubble-out: #1a1b20;
   --bg-modal: rgba(11, 11, 14, 0.96);
   --bg-popover: rgba(16, 16, 20, 0.98);
+  --overlay-surface: rgba(10, 10, 13, 0.97);
+  --overlay-surface-soft: rgba(10, 10, 13, 0.84);
+  --overlay-border: rgba(226, 232, 244, 0.15);
+  --overlay-hover: rgba(226, 232, 244, 0.07);
   --bg-subbar: rgba(220, 224, 232, 0.025);
 
   --fill-1: rgba(220, 224, 232, 0.04);
@@ -331,6 +343,10 @@
   --bg-bubble-out: transparent;
   --bg-modal: transparent;
   --bg-popover: transparent;
+  --overlay-surface: rgba(17, 20, 27, 0.82);
+  --overlay-surface-soft: rgba(17, 20, 27, 0.66);
+  --overlay-border: rgba(226, 232, 244, 0.2);
+  --overlay-hover: rgba(226, 232, 244, 0.08);
   --bg-subbar: transparent;
   --fill-1: transparent;
   --fill-2: transparent;

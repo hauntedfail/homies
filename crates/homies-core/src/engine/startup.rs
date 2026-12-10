@@ -7,15 +7,18 @@ use std::time::Duration;
 use homies_hermes::{FleetRegistry, GatewayClient};
 use homies_security::{KeyStore, MasterKey};
 use tokio::sync::{broadcast, Mutex as AsyncMutex, RwLock};
-use tokio::time::interval;
+use tokio::time::{interval, MissedTickBehavior};
 
 use super::HomiesEngine;
 use crate::dto::CoreEvent;
 use crate::error::CoreResult;
 use crate::state::{AppState, GatewayRuntimeState};
 use crate::store::LocalIndexStore;
+use crate::waiting_answers::WaitingAnswers;
 
 const EVENT_CHANNEL_CAPACITY: usize = 512;
+/// How often the open direct chat is reconciled with its server transcript.
+const DIRECT_REFRESH_INTERVAL: Duration = Duration::from_secs(3);
 
 impl HomiesEngine {
     /// Initializes a new `HomiesEngine`, hydrating persisted gateways, prefs, and drafts.
@@ -32,12 +35,14 @@ impl HomiesEngine {
         initial_state.drafts_text = store.load_all_drafts()?;
 
         let mut fleet = FleetRegistry::new();
+        let known_identities = store.load_gateway_identities()?;
         for endpoint in store.load_agent_endpoints()? {
             let id = endpoint.id.clone();
             fleet.upsert(endpoint)?;
             initial_state.gateways.insert(
                 id.clone(),
                 GatewayRuntimeState {
+                    last_known_instance_id: known_identities.get(&id).cloned(),
                     endpoint_id: id,
                     ..Default::default()
                 },
@@ -66,6 +71,8 @@ impl HomiesEngine {
             events_tx,
             passcode_wrap: Mutex::new(persisted_passcode_wrap),
             master_key,
+            direct_refresh: Default::default(),
+            waiting_answers: Mutex::new(WaitingAnswers::default()),
             sync_task: Mutex::new(None),
         };
 
@@ -75,7 +82,8 @@ impl HomiesEngine {
         Ok(engine)
     }
 
-    /// Starts the background 2s active-room / 10s fleet synchronization loop.
+    /// Starts the background loop: 2s active-room poll, 10s fleet sync, and a 3s refresh of
+    /// the open direct chat. One task runs all three, so they never overlap each other.
     pub fn start_background_sync(self: &Arc<Self>) {
         let mut guard = self.sync_task.lock().expect("sync_task lock");
         if guard.is_some() {
@@ -84,14 +92,24 @@ impl HomiesEngine {
         let weak = Arc::downgrade(self);
         let handle = tokio::spawn(async move {
             let mut ticker = interval(Duration::from_secs(2));
+            let mut direct_ticker = interval(DIRECT_REFRESH_INTERVAL);
+            direct_ticker.set_missed_tick_behavior(MissedTickBehavior::Skip);
             ticker.tick().await;
+            direct_ticker.tick().await;
             let mut tick_count: u64 = 0;
             loop {
-                ticker.tick().await;
+                let direct_due = tokio::select! {
+                    _ = ticker.tick() => false,
+                    _ = direct_ticker.tick() => true,
+                };
                 let Some(engine) = weak.upgrade() else {
                     break;
                 };
                 if engine.state.read().await.locked {
+                    continue;
+                }
+                if direct_due {
+                    let _ = engine.refresh_open_direct_if_needed().await;
                     continue;
                 }
                 tick_count = tick_count.wrapping_add(1);

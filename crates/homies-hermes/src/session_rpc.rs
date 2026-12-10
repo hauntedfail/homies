@@ -246,38 +246,6 @@ impl GatewayConnection {
         self.call_rpc("session.interrupt", Some(params)).await
     }
 
-    pub async fn prompt_submit(
-        &self,
-        session_id: &str,
-        text: &str,
-        submission_id: Option<&str>,
-        profile: Option<&str>,
-        model: Option<&str>,
-        reasoning_effort: Option<&str>,
-    ) -> Result<Value> {
-        let mut params = json!({
-            "session_id": session_id,
-            "text": text,
-        });
-        if self.is_session_authority() {
-            params["surface"] = Value::String("desktop".to_string());
-            if let Some(sid) = submission_id {
-                params["submission_id"] = Value::String(sid.to_string());
-            }
-        }
-        if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
-            params["profile"] = Value::String(p.to_string());
-        }
-        if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty()) {
-            params["model"] = Value::String(m.to_string());
-        }
-        if let Some(r) = reasoning_effort.map(str::trim).filter(|s| !s.is_empty()) {
-            params["reasoning_effort"] = Value::String(r.to_string());
-            params["reasoning"] = Value::String(r.to_string());
-        }
-        self.call_rpc("prompt.submit", Some(params)).await
-    }
-
     pub async fn approval_respond(
         &self,
         session_id: &str,

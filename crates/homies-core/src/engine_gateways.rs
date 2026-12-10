@@ -174,8 +174,8 @@ impl HomiesEngine {
             .delete_secret(&gateway_cf_secret_account(gateway_id));
 
         let mut st = self.state.write().await;
+        st.release_gateway_chats(gateway_id);
         st.gateways.remove(gateway_id);
-        st.direct_chats.retain(|_, c| c.gateway_id != gateway_id);
         let fleet = self.fleet.lock().expect("fleet lock").clone();
         st.recompute_unified_rooms(&fleet);
         Ok(())
@@ -244,6 +244,10 @@ impl HomiesEngine {
             }
         };
 
+        // Best-effort owner identity; gateways that predate `runtime.describe` answer an error.
+        let described = ws.runtime_describe().await.ok();
+        let session_authority = ws.is_session_authority();
+
         let mut rx = ws.subscribe();
         let eng = Arc::clone(self);
         let gid = gateway_id.to_string();
@@ -276,7 +280,13 @@ impl HomiesEngine {
             entry.server_version = info.server_version;
             entry.authenticated_user = info.user_id.or(info.display_name);
             entry.last_error = None;
+            entry.session_authority = session_authority;
+            entry.loopback = is_loopback_url(&endpoint.base_http_url);
+            if let Some(desc) = &described {
+                entry.apply_runtime_description(desc);
+            }
         }
+        self.remember_gateway_identity(gateway_id).await;
 
         let _ = self.sync_one_gateway(gateway_id).await;
         Ok(())
@@ -384,5 +394,46 @@ impl HomiesEngine {
             .get(gateway_id)
             .map(|c| c.ws.clone())
             .ok_or_else(|| CoreError::NotFound(format!("gateway '{gateway_id}' is not connected")))
+    }
+}
+
+/// True when the endpoint URL points at this machine.
+fn is_loopback_url(base_http_url: &str) -> bool {
+    let rest = base_http_url
+        .split_once("://")
+        .map_or(base_http_url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host_port = authority.rsplit('@').next().unwrap_or_default();
+    let host = match host_port.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => host_port.split(':').next().unwrap_or_default(),
+    };
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_loopback_url;
+
+    #[test]
+    fn loopback_urls_are_recognized() {
+        for url in [
+            "http://127.0.0.1:9119",
+            "http://localhost:9119/base",
+            "http://[::1]:9119",
+            "https://user@LOCALHOST",
+        ] {
+            assert!(is_loopback_url(url), "{url}");
+        }
+        for url in [
+            "https://yumeko.haunted.fail",
+            "http://192.168.1.20:9119",
+            "http://localhost.evil.example",
+        ] {
+            assert!(!is_loopback_url(url), "{url}");
+        }
     }
 }

@@ -141,11 +141,19 @@ class TauriCoreBridge implements CoreBridge {
   }
 }
 
+class BrowserPreviewBridge extends MockCoreBridge {
+  async getPlatformCapabilities(): Promise<PlatformCapabilities> {
+    const platform = navigator.platform;
+    const os = platform.startsWith("Win") ? "windows" : platform.startsWith("Mac") ? "macos" : "linux";
+    return { os, supports_liquid_glass: false, native_mode_default: false };
+  }
+}
+
 export function createCoreBridge(): CoreBridge {
   if (isTauriEnvironment()) {
     return new TauriCoreBridge();
   }
-  return new MockCoreBridge();
+  return new BrowserPreviewBridge();
 }
 
 export { MockCoreBridge };

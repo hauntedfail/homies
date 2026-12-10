@@ -20,6 +20,7 @@ import "./styles/calls_activity.css";
 import "./styles/call_window.css";
 import "./styles/effects.css";
 import "./styles/typing.css";
+import "./styles/tokens_windows.css";
 
 try {
   const storedTheme = window.localStorage.getItem("homies-theme");

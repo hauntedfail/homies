@@ -1,0 +1,82 @@
+/* Windows uses a DWM window bed beneath the webview. Keep the existing theme
+   radii, borders and shadows; only the material's neutral fills vary by depth. */
+:root[data-platform="windows"][data-render-mode="standard"] {
+  --windows-backdrop: blur(24px) saturate(1.25);
+  --window-bed: light-dark(rgba(224, 224, 224, 0.34), rgba(12, 12, 12, 0.24));
+  --bg-rail: light-dark(rgba(218, 218, 218, 0.72), rgba(16, 16, 16, 0.68));
+  --bg-sidebar: light-dark(rgba(226, 226, 226, 0.68), rgba(22, 22, 22, 0.62));
+  --bg-console: var(--bg-sidebar);
+  --bg-stage: light-dark(rgba(234, 234, 234, 0.62), rgba(28, 28, 28, 0.56));
+  --bg-composer-island: light-dark(rgba(240, 240, 240, 0.78), rgba(34, 34, 34, 0.74));
+  --bg-popover: light-dark(rgba(238, 238, 238, 0.86), rgba(36, 36, 36, 0.82));
+  --overlay-surface: var(--bg-popover);
+  --bg-modal: var(--bg-popover);
+  --chrome-scrim: light-dark(rgba(228, 228, 228, 0.78), rgba(20, 20, 20, 0.74));
+  --chrome-scrim-soft: light-dark(rgba(228, 228, 228, 0.3), rgba(20, 20, 20, 0.28));
+  --chrome-solid: light-dark(#e2e2e2, #161616);
+}
+
+/* The browser preview keeps its canvas. Only a native window exposes DWM. */
+:root[data-platform="windows"][data-render-mode="standard"][data-native-vibrancy="true"],
+:root[data-platform="windows"][data-render-mode="standard"][data-native-vibrancy="true"] :is(body, #root) {
+  background: transparent;
+}
+:root[data-platform="windows"][data-render-mode="standard"][data-native-vibrancy="true"] :is(.homies-root, .floating-chat-shell, .gate-screen) {
+  background: var(--window-bed);
+}
+
+/* Paint pane blur behind scrolling content. Filtering the pane element itself
+   would also filter the backdrop of its floating header and composer. */
+:root[data-platform="windows"][data-render-mode="standard"] :is(.pane-sidebar, .timeline-stage, .pane-console) {
+  isolation: isolate;
+  backdrop-filter: none;
+}
+:root[data-platform="windows"][data-render-mode="standard"] :is(.pane-sidebar, .timeline-stage, .pane-console)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  backdrop-filter: var(--windows-backdrop);
+}
+
+:root[data-platform="windows"][data-render-mode="standard"] :is(
+  .pane-rail, .composer-island, .composer-sheet, .slash-popover, .attach-popover,
+  .row-context-menu, .msg-actions, .activity-focus-sheet, .modal-card, .palette-dialog, .call-sheet-card
+),
+:root[data-platform="windows"][data-render-mode="standard"] :is(.pane-chrome, .timeline-chrome)::before {
+  backdrop-filter: var(--windows-backdrop);
+}
+:root[data-platform="windows"][data-render-mode="standard"] :is(.modal-backdrop, .call-sheet-backdrop) {
+  backdrop-filter: none;
+}
+:root[data-platform="windows"][data-render-mode="standard"] :is(.slash-popover, .attach-popover, .msg-actions) {
+  box-shadow: var(--island-specular), var(--shadow-popover);
+}
+:root[data-platform="windows"][data-render-mode="standard"] .call-sheet-card {
+  background: var(--bg-modal);
+}
+:root[data-platform="windows"][data-render-mode="standard"] :is(.pane-chrome, .timeline-chrome)::before {
+  border-top: 1px solid var(--island-border);
+  box-shadow: var(--island-specular);
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-platform="windows"][data-render-mode="standard"] {
+    --windows-backdrop: none;
+    --bg-window: var(--chrome-solid);
+    --window-bed: var(--chrome-solid);
+    --bg-rail: var(--chrome-solid);
+    --bg-sidebar: var(--chrome-solid);
+    --bg-console: var(--chrome-solid);
+    --bg-stage: var(--chrome-solid);
+    --bg-composer-island: var(--chrome-solid);
+    --bg-popover: var(--chrome-solid);
+  }
+  :root[data-platform="windows"][data-render-mode="standard"] :is(.homies-root, .floating-chat-shell),
+  :root[data-platform="windows"][data-render-mode="standard"] :is(.pane-chrome, .timeline-chrome)::before {
+    background: var(--chrome-solid);
+    mask-image: none;
+  }
+}

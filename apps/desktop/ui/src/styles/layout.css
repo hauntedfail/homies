@@ -115,6 +115,7 @@
   background: var(--bg-sidebar);
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 
 .timeline-stage {
@@ -128,6 +129,7 @@
   background: var(--bg-console);
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 
 .floating-chat-shell > .timeline-stage {
@@ -144,11 +146,92 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 0 14px;
-  background: var(--bg-chrome);
-  border-bottom: 1px solid var(--separator);
+  padding: 0 16px;
+  background: transparent;
+  border-bottom: 0;
   -webkit-app-region: drag;
   user-select: none;
+}
+
+/* Floating pane chrome. The header overlays the scrolling view instead of
+   occupying a strip above it: the view keeps full height, its content scrolls
+   underneath, and a single graduated blur keeps the header legible without
+   ever reading as a solid bar. One blur layer per pane — never stack a second
+   backdrop-filter on the header itself. */
+.pane-chrome,
+.timeline-chrome {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  -webkit-app-region: drag;
+  user-select: none;
+  isolation: isolate;
+}
+
+.pane-chrome::before,
+.timeline-chrome::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--chrome-fade));
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    var(--chrome-scrim) 0%,
+    var(--chrome-scrim-soft) 62%,
+    transparent 100%
+  );
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0 58%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0 58%, transparent 100%);
+}
+
+.pane-chrome > *,
+.timeline-chrome > * {
+  position: relative;
+}
+
+.pane-chrome button,
+.pane-chrome input,
+.pane-chrome a,
+.timeline-chrome button,
+.timeline-chrome input,
+.timeline-chrome a {
+  -webkit-app-region: no-drag;
+}
+
+/* Sub-headers ride on the same blur layer; a second opaque strip would read as
+   a stacked bar, which is exactly what the floating chrome removes. */
+.pane-chrome .timeline-subbar,
+.timeline-chrome .timeline-subbar {
+  background: transparent;
+  border-bottom: 0;
+}
+
+/* Native glass already provides the material: keep the CSS layer as a light
+   legibility tint so the pane does not double-darken. */
+/* Native mode disables every CSS backdrop-filter (the native glass view is
+   the material). The sampled content still shows through, but without a blur;
+   carry legibility on a deeper tint instead of pretending to blur. */
+:root[data-render-mode="native"] {
+  --chrome-scrim: rgba(16, 18, 24, 0.58);
+  --chrome-scrim-soft: rgba(16, 18, 24, 0.22);
+  --chrome-solid: #12141a;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .pane-chrome::before,
+  .timeline-chrome::before {
+    background: var(--chrome-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+    border-bottom: 1px solid var(--separator);
+  }
 }
 
 .pane-header button,
@@ -161,6 +244,93 @@
 
 .timeline-header {
   padding: 0 16px;
+}
+
+/* Two panes side by side can leave the stage ~300px wide. The action row keeps
+   its size; the identity column truncates instead of pushing the title and
+   metadata out of the header box. */
+.timeline-header > .row:first-child {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.timeline-header .pane-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-header .meta-text {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-header .row > .status-tag,
+.timeline-header .row > .working-indicator {
+  flex-shrink: 0;
+}
+
+.timeline-header > .row:last-child {
+  flex-shrink: 0;
+}
+
+/* Sub-headers inside the floating chrome must not draw their own rule across
+   the blur; the scrim is the only edge. */
+.pane-chrome .inspector-tab-bar,
+.timeline-chrome .inspector-tab-bar {
+  border-bottom: 0;
+}
+
+/* A stage squeezed by the inspector keeps identity, call, search and inspector
+   controls; the secondary actions drop out instead of squeezing the title to
+   zero width. */
+.timeline-stage {
+  container-type: inline-size;
+}
+
+@container (max-width: 420px) {
+  .timeline-header .icon-btn[aria-label="Pin conversation"],
+  .timeline-header .icon-btn[aria-label="Pop out window"],
+  .timeline-header .icon-btn[aria-label="Open activity"] {
+    display: none;
+  }
+}
+
+/* Keep the conversation title as the last thing standing: transport tags and
+   the spinner's verb give up their width first. */
+@container (max-width: 480px) {
+  .timeline-header .status-tag {
+    display: none;
+  }
+
+  .timeline-header .working-verb,
+  .timeline-header .working-elapsed {
+    display: none;
+  }
+}
+
+/* Pointer targets stay 32px wide so a 52px header does not crowd, but the
+   vertical hit region reaches 44px: the row is where a click most often
+   misses when the header floats over moving text. */
+.pane-header .icon-btn,
+.timeline-header .icon-btn {
+  position: relative;
+}
+
+.pane-header .icon-btn::after,
+.timeline-header .icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px -2px;
+}
+
+.pane-chrome .timeline-subbar,
+.timeline-chrome .timeline-subbar {
+  -webkit-app-region: no-drag;
 }
 
 .timeline-subbar {

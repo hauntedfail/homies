@@ -157,7 +157,15 @@
 
 /* iMessage Consecutive Burst Grouping & Outer-Corner Continuity */
 .msg-group.burst-tight {
-  margin-top: -7px;
+  margin-top: calc(var(--chat-burst-gap) - var(--chat-cluster-gap));
+}
+
+/* An avatar column narrows the bubble column instead of letting the bubble
+   spill past the group's right edge. */
+.msg-row-with-avatar > .msg-bubble {
+  max-width: calc(100% - 38px);
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .msg-bubble.burst-first {

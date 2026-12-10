@@ -1,49 +1,392 @@
 <svg width="512" height="512" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <radialGradient id="hm-face" cx="38%" cy="28%" r="72%" fx="34%" fy="24%">
-      <stop offset="0%" stop-color="#FFF2AE" />
-      <stop offset="48%" stop-color="#FFCA3A" />
-      <stop offset="86%" stop-color="#F29818" />
-      <stop offset="100%" stop-color="#D9740A" />
+    <linearGradient id="hm-face-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFCC4" />
+      <stop offset="14%" stop-color="#FFFA9A" />
+      <stop offset="28%" stop-color="#FFF767" />
+      <stop offset="52%" stop-color="#FFDD31" />
+      <stop offset="72%" stop-color="#FFC52A" />
+      <stop offset="100%" stop-color="#DE8609" />
+    </linearGradient>
+    <radialGradient id="hm-rim-top" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFDF1E" stop-opacity="0" />
+      <stop offset="87%" stop-color="#FFDF1E" stop-opacity="0" />
+      <stop offset="94%" stop-color="#FFDF1E" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#FFAA14" stop-opacity="0.90" />
     </radialGradient>
-    <linearGradient id="hm-gloss" x1="24" y1="5" x2="24" y2="19" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.44" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    <radialGradient id="hm-rim-shift" cx="50%" cy="44%" r="54%">
+      <stop offset="0%" stop-color="#FFDF1E" stop-opacity="0" />
+      <stop offset="74%" stop-color="#FFDF1E" stop-opacity="0" />
+      <stop offset="82%" stop-color="#FFAA14" stop-opacity="0.42" />
+      <stop offset="89%" stop-color="#E98E06" stop-opacity="0.78" />
+      <stop offset="95%" stop-color="#D76D00" stop-opacity="0.94" />
+      <stop offset="100%" stop-color="#CB6C03" stop-opacity="1" />
+    </radialGradient>
+    <linearGradient id="hm-bottom-shade" x1="0" y1="0.58" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F6A416" stop-opacity="0" />
+      <stop offset="25%" stop-color="#F6A416" stop-opacity="0.42" />
+      <stop offset="50%" stop-color="#EE9D12" stop-opacity="0.70" />
+      <stop offset="72%" stop-color="#E4900D" stop-opacity="0.86" />
+      <stop offset="88%" stop-color="#D67B05" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#CB6C03" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="hm-gloss-cap" x1="22.4" y1="4.4" x2="22.4" y2="14.6" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFF7" stop-opacity="0.92" />
+      <stop offset="28%" stop-color="#FFFFF0" stop-opacity="0.78" />
+      <stop offset="62%" stop-color="#FFFEC8" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#FFFEC8" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="hm-gloss-core" x1="22.4" y1="4.4" x2="22.4" y2="7.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFF7" stop-opacity="0.95" />
+      <stop offset="55%" stop-color="#FFFFF4" stop-opacity="0.68" />
+      <stop offset="100%" stop-color="#FFFFF0" stop-opacity="0" />
     </linearGradient>
     <radialGradient id="hm-cheek" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#FF6D4D" stop-opacity="0.32" />
-      <stop offset="100%" stop-color="#FF6D4D" stop-opacity="0" />
+      <stop offset="0%" stop-color="#FF9436" stop-opacity="0.18" />
+      <stop offset="60%" stop-color="#FF9436" stop-opacity="0.07" />
+      <stop offset="100%" stop-color="#FF9436" stop-opacity="0" />
     </radialGradient>
-    <radialGradient id="hm-shadow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#8C4200" stop-opacity="0.34" />
-      <stop offset="100%" stop-color="#8C4200" stop-opacity="0" />
+    <linearGradient id="hm-eye" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#592501" />
+      <stop offset="16%" stop-color="#7B3E02" />
+      <stop offset="34%" stop-color="#A66707" />
+      <stop offset="78%" stop-color="#A66707" />
+      <stop offset="92%" stop-color="#915204" />
+      <stop offset="100%" stop-color="#844501" />
+    </linearGradient>
+    <linearGradient id="hm-cavity" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8A4D04" />
+      <stop offset="30%" stop-color="#A66707" />
+      <stop offset="100%" stop-color="#965905" />
+    </linearGradient>
+    <linearGradient id="hm-teeth" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#CACCCE" />
+      <stop offset="22%" stop-color="#E8EAED" />
+      <stop offset="50%" stop-color="#F4F5F7" />
+      <stop offset="78%" stop-color="#E8EAED" />
+      <stop offset="100%" stop-color="#CACCCE" />
+    </linearGradient>
+    <linearGradient id="hm-lip-top-shadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#612D03" stop-opacity="0.55" />
+      <stop offset="60%" stop-color="#612D03" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#612D03" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="hm-chain-face-hi" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#D6CBCA" />
+      <stop offset="55%" stop-color="#BCACA9" />
+      <stop offset="100%" stop-color="#9B8580" />
+    </linearGradient>
+    <linearGradient id="hm-chain-face-lo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#BCACA9" />
+      <stop offset="58%" stop-color="#9B8580" />
+      <stop offset="100%" stop-color="#846F6A" />
+    </linearGradient>
+    <radialGradient id="hm-sparkle-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#EBE5E5" stop-opacity="0.58" />
+      <stop offset="52%" stop-color="#D6CBCA" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="#D6CBCA" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="hm-knuckle" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFE684" />
-      <stop offset="55%" stop-color="#FFBF2E" />
-      <stop offset="100%" stop-color="#DE7D0B" />
+    <radialGradient id="hm-fist-drop" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8C4A00" stop-opacity="0.26" />
+      <stop offset="65%" stop-color="#8C4A00" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#8C4A00" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="hm-palm" cx="32%" cy="24%" r="76%">
+      <stop offset="0%" stop-color="#FFF46E" />
+      <stop offset="40%" stop-color="#FFDD31" />
+      <stop offset="78%" stop-color="#EE9D12" />
+      <stop offset="100%" stop-color="#CB6C03" />
+    </radialGradient>
+    <radialGradient id="hm-palm-shade" cx="36%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#B85E00" stop-opacity="0" />
+      <stop offset="74%" stop-color="#B85E00" stop-opacity="0" />
+      <stop offset="100%" stop-color="#A85400" stop-opacity="0.32" />
+    </radialGradient>
+    <linearGradient id="hm-finger" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#FFF890" />
+      <stop offset="28%" stop-color="#FFDD31" />
+      <stop offset="72%" stop-color="#EE9D12" />
+      <stop offset="100%" stop-color="#CB6C03" />
     </linearGradient>
-    <linearGradient id="hm-thumb" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FFE073" />
-      <stop offset="100%" stop-color="#D9770A" />
+    <linearGradient id="hm-finger-cyl" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#A85400" stop-opacity="0.22" />
+      <stop offset="26%" stop-color="#A85400" stop-opacity="0" />
+      <stop offset="74%" stop-color="#A85400" stop-opacity="0" />
+      <stop offset="100%" stop-color="#944900" stop-opacity="0.30" />
     </linearGradient>
+    <linearGradient id="hm-crevice" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8C4500" stop-opacity="0" />
+      <stop offset="50%" stop-color="#8C4500" stop-opacity="0.36" />
+      <stop offset="100%" stop-color="#8C4500" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="hm-thumb" x1="0.2" y1="0" x2="0.6" y2="1">
+      <stop offset="0%" stop-color="#FFF272" />
+      <stop offset="42%" stop-color="#FFD22E" />
+      <stop offset="82%" stop-color="#E4900D" />
+      <stop offset="100%" stop-color="#CB6C03" />
+    </linearGradient>
+    <linearGradient id="hm-ring-metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D5CBC8" />
+      <stop offset="24%" stop-color="#E5DEDB" />
+      <stop offset="44%" stop-color="#DFD7D5" />
+      <stop offset="64%" stop-color="#D5CBC8" />
+      <stop offset="82%" stop-color="#C1B5B0" />
+      <stop offset="93%" stop-color="#A09490" />
+      <stop offset="100%" stop-color="#726967" />
+    </linearGradient>
+    <linearGradient id="hm-ring-cyl" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#726967" stop-opacity="0.58" />
+      <stop offset="24%" stop-color="#A09490" stop-opacity="0" />
+      <stop offset="76%" stop-color="#A09490" stop-opacity="0" />
+      <stop offset="100%" stop-color="#726967" stop-opacity="0.64" />
+    </linearGradient>
+    <linearGradient id="hm-ring-cyl-v" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#726967" stop-opacity="0.46" />
+      <stop offset="24%" stop-color="#A09490" stop-opacity="0" />
+      <stop offset="76%" stop-color="#A09490" stop-opacity="0" />
+      <stop offset="100%" stop-color="#726967" stop-opacity="0.56" />
+    </linearGradient>
+    <radialGradient id="hm-ring-satin" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#E5DEDB" stop-opacity="0.56" />
+      <stop offset="55%" stop-color="#DFD7D5" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#DFD7D5" stop-opacity="0" />
+    </radialGradient>
+    <g id="hm-link">
+      <rect x="-1.75" y="-1.52" width="3.50" height="3.04" rx="1.12" fill="#342724" />
+      <path d="M-1.56 -0.14 L-1.12 -1.36 L1.48 -1.36 L1.18 -0.14 Z" fill="url(#hm-chain-face-hi)" />
+      <path d="M-1.44 0.14 L1.16 0.14 L1.56 1.36 L-1.08 1.36 Z" fill="url(#hm-chain-face-lo)" />
+      <g fill="#FCFBFB"><circle cx="-0.92" cy="-1.10" r="0.15" /><circle cx="-0.50" cy="-1.10" r="0.15" /><circle cx="-0.08" cy="-1.10" r="0.15" /><circle cx="0.34" cy="-1.10" r="0.15" /><circle cx="-0.66" cy="-0.74" r="0.15" /><circle cx="-0.24" cy="-0.74" r="0.15" /><circle cx="0.18" cy="-0.74" r="0.15" /><circle cx="-0.82" cy="-0.38" r="0.15" /><circle cx="-0.40" cy="-0.38" r="0.15" /><circle cx="0.30" cy="0.74" r="0.15" /></g>
+      <g fill="#EBE5E5"><circle cx="0.76" cy="-1.10" r="0.15" /><circle cx="1.18" cy="-1.10" r="0.15" /><circle cx="-1.08" cy="-0.74" r="0.15" /><circle cx="0.60" cy="-0.74" r="0.15" /><circle cx="1.02" cy="-0.74" r="0.15" /><circle cx="-1.24" cy="-0.38" r="0.15" /><circle cx="0.02" cy="-0.38" r="0.15" /><circle cx="0.44" cy="-0.38" r="0.15" /><circle cx="-0.70" cy="0.38" r="0.15" /><circle cx="-0.28" cy="0.38" r="0.15" /><circle cx="0.14" cy="0.38" r="0.15" /></g>
+      <g fill="#D6CBCA"><circle cx="0.86" cy="-0.38" r="0.15" /><circle cx="-1.12" cy="0.38" r="0.15" /><circle cx="0.56" cy="0.38" r="0.15" /><circle cx="0.98" cy="0.38" r="0.15" /><circle cx="-0.96" cy="0.74" r="0.15" /><circle cx="-0.54" cy="0.74" r="0.15" /><circle cx="-0.12" cy="0.74" r="0.15" /><circle cx="0.72" cy="0.74" r="0.15" /><circle cx="0.04" cy="1.10" r="0.15" /><circle cx="0.46" cy="1.10" r="0.15" /></g>
+      <g fill="#BCACA9"><circle cx="1.14" cy="0.74" r="0.15" /><circle cx="-0.80" cy="1.10" r="0.15" /><circle cx="-0.38" cy="1.10" r="0.15" /><circle cx="0.88" cy="1.10" r="0.15" /><circle cx="1.30" cy="1.10" r="0.15" /></g>
+    </g>
+    <linearGradient id="hm-ring-face-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#F1EBE4" /><stop offset="62%" stop-color="#F1EBE4" /><stop offset="84%" stop-color="#CEC8BE" /><stop offset="100%" stop-color="#93887C" /></linearGradient>
+    <linearGradient id="hm-ring-face-h" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#F1EBE4" /><stop offset="62%" stop-color="#F1EBE4" /><stop offset="84%" stop-color="#CEC8BE" /><stop offset="100%" stop-color="#93887C" /></linearGradient>
+    <linearGradient id="hm-ring-wrap-h" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#29231D" stop-opacity="0.86" /><stop offset="11%" stop-color="#3F3933" stop-opacity="0.48" /><stop offset="18%" stop-color="#93887C" stop-opacity="0" /><stop offset="82%" stop-color="#93887C" stop-opacity="0" /><stop offset="89%" stop-color="#3F3933" stop-opacity="0.52" /><stop offset="100%" stop-color="#29231D" stop-opacity="0.90" /></linearGradient>
+    <linearGradient id="hm-ring-wrap-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#29231D" stop-opacity="0.82" /><stop offset="12%" stop-color="#3F3933" stop-opacity="0.44" /><stop offset="20%" stop-color="#93887C" stop-opacity="0" /><stop offset="80%" stop-color="#93887C" stop-opacity="0" /><stop offset="88%" stop-color="#3F3933" stop-opacity="0.48" /><stop offset="100%" stop-color="#29231D" stop-opacity="0.86" /></linearGradient>
+    <linearGradient id="hm-ring-wall-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#696056" /><stop offset="52%" stop-color="#3F3933" /><stop offset="100%" stop-color="#29231D" /></linearGradient>
+    <linearGradient id="hm-ring-wall-h" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#696056" /><stop offset="52%" stop-color="#3F3933" /><stop offset="100%" stop-color="#29231D" /></linearGradient>
+    <linearGradient id="hm-ring-bore-h" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#3F3933" /><stop offset="18%" stop-color="#F1EBE4" /><stop offset="48%" stop-color="#FDFBF8" /><stop offset="76%" stop-color="#F1EBE4" /><stop offset="100%" stop-color="#29231D" /></linearGradient>
+    <linearGradient id="hm-ring-bore-v" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3F3933" /><stop offset="20%" stop-color="#F1EBE4" /><stop offset="50%" stop-color="#FDFBF8" /><stop offset="78%" stop-color="#F1EBE4" /><stop offset="100%" stop-color="#29231D" /></linearGradient>
+    <linearGradient id="hm-ring-signet-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F1EBE4" /><stop offset="44%" stop-color="#F1EBE4" /><stop offset="70%" stop-color="#CEC8BE" /><stop offset="86%" stop-color="#696056" /><stop offset="100%" stop-color="#3F3933" /></linearGradient>
+    <radialGradient id="hm-ring-bead" cx="34%" cy="30%" r="68%"><stop offset="0%" stop-color="#FDFBF8" /><stop offset="32%" stop-color="#F1EBE4" /><stop offset="68%" stop-color="#93887C" /><stop offset="100%" stop-color="#29231D" /></radialGradient>
+    <clipPath id="hm-clip-ring-index"><path d="M0.76 4.05 Q2.87 4.39 4.98 4.05 L4.98 6.00 Q2.87 6.34 0.76 6.00 Z" /></clipPath>
+    <clipPath id="hm-clip-ring-ring"><path d="M7.76 4.22 Q9.90 4.56 12.04 4.22 L12.04 6.22 Q9.90 6.56 7.76 6.22 Z" /></clipPath>
+    <clipPath id="hm-clip-ring-middle"><path d="M4.21 3.26 Q6.375 3.62 8.54 3.26 L8.54 5.46 Q6.375 5.82 4.21 5.46 Z" /></clipPath>
+    <clipPath id="hm-clip-ring-thumb"><path d="M4.80 7.66 L6.80 7.66 Q7.12 10.15 6.80 12.64 L4.80 12.64 Q5.12 10.15 4.80 7.66 Z" /></clipPath>
+    <g id="hm-ring-cross">
+      <path d="M-0.25 -0.66 L0.25 -0.66 Q0.15 -0.26 0.17 -0.17 Q0.26 -0.15 0.66 -0.25 L0.66 0.25 Q0.26 0.15 0.17 0.17 Q0.15 0.26 0.25 0.66 L-0.25 0.66 Q-0.15 0.26 -0.17 0.17 Q-0.26 0.15 -0.66 0.25 L-0.66 -0.25 Q-0.26 -0.15 -0.17 -0.17 Q-0.15 -0.26 -0.25 -0.66 Z" fill="#130D08" />
+      <path d="M-0.12 -0.49 L0.20 -0.49 Q0.11 -0.18 0.13 -0.04 Q0.28 -0.03 0.58 -0.11 L0.58 0.21 Q0.28 0.13 0.13 0.14 Q0.11 0.28 0.20 0.59 L-0.12 0.59 Q-0.03 0.28 -0.05 0.14 Q-0.20 0.13 -0.50 0.21 L-0.50 -0.11 Q-0.20 -0.03 -0.05 -0.04 Q-0.03 -0.18 -0.12 -0.49 Z" fill="#130D08" fill-opacity="0.85" />
+      <path d="M-0.16 -0.51 L0.18 -0.51 Q0.09 -0.20 0.11 -0.07 Q0.26 -0.06 0.56 -0.14 L0.56 0.18 Q0.26 0.10 0.11 0.11 Q0.09 0.24 0.18 0.56 L-0.16 0.56 Q-0.07 0.24 -0.09 0.11 Q-0.24 0.10 -0.52 0.18 L-0.52 -0.14 Q-0.24 -0.06 -0.09 -0.07 Q-0.07 -0.20 -0.16 -0.51 Z" fill="#3F3933" />
+      <path d="M-0.16 -0.54 L0.16 -0.54 Q0.08 -0.24 0.09 -0.09 Q0.24 -0.08 0.54 -0.16 L0.54 0.16 Q0.24 0.08 0.09 0.09 Q0.08 0.24 0.16 0.54 L-0.16 0.54 Q-0.08 0.24 -0.09 0.09 Q-0.24 0.08 -0.54 0.16 L-0.54 -0.16 Q-0.24 -0.08 -0.09 -0.09 Q-0.08 -0.24 -0.16 -0.54 Z" fill="#F1EBE4" />
+      <path d="M0 -0.14 L-0.04 -0.48 L0.04 -0.48 Z M0 0.14 L-0.04 0.48 L0.04 0.48 Z M-0.14 0 L-0.48 -0.04 L-0.48 0.04 Z M0.14 0 L0.48 -0.04 L0.48 0.04 Z" fill="#696056" fill-opacity="0.55" />
+      <circle cx="0.02" cy="0.03" r="0.18" fill="#130D08" fill-opacity="0.72" />
+      <circle cx="0" cy="0" r="0.16" fill="url(#hm-ring-bead)" />
+    </g>
+    <g id="hm-ring-signet">
+      <rect x="-1.40" y="-1.25" width="2.90" height="2.70" rx="0.52" fill="#130D08" fill-opacity="0.62" />
+      <rect x="-1.45" y="-1.29" width="2.90" height="2.72" rx="0.52" fill="#29231D" />
+      <rect x="-1.45" y="-1.35" width="2.90" height="2.70" rx="0.52" fill="url(#hm-ring-signet-rim)" />
+      <rect x="-1.24" y="-1.14" width="2.48" height="2.28" rx="0.38" fill="#29231D" />
+      <rect x="-1.19" y="-1.09" width="2.38" height="2.18" rx="0.34" fill="#130D08" />
+      <path d="M-0.96 -0.88 L-0.84 -0.96 L-0.76 -0.84 L-0.88 -0.76 Z M0.96 -0.88 L0.84 -0.96 L0.76 -0.84 L0.88 -0.76 Z M-0.96 0.88 L-0.84 0.96 L-0.76 0.84 L-0.88 0.76 Z M0.96 0.88 L0.84 0.96 L0.76 0.84 L0.88 0.76 Z" fill="#3F3933" />
+      <path d="M-0.19 -0.74 L0.23 -0.74 Q0.12 -0.28 0.13 -0.09 Q0.32 -0.08 0.80 -0.19 L0.80 0.23 Q0.32 0.12 0.13 0.13 Q0.12 0.32 0.23 0.80 L-0.19 0.80 Q-0.08 0.32 -0.09 0.13 Q-0.28 0.12 -0.74 0.23 L-0.74 -0.19 Q-0.28 -0.08 -0.09 -0.09 Q-0.08 -0.28 -0.19 -0.74 Z" fill="#3F3933" />
+      <path d="M-0.21 -0.78 L0.21 -0.78 Q0.10 -0.32 0.11 -0.11 Q0.32 -0.10 0.78 -0.21 L0.78 0.21 Q0.32 0.10 0.11 0.11 Q0.10 0.32 0.21 0.78 L-0.21 0.78 Q-0.10 0.32 -0.11 0.11 Q-0.32 0.10 -0.78 0.21 L-0.78 -0.21 Q-0.32 -0.10 -0.11 -0.11 Q-0.10 -0.32 -0.21 -0.78 Z" fill="#F1EBE4" />
+      <path d="M0 -0.18 L-0.05 -0.68 L0.05 -0.68 Z M0 0.18 L-0.05 0.68 L0.05 0.68 Z M-0.18 0 L-0.68 -0.05 L-0.68 0.05 Z M0.18 0 L0.68 -0.05 L0.68 0.05 Z" fill="#696056" fill-opacity="0.58" />
+      <circle cx="0.03" cy="0.04" r="0.24" fill="#130D08" fill-opacity="0.78" />
+      <circle cx="0" cy="0" r="0.22" fill="url(#hm-ring-bead)" />
+    </g>
   </defs>
-  <circle cx="23.5" cy="23.5" r="19.5" fill="url(#hm-face)" />
-  <ellipse cx="23.5" cy="12.8" rx="12" ry="5.8" fill="url(#hm-gloss)" />
-  <circle cx="13.2" cy="25.8" r="4.5" fill="url(#hm-cheek)" />
-  <circle cx="33.0" cy="24.8" r="4.1" fill="url(#hm-cheek)" />
-  <path d="M13.5 21.2 C14.9 18.4, 18.4 18.4, 19.8 21.2" stroke="#3B200B" stroke-width="2.55" stroke-linecap="round" />
-  <path d="M26.6 16.4 C28.8 15.1, 31.8 15.3, 33.6 16.8" stroke="#573010" stroke-width="2.0" stroke-linecap="round" />
-  <ellipse cx="30.0" cy="20.9" rx="2.3" ry="2.65" fill="#3B200B" />
-  <circle cx="29.2" cy="19.9" r="0.85" fill="#FFFFFF" />
-  <path d="M15.4 27.6 C19.2 32.5, 27.6 32.1, 32.0 26.6" stroke="#3B200B" stroke-width="2.55" stroke-linecap="round" />
-  <circle cx="36.0" cy="36.2" r="9.4" fill="url(#hm-shadow)" />
-  <g transform="translate(27.8, 28.2)">
-    <rect x="1.8" y="5.8" width="13.4" height="9.2" rx="4.4" fill="url(#hm-knuckle)" stroke="#B56008" stroke-width="0.6" />
-    <rect x="1.4" y="1.4" width="3.4" height="7.6" rx="1.7" fill="url(#hm-knuckle)" stroke="#B56008" stroke-width="0.6" />
-    <rect x="4.8" y="0.6" width="3.5" height="8.4" rx="1.75" fill="url(#hm-knuckle)" stroke="#B56008" stroke-width="0.6" />
-    <rect x="8.3" y="0.8" width="3.5" height="8.2" rx="1.75" fill="url(#hm-knuckle)" stroke="#B56008" stroke-width="0.6" />
-    <rect x="11.8" y="2.0" width="3.2" height="7.0" rx="1.6" fill="url(#hm-knuckle)" stroke="#B56008" stroke-width="0.6" />
-    <rect x="1.2" y="8.2" width="9.2" height="4.4" rx="2.2" transform="rotate(-7 5.8 10.4)" fill="url(#hm-thumb)" stroke="#B56008" stroke-width="0.65" />
+  <!-- face base -->
+  <g>
+    <circle cx="22.4" cy="22.0" r="19.6" fill="url(#hm-face-body)" />
+    <circle cx="22.4" cy="22.0" r="19.6" fill="url(#hm-rim-top)" />
+    <circle cx="22.4" cy="22.0" r="19.6" fill="url(#hm-rim-shift)" />
+  </g>
+  <!-- face shade -->
+  <g>
+    <circle cx="22.4" cy="22.0" r="19.6" fill="url(#hm-bottom-shade)" />
+  </g>
+  <!-- gloss -->
+  <g>
+    <path d="M10.6 8.94 A17.6 17.6 0 0 1 34.2 8.94 C30.8 14.6 14.0 14.6 10.6 8.94 Z" fill="url(#hm-gloss-cap)" />
+    <path d="M15.4 5.85 A17.6 17.6 0 0 1 29.4 5.85 Q22.4 8.35 15.4 5.85 Z" fill="url(#hm-gloss-core)" />
+  </g>
+  <!-- cheeks -->
+  <g>
+    <ellipse cx="10.8" cy="22.4" rx="4.0" ry="2.8" fill="url(#hm-cheek)" />
+    <ellipse cx="34.0" cy="22.4" rx="4.0" ry="2.8" fill="url(#hm-cheek)" />
+  </g>
+  <!-- eyes -->
+  <g>
+    <ellipse cx="15.4" cy="16.32" rx="2.62" ry="2.94" fill="#FFE736" fill-opacity="0.88" />
+    <ellipse cx="15.4" cy="15.8" rx="2.55" ry="3.0" fill="url(#hm-eye)" />
+    <ellipse cx="29.4" cy="16.32" rx="2.62" ry="2.94" fill="#FFE736" fill-opacity="0.88" />
+    <ellipse cx="29.4" cy="15.8" rx="2.55" ry="3.0" fill="url(#hm-eye)" />
+  </g>
+  <!-- mouth -->
+  <g>
+    <path d="M11.6 20.9 C15.2 22.1 29.6 22.1 33.2 20.9 C32.3 27.6 27.9 30.85 22.4 30.85 C16.9 30.85 12.5 27.6 11.6 20.9 Z" fill="#F3C235" fill-opacity="0.90" />
+    <path d="M11.8 20.3 C15.4 21.55 29.4 21.55 33.0 20.3 C33.3 20.2 33.55 20.55 33.4 21.0 C32.2 27.1 27.8 30.25 22.4 30.25 C17.0 30.25 12.6 27.1 11.4 21.0 C11.25 20.55 11.5 20.2 11.8 20.3 Z" fill="#612D03" />
+    <path d="M12.25 20.95 C15.7 22.1 29.1 22.1 32.55 20.95 C31.55 26.4 27.3 29.65 22.4 29.65 C17.5 29.65 13.25 26.4 12.25 20.95 Z" fill="url(#hm-cavity)" />
+    <path d="M12.3 20.98 C15.7 22.12 29.1 22.12 32.5 20.98 C32.35 22.1 32.1 23.15 31.75 24.1 C28.1 25.35 16.7 25.35 13.05 24.1 C12.7 23.15 12.45 22.1 12.3 20.98 Z" fill="url(#hm-teeth)" />
+    <path d="M12.3 20.98 C15.7 22.12 29.1 22.12 32.5 20.98 C29.1 23.15 15.7 23.15 12.3 20.98 Z" fill="url(#hm-lip-top-shadow)" />
+  </g>
+  <!-- chain shadow -->
+  <g>
+    <path d="M5.4 31.6 Q18.7 43.2 32.0 34.1 L32.0 37.0 Q18.7 46.8 5.4 34.4 Z" fill="#8C5A00" fill-opacity="0.06" />
+    <path d="M5.7 32.2 Q18.7 43.8 31.7 34.7 L31.7 36.4 Q18.7 45.7 5.7 33.9 Z" fill="#8C5A00" fill-opacity="0.11" />
+  </g>
+  <!-- chain -->
+  <g>
+    <use href="#hm-link" transform="translate(31.42, 34.36) rotate(-33.5)" />
+    <use href="#hm-link" transform="translate(28.94, 35.81) rotate(-27.1)" />
+    <use href="#hm-link" transform="translate(26.32, 36.95) rotate(-19.6)" />
+    <use href="#hm-link" transform="translate(23.58, 37.70) rotate(-10.8)" />
+    <use href="#hm-link" transform="translate(20.78, 38.00) rotate(-1.3)" />
+    <use href="#hm-link" transform="translate(18.00, 37.83) rotate(8.2)" />
+    <use href="#hm-link" transform="translate(15.32, 37.23) rotate(17.0)" />
+    <use href="#hm-link" transform="translate(12.78, 36.26) rotate(24.6)" />
+    <use href="#hm-link" transform="translate(10.38, 34.99) rotate(31.0)" />
+    <use href="#hm-link" transform="translate(8.12, 33.48) rotate(36.4)" />
+    <use href="#hm-link" transform="translate(6.00, 31.78) rotate(40.8)" />
+  </g>
+  <!-- sparkles -->
+  <g>
+    <circle cx="15.1" cy="36.6" r="1.25" fill="url(#hm-sparkle-halo)" />
+    <path d="M15.1 35.55 Q15.22 36.48 16.15 36.6 Q15.22 36.72 15.1 37.65 Q14.98 36.72 14.05 36.6 Q14.98 36.48 15.1 35.55 Z" fill="#FCFBFB" />
+    <circle cx="22.9" cy="37.3" r="1.15" fill="url(#hm-sparkle-halo)" />
+    <path d="M22.9 36.35 Q23.01 37.19 23.85 37.3 Q23.01 37.41 22.9 38.25 Q22.79 37.41 21.95 37.3 Q22.79 37.19 22.9 36.35 Z" fill="#FCFBFB" />
+  </g>
+  <!-- fist base -->
+  <g transform="translate(28.6, 29.0)">
+    <ellipse cx="5.6" cy="7.6" rx="7.2" ry="6.8" fill="url(#hm-fist-drop)" />
+    <rect x="1.5" y="5.6" width="13.8" height="9.6" rx="4.7" fill="url(#hm-palm)" />
+    <rect x="1.1" y="1.4" width="3.55" height="8.2" rx="1.77" fill="url(#hm-finger)" />
+    <rect x="4.55" y="0.5" width="3.65" height="8.9" rx="1.82" fill="url(#hm-finger)" />
+    <rect x="8.1" y="0.7" width="3.6" height="8.7" rx="1.8" fill="url(#hm-finger)" />
+    <rect x="11.6" y="1.9" width="3.35" height="7.5" rx="1.67" fill="url(#hm-finger)" />
+    <rect x="0.8" y="8.0" width="9.6" height="4.3" rx="2.15" transform="rotate(-7 5.6 10.15)" fill="url(#hm-thumb)" />
+  </g>
+  <!-- finger shading -->
+  <g transform="translate(28.6, 29.0)">
+    <rect x="1.5" y="5.6" width="13.8" height="9.6" rx="4.7" fill="url(#hm-palm-shade)" />
+    <rect x="1.1" y="1.4" width="3.55" height="8.2" rx="1.77" fill="url(#hm-finger-cyl)" />
+    <rect x="4.55" y="0.5" width="3.65" height="8.9" rx="1.82" fill="url(#hm-finger-cyl)" />
+    <rect x="8.1" y="0.7" width="3.6" height="8.7" rx="1.8" fill="url(#hm-finger-cyl)" />
+    <rect x="11.6" y="1.9" width="3.35" height="7.5" rx="1.67" fill="url(#hm-finger-cyl)" />
+    <rect x="4.15" y="1.5" width="0.9" height="7.0" rx="0.45" fill="url(#hm-crevice)" />
+    <rect x="7.7" y="1.0" width="0.9" height="7.5" rx="0.45" fill="url(#hm-crevice)" />
+    <rect x="11.2" y="1.8" width="0.9" height="6.8" rx="0.45" fill="url(#hm-crevice)" />
+    <ellipse cx="2.85" cy="2.35" rx="0.95" ry="0.58" fill="#FFF890" fill-opacity="0.54" />
+    <ellipse cx="6.35" cy="1.45" rx="1.0" ry="0.6" fill="#FFF890" fill-opacity="0.54" />
+    <ellipse cx="9.9" cy="1.65" rx="0.98" ry="0.58" fill="#FFF890" fill-opacity="0.54" />
+    <ellipse cx="13.25" cy="2.8" rx="0.88" ry="0.54" fill="#FFF890" fill-opacity="0.54" />
+    <path d="M1.4 11.9 Q5.8 12.6 10.1 11.4 L9.9 12.5 Q5.6 13.5 1.5 12.7 Z" fill="#8C4800" fill-opacity="0.24" />
+    <ellipse cx="5.2" cy="8.9" rx="3.4" ry="0.6" transform="rotate(-7 5.6 10.15)" fill="#FFF890" fill-opacity="0.44" />
+  </g>
+  <!-- rings -->
+  <g transform="translate(28.6, 29.0)">
+    <!-- Index ring (flat straight-walled band, h=1.95, y=4.05..6.00) -->
+    <path d="M0.76 6.12 Q2.87 6.46 4.98 6.12 Q2.87 6.68 0.76 6.12 Z" fill="#8C4A00" fill-opacity="0.25" />
+    <path d="M1.10 3.99 Q2.87 4.29 4.65 3.99 L4.65 4.13 Q2.87 4.43 1.10 4.13 Z" fill="#5C2E00" fill-opacity="0.32" />
+    <path d="M1.10 5.96 Q2.87 6.26 4.65 5.96 L4.65 6.10 Q2.87 6.40 1.10 6.10 Z" fill="#5C2E00" fill-opacity="0.32" />
+    <path d="M0.76 4.05 Q2.87 4.39 4.98 4.05 L4.98 6.00 Q2.87 6.34 0.76 6.00 Z" fill="url(#hm-ring-face-v)" />
+    <path d="M0.76 4.05 Q2.87 4.39 4.98 4.05 L4.98 6.00 Q2.87 6.34 0.76 6.00 Z" fill="url(#hm-ring-wrap-h)" />
+    <path d="M0.76 5.66 Q2.87 6.00 4.98 5.66 L4.98 5.92 Q2.87 6.26 0.76 5.92 Z" fill="url(#hm-ring-wall-v)" />
+    <path d="M1.28 5.78 L1.82 5.82 L1.82 5.87 L1.28 5.83 Z M2.46 5.87 L3.08 5.88 L3.08 5.93 L2.46 5.92 Z" fill="#29231D" fill-opacity="0.22" />
+    <path d="M3.44 5.82 L4.02 5.77 L4.02 5.82 L3.44 5.87 Z" fill="#93887C" fill-opacity="0.18" />
+    <path d="M0.94 5.89 Q2.87 6.23 4.80 5.89 L4.80 5.92 Q2.87 6.26 0.94 5.92 Z" fill="#29231D" />
+    <path d="M0.94 5.91 Q2.87 6.25 4.80 5.91 L4.80 6.00 Q2.87 6.34 0.94 6.00 Z" fill="url(#hm-ring-bore-h)" />
+    <g clip-path="url(#hm-clip-ring-index)">
+      <path d="M1.12 4.54 L2.18 4.65 L2.18 4.70 L1.12 4.59 Z" fill="#29231D" fill-opacity="0.10" />
+      <path d="M2.62 5.38 L3.94 5.26 L3.94 5.31 L2.62 5.43 Z" fill="#FDFBF8" fill-opacity="0.10" />
+      <path d="M1.46 5.44 L2.34 5.51 L2.34 5.56 L1.46 5.49 Z" fill="#29231D" fill-opacity="0.10" />
+    </g>
+
+    <!-- Ring finger band (flat straight-walled band, h=2.00, y=4.22..6.22; little finger bandless) -->
+    <path d="M7.76 6.34 Q9.90 6.68 12.04 6.34 Q9.90 6.90 7.76 6.34 Z" fill="#8C4A00" fill-opacity="0.25" />
+    <path d="M8.10 4.16 Q9.90 4.46 11.70 4.16 L11.70 4.30 Q9.90 4.60 8.10 4.30 Z" fill="#5C2E00" fill-opacity="0.32" />
+    <path d="M8.10 6.18 Q9.90 6.48 11.70 6.18 L11.70 6.32 Q9.90 6.62 8.10 6.32 Z" fill="#5C2E00" fill-opacity="0.32" />
+    <path d="M7.76 4.22 Q9.90 4.56 12.04 4.22 L12.04 6.22 Q9.90 6.56 7.76 6.22 Z" fill="url(#hm-ring-face-v)" />
+    <path d="M7.76 4.22 Q9.90 4.56 12.04 4.22 L12.04 6.22 Q9.90 6.56 7.76 6.22 Z" fill="url(#hm-ring-wrap-h)" />
+    <path d="M7.76 5.86 Q9.90 6.20 12.04 5.86 L12.04 6.14 Q9.90 6.48 7.76 6.14 Z" fill="url(#hm-ring-wall-v)" />
+    <path d="M8.56 5.99 L9.14 6.04 L9.14 6.09 L8.56 6.04 Z M9.68 6.09 L10.34 6.08 L10.34 6.13 L9.68 6.14 Z" fill="#29231D" fill-opacity="0.22" />
+    <path d="M10.74 6.02 L11.34 5.96 L11.34 6.01 L10.74 6.07 Z" fill="#93887C" fill-opacity="0.18" />
+    <path d="M7.94 6.11 Q9.90 6.45 11.86 6.11 L11.86 6.14 Q9.90 6.48 7.94 6.14 Z" fill="#29231D" />
+    <path d="M7.94 6.13 Q9.90 6.47 11.86 6.13 L11.86 6.22 Q9.90 6.56 7.94 6.22 Z" fill="url(#hm-ring-bore-h)" />
+    <g clip-path="url(#hm-clip-ring-ring)">
+      <path d="M8.58 4.74 L9.58 4.84 L9.58 4.89 L8.58 4.79 Z" fill="#29231D" fill-opacity="0.10" />
+      <path d="M10.12 5.56 L11.34 5.44 L11.34 5.49 L10.12 5.61 Z" fill="#FDFBF8" fill-opacity="0.10" />
+      <path d="M8.84 5.64 L9.66 5.71 L9.66 5.76 L8.84 5.69 Z" fill="#29231D" fill-opacity="0.10" />
+    </g>
+
+    <!-- Middle shank (h=2.20, y=3.26..5.46) with overhanging signet contact -->
+    <path d="M4.21 5.58 Q6.375 5.94 8.54 5.58 Q6.375 6.18 4.21 5.58 Z" fill="#8C4A00" fill-opacity="0.27" />
+    <path d="M4.55 3.20 Q6.375 3.50 8.20 3.20 L8.20 3.34 Q6.375 3.64 4.55 3.34 Z" fill="#5C2E00" fill-opacity="0.34" />
+    <path d="M4.55 5.42 Q6.375 5.72 8.20 5.42 L8.20 5.56 Q6.375 5.86 4.55 5.56 Z" fill="#5C2E00" fill-opacity="0.34" />
+    <path d="M4.10 4.02 L4.28 4.02 L4.28 5.56 L4.10 5.52 Z M8.47 4.18 L8.65 4.18 L8.65 5.52 L8.47 5.56 Z" fill="#130D08" fill-opacity="0.24" />
+    <path d="M4.21 3.26 Q6.375 3.62 8.54 3.26 L8.54 5.46 Q6.375 5.82 4.21 5.46 Z" fill="url(#hm-ring-face-v)" />
+    <path d="M4.21 3.26 Q6.375 3.62 8.54 3.26 L8.54 5.46 Q6.375 5.82 4.21 5.46 Z" fill="url(#hm-ring-wrap-h)" />
+    <path d="M4.21 5.10 Q6.375 5.46 8.54 5.10 L8.54 5.38 Q6.375 5.74 4.21 5.38 Z" fill="url(#hm-ring-wall-v)" />
+    <path d="M4.38 5.35 Q6.375 5.71 8.37 5.35 L8.37 5.38 Q6.375 5.74 4.38 5.38 Z" fill="#29231D" />
+    <path d="M4.38 5.37 Q6.375 5.73 8.37 5.37 L8.37 5.46 Q6.375 5.82 4.38 5.46 Z" fill="url(#hm-ring-bore-h)" />
+    <g clip-path="url(#hm-clip-ring-middle)">
+      <path d="M4.32 3.84 L4.96 3.92 L4.96 3.97 L4.32 3.89 Z" fill="#29231D" fill-opacity="0.10" />
+      <path d="M7.78 4.74 L8.44 4.66 L8.44 4.71 L7.78 4.79 Z" fill="#FDFBF8" fill-opacity="0.10" />
+    </g>
+
+    <!-- Thumb band (flat straight-walled band, w=2.00, x=4.80..6.80) -->
+    <g transform="rotate(-7 5.6 10.15)">
+      <path d="M6.88 7.78 Q7.22 10.15 6.88 12.74 Q7.46 10.15 6.88 7.78 Z" fill="#8C4A00" fill-opacity="0.24" />
+      <path d="M4.74 8.00 Q5.02 10.15 4.74 12.30 L4.88 12.30 Q5.16 10.15 4.88 8.00 Z" fill="#5C2E00" fill-opacity="0.30" />
+      <path d="M6.74 8.00 Q7.02 10.15 6.74 12.30 L6.88 12.30 Q7.16 10.15 6.88 8.00 Z" fill="#5C2E00" fill-opacity="0.30" />
+      <path d="M4.80 7.66 L6.80 7.66 Q7.12 10.15 6.80 12.64 L4.80 12.64 Q5.12 10.15 4.80 7.66 Z" fill="url(#hm-ring-face-h)" />
+      <path d="M4.80 7.66 L6.80 7.66 Q7.12 10.15 6.80 12.64 L4.80 12.64 Q5.12 10.15 4.80 7.66 Z" fill="url(#hm-ring-wrap-v)" />
+      <path d="M6.44 7.66 L6.72 7.66 Q7.04 10.15 6.72 12.64 L6.44 12.64 Q6.76 10.15 6.44 7.66 Z" fill="url(#hm-ring-wall-h)" />
+      <path d="M6.56 8.64 L6.61 8.64 L6.66 9.28 L6.61 9.28 Z M6.60 10.74 L6.65 10.74 L6.61 11.38 L6.56 11.38 Z" fill="#29231D" fill-opacity="0.22" />
+      <path d="M6.57 9.68 L6.62 9.68 L6.63 10.30 L6.58 10.30 Z" fill="#93887C" fill-opacity="0.18" />
+      <path d="M6.69 7.84 L6.72 7.84 Q7.04 10.15 6.72 12.46 L6.69 12.46 Q7.01 10.15 6.69 7.84 Z" fill="#29231D" />
+      <path d="M6.71 7.84 L6.80 7.84 Q7.12 10.15 6.80 12.46 L6.71 12.46 Q7.03 10.15 6.71 7.84 Z" fill="url(#hm-ring-bore-v)" />
+      <g clip-path="url(#hm-clip-ring-thumb)">
+        <path d="M5.28 8.36 L5.33 8.36 L5.42 9.32 L5.37 9.32 Z" fill="#29231D" fill-opacity="0.10" />
+        <path d="M6.14 10.76 L6.19 10.76 L6.09 11.78 L6.04 11.78 Z" fill="#FDFBF8" fill-opacity="0.10" />
+        <path d="M5.44 10.88 L5.49 10.88 L5.55 11.68 L5.50 11.68 Z" fill="#29231D" fill-opacity="0.10" />
+      </g>
+    </g>
+  </g>
+  <!-- ring engraving -->
+  <g transform="translate(28.6, 29.0)">
+    <use href="#hm-ring-cross" transform="translate(2.87, 5.04)" />
+    <path d="M1.52 4.78 L1.64 4.96 L1.52 5.14 L1.40 4.96 Z M4.06 4.76 L4.18 4.94 L4.06 5.12 L3.94 4.94 Z" fill="#130D08" />
+    <use href="#hm-ring-cross" transform="translate(9.90, 5.20)" />
+    <path d="M8.72 4.92 L8.84 5.10 L8.72 5.28 L8.60 5.10 Z M11.12 4.92 L11.24 5.10 L11.12 5.28 L11.00 5.10 Z" fill="#130D08" />
+    <use href="#hm-ring-signet" transform="translate(6.375, 4.54)" />
+    <g transform="rotate(-7 5.6 10.15)">
+      <use href="#hm-ring-cross" transform="translate(5.74, 10.15)" />
+      <path d="M5.56 8.72 L5.74 8.60 L5.92 8.72 L5.74 8.84 Z M5.56 11.58 L5.74 11.46 L5.92 11.58 L5.74 11.70 Z" fill="#130D08" />
+    </g>
+  </g>
+  <!-- ring speculars -->
+  <g transform="translate(28.6, 29.0)">
+    <path d="M0.92 4.07 Q2.58 4.35 4.15 4.16 L4.15 4.23 Q2.58 4.42 0.92 4.14 Z" fill="#FDFBF8" fill-opacity="0.88" />
+    <path d="M0.92 5.63 Q2.58 5.91 4.15 5.72 L4.15 5.78 Q2.58 5.97 0.92 5.69 Z" fill="#FDFBF8" fill-opacity="0.86" />
+    <path d="M1.36 5.99 Q2.87 6.23 4.15 6.08 L4.15 6.13 Q2.87 6.28 1.36 6.04 Z" fill="#FDFBF8" fill-opacity="0.88" />
+    <circle cx="2.82" cy="4.99" r="0.055" fill="#FDFBF8" />
+    <path d="M8.60 4.33 Q10.16 4.55 11.88 4.24 L11.88 4.31 Q10.16 4.62 8.60 4.40 Z" fill="#FDFBF8" fill-opacity="0.88" />
+    <path d="M8.60 5.93 Q10.16 6.15 11.88 5.84 L11.88 5.90 Q10.16 6.21 8.60 5.99 Z" fill="#FDFBF8" fill-opacity="0.86" />
+    <path d="M8.60 6.22 Q9.90 6.45 11.42 6.20 L11.42 6.25 Q9.90 6.50 8.60 6.27 Z" fill="#FDFBF8" fill-opacity="0.88" />
+    <circle cx="9.85" cy="5.15" r="0.055" fill="#FDFBF8" />
+    <path d="M4.34 3.28 L4.92 3.37 L4.92 3.44 L4.34 3.35 Z M7.83 3.37 L8.41 3.28 L8.41 3.35 L7.83 3.44 Z" fill="#FDFBF8" fill-opacity="0.84" />
+    <path d="M4.34 5.08 L4.92 5.17 L4.92 5.23 L4.34 5.14 Z M7.83 5.17 L8.41 5.08 L8.41 5.14 L7.83 5.23 Z" fill="#FDFBF8" fill-opacity="0.84" />
+    <path d="M5.06 3.20 L7.66 3.20 L7.66 3.28 L5.06 3.28 Z" fill="#FDFBF8" fill-opacity="0.92" />
+    <path d="M4.93 3.72 L5.00 3.72 L5.00 5.28 L4.93 5.28 Z" fill="#FDFBF8" fill-opacity="0.72" />
+    <circle cx="6.31" cy="4.47" r="0.075" fill="#FDFBF8" />
+    <g transform="rotate(-7 5.6 10.15)">
+      <path d="M4.84 7.92 L4.91 7.92 Q5.18 10.15 4.91 12.38 L4.84 12.38 Q5.11 10.15 4.84 7.92 Z" fill="#FDFBF8" fill-opacity="0.86" />
+      <path d="M6.40 7.90 L6.46 7.90 Q6.76 10.15 6.46 12.40 L6.40 12.40 Q6.70 10.15 6.40 7.90 Z" fill="#FDFBF8" fill-opacity="0.86" />
+      <path d="M6.73 8.42 L6.78 8.42 Q7.08 10.15 6.78 11.88 L6.73 11.88 Q7.03 10.15 6.73 8.42 Z" fill="#FDFBF8" fill-opacity="0.90" />
+      <circle cx="5.69" cy="10.10" r="0.055" fill="#FDFBF8" />
+    </g>
   </g>
 </svg>

@@ -4,16 +4,17 @@ use std::collections::{BTreeMap, HashMap};
 
 use homies_hermes::{
     ConduitLink, FleetRegistry, GatewayModelProvider, GroupsStateResult, ProfileInfo, Room,
-    RoomApprovalItem, RoomCopy, RoomDraft, RoomInvite, SessionListRow, SubagentInfo,
+    RoomApprovalItem, RoomCopy, RoomDraft, RoomInvite, RuntimeDescription, SessionListRow,
+    SubagentInfo,
 };
 
+use crate::direct_waiting::collect_direct_waiting;
 use crate::dto_views::{
     AppStateSnapshot, ConversationKind, FleetHealth, GatewayView, GroupCreationProgress,
     ToolEventView, UnifiedConversationSummary, UnifiedMessage, WaitingItemView,
 };
 use crate::room_aggregator::{aggregate_rooms, GatewayRawSnapshot, UnifiedRoomState};
-use crate::room_waiting::collect_direct_waiting;
-pub(crate) use crate::state_views::{build_gateway_view, parse_history_row};
+pub(crate) use crate::state_views::build_gateway_view;
 use crate::store::ConversationPref;
 
 #[derive(Debug, Clone)]
@@ -36,6 +37,52 @@ pub struct DirectChatRecord {
     pub streaming_thinking: String,
     pub streaming_text: String,
     pub tool_events: Vec<ToolEventView>,
+    /// Raw server rows already paged in from the transcript tail (offset for older pages).
+    pub history_offset: u32,
+    /// The I/O alias changed; the next refresh must resume the session through it.
+    pub needs_resubscribe: bool,
+    /// The run whose live stream this chat follows, when the gateway names one.
+    pub run_id: Option<String>,
+    /// The last run this chat already sealed; late deltas for it are ignored.
+    pub last_completed_run: Option<String>,
+}
+
+impl DirectChatRecord {
+    pub fn new(conversation_id: &str, gateway_id: &str, session_id: &str, title: &str) -> Self {
+        Self {
+            conversation_id: conversation_id.to_string(),
+            gateway_id: gateway_id.to_string(),
+            session_id: session_id.to_string(),
+            runtime_session_id: None,
+            title: title.to_string(),
+            profile: None,
+            model: None,
+            provider: None,
+            reasoning_effort: None,
+            running: false,
+            updated_at: 0,
+            last_preview: None,
+            messages: Vec::new(),
+            has_more: false,
+            execution_generation: 0,
+            streaming_thinking: String::new(),
+            streaming_text: String::new(),
+            tool_events: Vec::new(),
+            history_offset: 0,
+            needs_resubscribe: false,
+            run_id: None,
+            last_completed_run: None,
+        }
+    }
+
+    /// A delta may only move a turn that is still open; one for a run this chat
+    /// already sealed is late (or a replay) and must not revive the indicator.
+    pub fn accepts_live_run(&self, run_id: Option<&str>) -> bool {
+        if let (Some(run), Some(done)) = (run_id, self.last_completed_run.as_deref()) {
+            return run != done;
+        }
+        self.running
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -43,6 +90,17 @@ pub struct GatewayRuntimeState {
     pub endpoint_id: String,
     pub connected: bool,
     pub connecting: bool,
+    /// Hermes backend identity from `runtime.describe`; `None` until a live describe succeeds.
+    pub instance_id: Option<String>,
+    /// Last identity this endpoint reported, retained while the endpoint is offline so aliases
+    /// (`localhost` and a remote Conduit URL) still collapse to one Hermes across restarts.
+    pub last_known_instance_id: Option<String>,
+    pub profile_id: Option<String>,
+    pub authority_epoch: Option<i64>,
+    /// The connection is the session authority (canonical writer for prompt/config calls).
+    pub session_authority: bool,
+    /// The endpoint is on this machine, so it can read files from the local media cache.
+    pub loopback: bool,
     pub server_version: Option<String>,
     pub authenticated_user: Option<String>,
     pub authority_gateway_id: Option<String>,
@@ -70,11 +128,25 @@ pub struct GatewayRuntimeState {
     pub last_error: Option<String>,
 }
 
+impl GatewayRuntimeState {
+    /// Record the backend identity a gateway reported through `runtime.describe`.
+    pub fn apply_runtime_description(&mut self, desc: &RuntimeDescription) {
+        if let Some(instance) = desc.instance() {
+            self.instance_id = Some(instance.to_string());
+            self.last_known_instance_id = Some(instance.to_string());
+            self.profile_id = desc.profile().map(str::to_string);
+            self.authority_epoch = Some(desc.authority_epoch);
+        }
+    }
+}
+
 pub struct AppState {
     pub locked: bool,
     pub salvaged_from_corruption: bool,
     pub gateways: BTreeMap<String, GatewayRuntimeState>,
     pub direct_chats: HashMap<String, DirectChatRecord>,
+    /// Alias-keyed conversation ids (`dm:{alias}:{sid}`) mapped to their canonical id.
+    pub direct_aliases: HashMap<String, String>,
     pub rooms: Vec<UnifiedRoomState>,
     pub room_messages: HashMap<String, Vec<UnifiedMessage>>,
     pub room_cursors: HashMap<String, i64>,
@@ -92,6 +164,7 @@ impl AppState {
             salvaged_from_corruption,
             gateways: BTreeMap::new(),
             direct_chats: HashMap::new(),
+            direct_aliases: HashMap::new(),
             rooms: Vec::new(),
             room_messages: HashMap::new(),
             room_cursors: HashMap::new(),
@@ -135,6 +208,11 @@ impl AppState {
                 if let Some(wr) = &gw.waiting_raw {
                     collect_direct_waiting(ep, wr, &mut room_waiting);
                 }
+            }
+        }
+        for item in &mut room_waiting {
+            if let Some(cid) = item.conversation_id.take() {
+                item.conversation_id = Some(self.resolve_direct_id(&cid));
             }
         }
         self.waiting_items = room_waiting;

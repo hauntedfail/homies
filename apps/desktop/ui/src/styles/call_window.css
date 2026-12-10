@@ -1,0 +1,42 @@
+.call-window-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 54px 18px 20px;
+  background:
+    radial-gradient(120% 80% at 18% 0%, var(--accent-wash), transparent 56%),
+    var(--bg-window);
+  color: var(--text-primary);
+  overflow-y: auto;
+}
+
+.call-window-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.call-window-kicker {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.call-window-header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.call-window-shell .call-hud {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  min-height: 520px;
+  flex: 1;
+  border-radius: 24px;
+}

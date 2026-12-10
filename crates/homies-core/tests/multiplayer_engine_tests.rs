@@ -477,6 +477,7 @@ async fn engine_orchestrates_cross_gateway_group_and_sends_message() {
             thread_id: None,
             model: None,
             reasoning_effort: None,
+            attachments: Vec::new(),
         })
         .await
         .unwrap();
@@ -487,8 +488,10 @@ async fn engine_orchestrates_cross_gateway_group_and_sends_message() {
         thread_id: None,
         model: Some("group/makima".into()),
         reasoning_effort: Some("high".into()),
+        attachments: Vec::new(),
     })
     .unwrap();
+    assert!(serialized.get("attachments").is_none());
     assert_eq!(serialized["model"], "group/makima");
     assert_eq!(serialized["reasoning_effort"], "high");
 

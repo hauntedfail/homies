@@ -12,7 +12,47 @@ pub(crate) fn norm_opt(opt: Option<&str>) -> Option<String> {
         .map(str::to_string)
 }
 
+/// Persona fields of one `UpdateProfilePersona` command.
+pub(crate) struct PersonaEdit {
+    pub display_name: Option<String>,
+    pub description: Option<String>,
+    pub soul: Option<String>,
+    pub title: Option<String>,
+    pub avatar_data_url: Option<String>,
+    pub clear_avatar: bool,
+}
+
 impl HomiesEngine {
+    pub(crate) async fn update_profile_persona(
+        &self,
+        gateway_id: &str,
+        profile: &str,
+        edit: PersonaEdit,
+    ) -> CoreResult<()> {
+        let ws = self.clone_ws(gateway_id).await?;
+        let edit_avatar = edit.clear_avatar || edit.avatar_data_url.is_some();
+        if edit_avatar {
+            ws.profiles_set_asset(profile, edit.avatar_data_url.as_deref(), edit.clear_avatar)
+                .await?;
+        }
+        let configured = ws
+            .profiles_configure(
+                profile,
+                edit.display_name.as_deref(),
+                edit.description.as_deref(),
+                edit.soul.as_deref(),
+                edit.title.as_deref(),
+            )
+            .await;
+        if edit_avatar && configured.is_err() {
+            // The gateway already applied the avatar even if it rejected the persona edit.
+            self.sync_one_gateway(gateway_id).await?;
+            self.emit_state().await;
+        }
+        configured?;
+        self.sync_one_gateway(gateway_id).await
+    }
+
     pub(crate) async fn handle_set_passcode(&self, passcode: &str) -> CoreResult<()> {
         let wrap = wrap_master_key(&self.master_key, passcode)?;
         self.store
@@ -52,29 +92,21 @@ impl HomiesEngine {
             ));
         }
 
-        let (gw_id, stored_sid, existing_runtime_sid, profile) = {
-            let st = self.state.read().await;
-            let chat = st.direct_chats.get(conversation_id).ok_or_else(|| {
-                CoreError::NotFound(format!("chat '{conversation_id}' not found"))
-            })?;
-            (
-                chat.gateway_id.clone(),
-                chat.session_id.clone(),
-                chat.runtime_session_id.clone(),
-                chat.profile.clone(),
-            )
-        };
-
-        let ws = self.clone_ws(&gw_id).await?;
-        let target_sid = if let Some(rt) = existing_runtime_sid {
+        let target = self.direct_target(conversation_id).await?;
+        let conversation_id = target.conversation_id.as_str();
+        let profile = target.profile.clone();
+        let ws = self.clone_ws(&target.gateway_id).await?;
+        let target_sid = if let Some(rt) = target.runtime_session_id.clone() {
             rt
         } else {
-            let snap = ws.session_resume(&stored_sid, profile.as_deref()).await?;
+            let snap = ws
+                .session_resume(&target.session_id, profile.as_deref())
+                .await?;
             let live = snap
                 .get("session_id")
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
-                .unwrap_or(&stored_sid)
+                .unwrap_or(&target.session_id)
                 .to_string();
             if let Some(chat) = self
                 .state
@@ -84,6 +116,7 @@ impl HomiesEngine {
                 .get_mut(conversation_id)
             {
                 chat.runtime_session_id = Some(live.clone());
+                chat.needs_resubscribe = false;
             }
             live
         };

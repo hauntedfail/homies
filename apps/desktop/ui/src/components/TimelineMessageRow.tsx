@@ -72,6 +72,7 @@ export function TimelineMessageRow({
           open={reasoningOpen}
           onToggle={() => onToggleReasoning(message.id)}
           senderName={isGroup ? message.sender_name : undefined}
+          timestamp={message.timestamp}
         />
       </div>
     );
@@ -97,6 +98,7 @@ export function TimelineMessageRow({
             key={tool.call_id || `${message.id}-${idx}`}
             tool={tool}
             islandId={`tool-${message.id}-${tool.call_id || idx}`}
+            timestamp={message.timestamp}
           />
         ))}
       </div>
@@ -117,6 +119,7 @@ export function TimelineMessageRow({
           open={reasoningOpen}
           onToggle={() => onToggleReasoning(message.id)}
           senderName={isGroup ? message.sender_name : undefined}
+          timestamp={message.timestamp}
         />
       )}
 
@@ -126,6 +129,7 @@ export function TimelineMessageRow({
             key={tool.call_id || `${message.id}-t-${idx}`}
             tool={tool}
             islandId={`tool-${message.id}-${tool.call_id || idx}`}
+            timestamp={message.timestamp}
           />
         ))}
 

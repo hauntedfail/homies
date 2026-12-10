@@ -11,8 +11,10 @@ pub mod groups_rpc;
 pub mod groups_types;
 mod io_loop;
 mod profiles_rpc;
+pub mod prompt_rpc;
 pub mod protocol;
 pub mod registry;
+pub mod runtime_rpc;
 pub mod session_rpc;
 pub mod ticket;
 
@@ -35,6 +37,10 @@ pub use groups_types::{
     GroupsStateResult, PeerRouteStatus, Room, RoomActor, RoomAuthority, RoomDriverStatus,
     RoomEvent, RoomMember, RoomMemberActivity, RoomMemberInput,
 };
+pub use prompt_rpc::{
+    build_prompt_submit_params, PromptAdmission, PromptAttachment, PromptSubmitRequest,
+    TurnReceipt, DESKTOP_SURFACE,
+};
 pub use protocol::{
     parse_ndjson_frames, parse_ndjson_line, IncomingFrame, RpcErrorObject, RpcId, RpcNotification,
     RpcRequest, RpcResponse, GATEWAY_SUBPROTOCOL, GATEWAY_TICKET_SUBPROTOCOL_PREFIX,
@@ -43,6 +49,7 @@ pub use protocol::{
 pub use registry::{
     parse_conduit_connect_uri, AgentEndpoint, FleetRegistry, GatewayAuthMode, ParsedConduitUri,
 };
+pub use runtime_rpc::RuntimeDescription;
 pub use session_rpc::{GatewayModelOptions, GatewayModelProvider, ModelCapability, SessionListRow};
 pub use ticket::{
     build_cookie_http_client, build_http_client, ensure_rustls_provider, mint_gateway_ticket,

@@ -6,6 +6,9 @@ import type {
   GroupCreationProgress,
   GroupMemberSpec,
 } from "../types/core";
+import { resolveProfileAvatar } from "../utils/avatars";
+import { dedupeGateways } from "../utils/gateways";
+import { Avatar } from "./Avatar";
 import { IconClose } from "./Icons";
 
 interface NewGroupModalProps {
@@ -18,7 +21,7 @@ interface NewGroupModalProps {
 
 function candidateBots(gateways: GatewayView[]): GroupMemberSpec[] {
   const out: GroupMemberSpec[] = [];
-  for (const gw of gateways) {
+  for (const gw of dedupeGateways(gateways)) {
     if (!gw.connected) continue;
     const profiles =
       gw.profiles.length > 0
@@ -57,7 +60,7 @@ export function NewGroupModal({
   if (!open) return null;
 
   const bots = candidateBots(gateways);
-  const connected = gateways.filter((g) => g.connected);
+  const connected = dedupeGateways(gateways).filter((g) => g.connected);
   const effectiveHost = hostGatewayId || connected[0]?.gateway_id || "";
 
   const toggleBot = (key: string) => {
@@ -71,19 +74,21 @@ export function NewGroupModal({
     const chosen = bots.filter((b) =>
       selectedKeys.includes(`${b.gateway_id}:${b.profile}`),
     );
-    if (!name.trim()) {
-      setError("Group name is required.");
-      return;
-    }
     if (chosen.length < 2 || chosen.length > 6) {
       setError("Select between 2 and 6 bots.");
       return;
     }
+    const groupName =
+      name.trim() ||
+      chosen
+        .map((b) => b.display_name)
+        .join(" · ")
+        .slice(0, 64);
     setError(null);
     await onDispatch({
       command: "create_group",
-      name: name.trim(),
-      host_gateway_id: effectiveHost || chosen[0].gateway_id,
+      name: groupName || "New Group",
+      host_gateway_id: hostGatewayId || chosen[0].gateway_id,
       members: chosen,
       mark_own_fleet: markOwnFleet,
     });
@@ -137,26 +142,34 @@ export function NewGroupModal({
           <input
             aria-label="Group Name"
             className="input"
-            placeholder="Group Name (e.g. Ops Council)"
+            placeholder="Group name (optional — generated from members)"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
 
           <div className="row-between">
             <span className="meta-text">Host Gateway</span>
-            <select
-              aria-label="Host Gateway"
-              className="select"
-              style={{ width: "60%" }}
-              value={effectiveHost}
-              onChange={(e) => setHostGatewayId(e.target.value)}
-            >
-              {connected.map((g) => (
-                <option key={g.gateway_id} value={g.gateway_id}>
-                  {g.display_name}
-                </option>
-              ))}
-            </select>
+            <div className="row" style={{ gap: 6, minWidth: 0, width: "60%" }}>
+              <Avatar
+                src={resolveProfileAvatar(gateways, effectiveHost, "default")}
+                name={connected.find((g) => g.gateway_id === effectiveHost)?.display_name ?? "Gateway"}
+                seed={effectiveHost || "gateway"}
+                size="xs"
+              />
+              <select
+                aria-label="Host Gateway"
+                className="select"
+                style={{ flex: 1, minWidth: 0 }}
+                value={effectiveHost}
+                onChange={(e) => setHostGatewayId(e.target.value)}
+              >
+                {connected.map((g) => (
+                  <option key={g.gateway_id} value={g.gateway_id}>
+                    {g.display_name}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="stack" style={{ maxHeight: 240, overflowY: "auto" }}>
@@ -171,6 +184,12 @@ export function NewGroupModal({
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleBot(key)}
+                      />
+                      <Avatar
+                        src={resolveProfileAvatar(gateways, bot.gateway_id, bot.profile)}
+                        name={bot.display_name}
+                        seed={`${bot.gateway_id}:${bot.profile}`}
+                        size="xs"
                       />
                       <strong>{bot.display_name}</strong>
                       <span className="meta-text">@{bot.handle}</span>

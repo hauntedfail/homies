@@ -11,6 +11,7 @@ import { useChromeHeight } from "../hooks/useChromeHeight";
 import { DirectInspectorPanel } from "./DirectInspectorPanel";
 import { GroupInfoPanel } from "./GroupInfoPanel";
 import { IconClose } from "./Icons";
+import { SoulPanel } from "./SoulPanel";
 
 interface InspectorPaneProps {
   conversation: UnifiedConversationSummary | null;
@@ -19,8 +20,8 @@ interface InspectorPaneProps {
   subagents: SubagentInfo[];
   subagentTail: { gatewayId: string; subagentId: string; tail: unknown } | null;
   waitingItems: WaitingItemView[];
-  activeTab: "info" | "activity";
-  onSelectTab: (tab: "info" | "activity") => void;
+  activeTab: "info" | "activity" | "soul";
+  onSelectTab: (tab: "info" | "activity" | "soul") => void;
   onEditPersona?: (gatewayId: string, profile: string) => void;
   onPopOutChat?: (conversationId: string, title: string) => void;
   onClose: () => void;
@@ -66,14 +67,18 @@ export function InspectorPane({
             <h2 className="pane-title">
               {activeTab === "activity"
                 ? "Activity"
-                : conversation?.kind === "group"
-                  ? "Group Info"
-                  : "Session Info"}
+                : activeTab === "soul"
+                  ? "SOUL"
+                  : conversation?.kind === "group"
+                    ? "Group Info"
+                    : "Session Info"}
             </h2>
             <span className="meta-text">
               {activeTab === "activity"
                 ? `${activityTotal} active tasks`
-                : `${waitingItems.length} pending across fleet`}
+                : activeTab === "soul"
+                  ? `${conversation?.profile ?? "default"} · markdown`
+                  : `${waitingItems.length} pending across fleet`}
             </span>
           </div>
           <button
@@ -97,6 +102,17 @@ export function InspectorPane({
             >
               Overview
             </button>
+            {conversation?.kind === "direct" && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "soul"}
+                className={activeTab === "soul" ? "segmented-item active" : "segmented-item"}
+                onClick={() => onSelectTab("soul")}
+              >
+                SOUL
+              </button>
+            )}
             <button
               type="button"
               role="tab"
@@ -108,6 +124,7 @@ export function InspectorPane({
             </button>
           </div>
         </div>
+
       </div>
 
       {activeTab === "activity" ? (
@@ -118,6 +135,13 @@ export function InspectorPane({
           subagents={subagents}
           subagentTail={subagentTail}
           onPopOutChat={onPopOutChat}
+          onDispatch={onDispatch}
+        />
+      ) : activeTab === "soul" && conversation?.kind === "direct" ? (
+        <SoulPanel
+          conversation={conversation}
+          gateway={gateway}
+          onEditPersona={onEditPersona}
           onDispatch={onDispatch}
         />
       ) : conversation?.kind === "group" ? (

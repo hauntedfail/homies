@@ -7,6 +7,7 @@ import type {
   UnifiedConversationSummary,
 } from "../types/core";
 import { isConversationCallCompatible, resolveConversationAvatar } from "../utils/avatars";
+import { dedupeGateways } from "../utils/gateways";
 import { IconPhone } from "./ActionIcons";
 import { Avatar } from "./Avatar";
 import { IconPin, IconPlus, IconPopOut, IconSearch, IconUsers } from "./Icons";
@@ -53,6 +54,9 @@ export function ConversationSidebar({
   const [query, setQuery] = useState("");
   const [menuConvId, setMenuConvId] = useState<string | null>(null);
   const needle = query.trim().toLowerCase();
+  const displayGateways = dedupeGateways(gateways);
+  const displayGatewayLabel = (gatewayId: string, fallback: string) =>
+    displayGateways.find((gw) => gw.gateway_id === gatewayId)?.display_name ?? fallback;
 
   useEffect(() => {
     if (!menuConvId) return;
@@ -75,15 +79,19 @@ export function ConversationSidebar({
     if (scopeFilter === "needs" && c.waiting_count === 0) return false;
     if (gatewayFilterId && !c.participating_gateway_ids.includes(gatewayFilterId)) return false;
     if (!needle) return true;
+    const labelText =
+      c.kind === "direct"
+        ? displayGatewayLabel(c.gateway_id, c.gateway_labels.join(" · "))
+        : c.gateway_labels.join(" · ");
     return (
       c.title.toLowerCase().includes(needle) ||
-      c.gateway_labels.some((g) => g.toLowerCase().includes(needle)) ||
+      labelText.toLowerCase().includes(needle) ||
       (c.last_message_preview ?? "").toLowerCase().includes(needle)
     );
   });
 
   const activeFilterGw = gatewayFilterId
-    ? gateways.find((g) => g.gateway_id === gatewayFilterId)
+    ? displayGateways.find((g) => g.gateway_id === gatewayFilterId)
     : null;
 
   const { chromeRef, chromeHeight } = useChromeHeight<HTMLDivElement>();
@@ -162,7 +170,7 @@ export function ConversationSidebar({
           const metaLabel =
             conv.kind === "group"
               ? `${conv.gateway_labels.join(" · ")} · ${conv.member_count} bots`
-              : conv.gateway_labels.join(" · ");
+              : displayGatewayLabel(conv.gateway_id, conv.gateway_labels.join(" · "));
           const showWorking = (conv.working || conv.blocked) && !conv.draft_text;
 
           return (

@@ -170,8 +170,8 @@ describe("Liquid Glass & Zero-Fill Invariants", () => {
       const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const match = cssAll.match(new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\}`));
       expect(match, `missing CSS rule for ${selector}`).not.toBeNull();
-      expect(match?.[1] ?? "", `${selector} must use background: transparent`).toMatch(
-        /background:\s*transparent;/,
+      expect(match?.[1] ?? "", `${selector} must use a transparent or achromatic overlay fill`).toMatch(
+        /background:\s*(transparent|var\(--overlay-hover\));/,
       );
     }
   });

@@ -12,9 +12,12 @@ use tokio::sync::{broadcast, Mutex as AsyncMutex, RwLock};
 use tokio::task::JoinHandle;
 
 use crate::dto::{AppStateSnapshot, CoreCommand, CoreEvent};
+use crate::engine_config::PersonaEdit;
+use crate::engine_history::DirectRefreshGate;
 use crate::error::{CoreError, CoreResult};
 use crate::state::AppState;
 use crate::store::LocalIndexStore;
+use crate::waiting_answers::WaitingAnswers;
 
 #[derive(serde::Deserialize)]
 struct CallRings {
@@ -48,6 +51,9 @@ pub struct HomiesEngine {
     pub(crate) events_tx: broadcast::Sender<CoreEvent>,
     pub(crate) passcode_wrap: Mutex<Option<DerivedWrap>>,
     pub(crate) master_key: MasterKey,
+    pub(crate) direct_refresh: DirectRefreshGate,
+    /// Duplicate-safe answers to waiting cards (approve/clarify/retry).
+    pub(crate) waiting_answers: Mutex<WaitingAnswers>,
     sync_task: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -202,6 +208,7 @@ impl HomiesEngine {
                 thread_id,
                 model,
                 reasoning_effort,
+                attachments,
             } => {
                 self.send_message(
                     &conversation_id,
@@ -209,8 +216,13 @@ impl HomiesEngine {
                     thread_id.as_deref(),
                     model.as_deref(),
                     reasoning_effort.as_deref(),
+                    &attachments,
                 )
                 .await?;
+            }
+            CoreCommand::ReadAttachment { path } => {
+                let event = self.read_attachment(&path).await?;
+                return Ok(self.publish_event(event));
             }
             CoreCommand::SetSessionConfig {
                 conversation_id,
@@ -316,28 +328,16 @@ impl HomiesEngine {
                 avatar_data_url,
                 clear_avatar,
             } => {
-                let ws = self.clone_ws(&gateway_id).await?;
-                let edit_avatar = clear_avatar || avatar_data_url.is_some();
-                if edit_avatar {
-                    ws.profiles_set_asset(&profile, avatar_data_url.as_deref(), clear_avatar)
-                        .await?;
-                }
-                let configured = ws
-                    .profiles_configure(
-                        &profile,
-                        display_name.as_deref(),
-                        description.as_deref(),
-                        soul.as_deref(),
-                        title.as_deref(),
-                    )
-                    .await;
-                if edit_avatar && configured.is_err() {
-                    // The gateway already applied the avatar even if it rejected the persona edit.
-                    self.sync_one_gateway(&gateway_id).await?;
-                    self.emit_state().await;
-                }
-                configured?;
-                self.sync_one_gateway(&gateway_id).await?;
+                let persona = PersonaEdit {
+                    display_name,
+                    description,
+                    soul,
+                    title,
+                    avatar_data_url,
+                    clear_avatar,
+                };
+                self.update_profile_persona(&gateway_id, &profile, persona)
+                    .await?;
             }
             CoreCommand::SteerSubagent {
                 gateway_id,
@@ -414,7 +414,7 @@ impl HomiesEngine {
                 reason,
             } => {
                 let prompt = format!("Use conduit_call_user with asked_by_user=true. Say this reason in one short spoken sentence: {}", reason.trim());
-                self.send_message(&conversation_id, &prompt, None, None, None)
+                self.send_message(&conversation_id, &prompt, None, None, None, &[])
                     .await?;
             }
             CoreCommand::TestConduitCall { gateway_id } => {

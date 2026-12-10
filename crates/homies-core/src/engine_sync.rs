@@ -9,9 +9,24 @@ use serde_json::Value;
 use crate::dto_views::{RoomTransportKind, UnifiedMessage};
 use crate::engine::HomiesEngine;
 use crate::error::CoreResult;
-use crate::state::DirectChatRecord;
 
 impl HomiesEngine {
+    /// Persist a live identity so the endpoint's alias keeps merging after a restart, even when
+    /// this endpoint is the one that is offline.
+    pub(crate) async fn remember_gateway_identity(&self, gateway_id: &str) {
+        let instance_id = {
+            let st = self.state.read().await;
+            st.gateways
+                .get(gateway_id)
+                .and_then(|gw| gw.instance_id.clone())
+        };
+        if let Some(instance_id) = instance_id {
+            let store = self.store.lock().expect("store lock");
+            if let Err(error) = store.save_gateway_identity(gateway_id, &instance_id) {
+                tracing::warn!(gateway = gateway_id, %error, "failed to persist gateway identity");
+            }
+        }
+    }
     /// Refresh all connected gateways concurrently with full per-gateway fault isolation.
     pub async fn refresh_all_gateways(self: &Arc<Self>) -> CoreResult<()> {
         let ids: Vec<String> = {
@@ -168,13 +183,30 @@ impl HomiesEngine {
             None
         };
 
+        // A gateway whose identity is still unknown is asked again; older gateways keep failing.
+        let identity_known = {
+            let st = self.state.read().await;
+            st.gateways
+                .get(gateway_id)
+                .is_some_and(|gw| gw.instance_id.is_some())
+        };
+        let described = if !identity_known && ws.is_session_authority() {
+            ws.runtime_describe().await.ok()
+        } else {
+            None
+        };
+
         let fleet = self.fleet.lock().expect("fleet lock").clone();
-        {
+        let migrations = {
             let mut st = self.state.write().await;
             let gw_entry = st.gateways.entry(gateway_id.to_string()).or_default();
             gw_entry.endpoint_id = gateway_id.to_string();
             gw_entry.connected = ws.is_connected();
             gw_entry.connecting = false;
+            gw_entry.session_authority = ws.is_session_authority();
+            if let Some(desc) = &described {
+                gw_entry.apply_runtime_description(desc);
+            }
             if authority_gateway_id.is_some() {
                 gw_entry.authority_gateway_id = authority_gateway_id;
             }
@@ -202,59 +234,14 @@ impl HomiesEngine {
             gw_entry.waiting_raw = waiting_raw;
             gw_entry.subagents = subagents;
 
-            for row in sessions {
-                let sid = row.effective_id().to_string();
-                if sid.is_empty() {
-                    continue;
-                }
-                let cid = format!("dm:{gateway_id}:{sid}");
-                let preview_text = previews_map
-                    .as_ref()
-                    .and_then(|pm| pm.get("previews").or(Some(pm)))
-                    .and_then(|m| m.get(&sid))
-                    .and_then(|v| v.get("text"))
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-                    .or_else(|| row.preview.clone().filter(|p| !p.trim().is_empty()));
-                let title = if row.title.trim().is_empty() {
-                    format!("{gw_label} Chat")
-                } else {
-                    row.title.clone()
-                };
-                let existing =
-                    st.direct_chats
-                        .entry(cid.clone())
-                        .or_insert_with(|| DirectChatRecord {
-                            conversation_id: cid,
-                            gateway_id: gateway_id.to_string(),
-                            session_id: sid,
-                            runtime_session_id: None,
-                            title: title.clone(),
-                            profile: None,
-                            model: row.model.clone(),
-                            provider: None,
-                            reasoning_effort: None,
-                            running: row.running,
-                            updated_at: row.started_at.unwrap_or(0.0) as i64,
-                            last_preview: preview_text.clone(),
-                            messages: Vec::new(),
-                            has_more: row.message_count > 0,
-                            execution_generation: 0,
-                            streaming_thinking: String::new(),
-                            streaming_text: String::new(),
-                            tool_events: Vec::new(),
-                        });
-                existing.title = title;
-                existing.running = row.running;
-                if row.model.is_some() {
-                    existing.model = row.model;
-                }
-                if preview_text.is_some() {
-                    existing.last_preview = preview_text;
-                }
-            }
-
+            let migrations =
+                st.ingest_sessions(gateway_id, &gw_label, sessions, previews_map.as_ref());
             st.recompute_unified_rooms(&fleet);
+            migrations
+        };
+        self.persist_key_migrations(&migrations).await?;
+        if described.is_some() {
+            self.remember_gateway_identity(gateway_id).await;
         }
 
         Ok(())
@@ -408,6 +395,7 @@ pub(crate) fn room_event_to_message(
                 thread_id: None,
                 delivery_status: None,
                 event_kind: ev.kind.clone(),
+                ..UnifiedMessage::default()
             });
         }
         _ => return None,
@@ -437,5 +425,6 @@ pub(crate) fn room_event_to_message(
             .map(str::to_string),
         delivery_status: Some("delivered".to_string()),
         event_kind: ev.kind.clone(),
+        ..UnifiedMessage::default()
     })
 }

@@ -1,4 +1,5 @@
 import type { ToolEventView } from "../types/core";
+import { formatMessageTime } from "../utils/time";
 import { ReasoningBubble } from "./ReasoningBubble";
 import { RichMarkdown } from "./RichMarkdown";
 import { ToolEventBubble } from "./ToolEventBubble";
@@ -7,12 +8,14 @@ interface StreamingReasoningProps {
   thinking: string;
   open: boolean;
   onToggle: () => void;
+  timestamp?: number;
 }
 
 export function StreamingReasoning({
   thinking,
   open,
   onToggle,
+  timestamp,
 }: StreamingReasoningProps) {
   if (!thinking) return null;
   return (
@@ -23,6 +26,7 @@ export function StreamingReasoning({
         open={open}
         onToggle={onToggle}
         streaming
+        timestamp={timestamp}
       />
     </div>
   );
@@ -30,9 +34,10 @@ export function StreamingReasoning({
 
 interface StreamingToolProps {
   tools: ToolEventView[];
+  timestamp?: number;
 }
 
-export function StreamingTool({ tools }: StreamingToolProps) {
+export function StreamingTool({ tools, timestamp }: StreamingToolProps) {
   if (tools.length === 0) return null;
   return (
     <div className="msg-turn-cluster streaming">
@@ -42,6 +47,7 @@ export function StreamingTool({ tools }: StreamingToolProps) {
           tool={tool}
           islandId={`stream-tool-${tool.call_id || idx}`}
           streaming
+          timestamp={timestamp}
         />
       ))}
     </div>
@@ -50,9 +56,10 @@ export function StreamingTool({ tools }: StreamingToolProps) {
 
 interface StreamingTextProps {
   text: string;
+  timestamp?: number;
 }
 
-export function StreamingText({ text }: StreamingTextProps) {
+export function StreamingText({ text, timestamp }: StreamingTextProps) {
   if (!text) return null;
   return (
     <div className="msg-group">
@@ -65,6 +72,11 @@ export function StreamingText({ text }: StreamingTextProps) {
         data-glass-variant="bubble-in"
       >
         <RichMarkdown text={text} />
+        {timestamp ? (
+          <div className="msg-footer">
+            <span className="msg-meta">{formatMessageTime(timestamp)}</span>
+          </div>
+        ) : null}
       </article>
     </div>
   );

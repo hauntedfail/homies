@@ -13,6 +13,7 @@ use crate::engine_config::norm_opt;
 use crate::error::{CoreError, CoreResult};
 use crate::group_orchestrator::orchestrate_create_group;
 use crate::room_aggregator::UnifiedRoomState;
+use crate::waiting_answers::{answer_error, answer_message, answer_status};
 
 impl HomiesEngine {
     pub(crate) async fn create_group(
@@ -170,6 +171,14 @@ impl HomiesEngine {
         choice: &str,
         answer_text: Option<&str>,
     ) -> CoreResult<()> {
+        if self
+            .waiting_answers
+            .lock()
+            .expect("waiting answers lock")
+            .was_done(item_id)
+        {
+            return Ok(());
+        }
         let item = {
             let st = self.state.read().await;
             st.waiting_items
@@ -179,19 +188,41 @@ impl HomiesEngine {
                 .ok_or_else(|| CoreError::NotFound(format!("waiting item '{item_id}' not found")))?
         };
 
-        match item.kind {
-            WaitingItemKind::RoomApproval => {
-                let source = item
-                    .metadata
-                    .get("source")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                if source == "room_copy_approval" {
-                    let http = self.clone_http(&item.gateway_id).await?;
-                    let run_id = item.metadata["run_id"].as_str().unwrap_or_default();
-                    let req_id = item.metadata["request_id"].as_str().unwrap_or_default();
-                    let _ = http.answer_room_approval(run_id, req_id, choice).await?;
-                } else {
+        {
+            let mut answers = self.waiting_answers.lock().expect("waiting answers lock");
+            if !answers.begin(item_id) {
+                return Ok(());
+            }
+        }
+
+        let outcome: CoreResult<()> = async {
+            match item.kind {
+                WaitingItemKind::RoomApproval => {
+                    let source = item
+                        .metadata
+                        .get("source")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    if source == "room_copy_approval" {
+                        let http = self.clone_http(&item.gateway_id).await?;
+                        let run_id = item.metadata["run_id"].as_str().unwrap_or_default();
+                        let req_id = item.metadata["request_id"].as_str().unwrap_or_default();
+                        let _ = http.answer_room_approval(run_id, req_id, choice).await?;
+                    } else {
+                        let ws = self.clone_ws(&item.gateway_id).await?;
+                        let rid = item.room_id.as_deref().unwrap_or_default();
+                        let mid = item.metadata["member_id"]
+                            .as_str()
+                            .unwrap_or(&item.agent_label);
+                        let tid = item.metadata["task_id"].as_str().unwrap_or_default();
+                        let gen = item.metadata["execution_generation"].as_i64().unwrap_or(0);
+                        let req_id = item.metadata["request_id"].as_str().unwrap_or_default();
+                        let _ = ws
+                            .groups_approve(rid, mid, tid, gen, choice, req_id, None)
+                            .await?;
+                    }
+                }
+                WaitingItemKind::RoomRetry => {
                     let ws = self.clone_ws(&item.gateway_id).await?;
                     let rid = item.room_id.as_deref().unwrap_or_default();
                     let mid = item.metadata["member_id"]
@@ -199,71 +230,117 @@ impl HomiesEngine {
                         .unwrap_or(&item.agent_label);
                     let tid = item.metadata["task_id"].as_str().unwrap_or_default();
                     let gen = item.metadata["execution_generation"].as_i64().unwrap_or(0);
-                    let req_id = item.metadata["request_id"].as_str().unwrap_or_default();
-                    let _ = ws
-                        .groups_approve(rid, mid, tid, gen, choice, req_id, None)
+                    let _ = ws.groups_retry(rid, mid, tid, gen, None).await?;
+                }
+                WaitingItemKind::RoomDiscard => {
+                    let ws = self.clone_ws(&item.gateway_id).await?;
+                    let rid = item.room_id.as_deref().unwrap_or_default();
+                    let mid = item.metadata["member_id"]
+                        .as_str()
+                        .unwrap_or(&item.agent_label);
+                    let tid = item.metadata["task_id"].as_str().unwrap_or_default();
+                    let gen = item.metadata["execution_generation"].as_i64().unwrap_or(0);
+                    let _ = ws.groups_discard(rid, mid, tid, gen, None).await?;
+                }
+                WaitingItemKind::RoomInvite => {
+                    let link = item.metadata["link"].as_str().unwrap_or_default();
+                    let rid = item.room_id.as_deref().unwrap_or_default();
+                    if choice == "decline" {
+                        return self.decline_group_invite(&item.gateway_id, link, rid).await;
+                    }
+                    return self
+                        .accept_group_invite(&item.gateway_id, link, rid, &[])
+                        .await;
+                }
+                WaitingItemKind::Approval => {
+                    let http = self.clone_http(&item.gateway_id).await?;
+                    let sid = item.session_id.as_deref().unwrap_or_default();
+                    if sid.is_empty() {
+                        return Err(CoreError::InvalidCommand(
+                            "This approval has no chat id yet; refresh to pick it up."
+                                .to_string(),
+                        ));
+                    }
+                    // A desktop client answers its own chat. The calls route is
+                    // not limited to a pushed notification, so an approval that
+                    // was only listed works here too.
+                    let by_chat = http
+                        .answer_call_waiting(sid, Some(choice), None, answer_text)
                         .await?;
+                    match answer_status(&by_chat) {
+                        "answered" => {}
+                        "too_late" => return Err(answer_error("too_late", None)),
+                        "not_waiting" => {
+                            // Not followed by a call (alert calls off): the
+                            // notification route still takes it, but only for
+                            // the command that notification showed.
+                            let sha = item.metadata.get("command_sha").and_then(Value::as_str);
+                            let Some(sha) = sha else {
+                                return Err(CoreError::InvalidCommand(
+                                    "This approval can't be answered from Homies while alert calls are off in the Conduit plugin. Approve it in Hermes, or turn alert calls on."
+                                        .to_string(),
+                                ));
+                            };
+                            let pushed = http
+                                .answer_waiting_approval(sid, choice, Some(sha))
+                                .await?;
+                            match answer_status(&pushed) {
+                                "answered" => {}
+                                status => {
+                                    return Err(answer_error(status, answer_message(&pushed)))
+                                }
+                            }
+                        }
+                        status => return Err(answer_error(status, answer_message(&by_chat))),
+                    }
+                }
+                WaitingItemKind::Clarify => {
+                    let http = self.clone_http(&item.gateway_id).await?;
+                    let req_id = item
+                        .metadata
+                        .get("request_id")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    let qid = item
+                        .metadata
+                        .get("question_id")
+                        .and_then(Value::as_str)
+                        .unwrap_or("q1");
+                    let ans = answer_text.unwrap_or(choice);
+                    let value = if req_id.is_empty() {
+                        let sid = item.session_id.as_deref().unwrap_or_default();
+                        if sid.is_empty() {
+                            return Err(CoreError::InvalidCommand(
+                                "This question has no chat id yet; refresh to pick it up."
+                                    .to_string(),
+                            ));
+                        }
+                        http.answer_call_waiting(sid, None, Some(ans), None)
+                            .await?
+                    } else {
+                        http.answer_waiting_clarify(req_id, qid, ans).await?
+                    };
+                    match answer_status(&value) {
+                        "answered" => {}
+                        status => return Err(answer_error(status, answer_message(&value))),
+                    }
+                }
+                WaitingItemKind::Sudo | WaitingItemKind::Secret => {
+                    let ws = self.clone_ws(&item.gateway_id).await?;
+                    let ans = answer_text.unwrap_or(choice);
+                    let _ = ws
+                        .respond_server_request(&item.id, json!({ "value": ans }))
+                        .await;
                 }
             }
-            WaitingItemKind::RoomRetry => {
-                let ws = self.clone_ws(&item.gateway_id).await?;
-                let rid = item.room_id.as_deref().unwrap_or_default();
-                let mid = item.metadata["member_id"]
-                    .as_str()
-                    .unwrap_or(&item.agent_label);
-                let tid = item.metadata["task_id"].as_str().unwrap_or_default();
-                let gen = item.metadata["execution_generation"].as_i64().unwrap_or(0);
-                let _ = ws.groups_retry(rid, mid, tid, gen, None).await?;
-            }
-            WaitingItemKind::RoomDiscard => {
-                let ws = self.clone_ws(&item.gateway_id).await?;
-                let rid = item.room_id.as_deref().unwrap_or_default();
-                let mid = item.metadata["member_id"]
-                    .as_str()
-                    .unwrap_or(&item.agent_label);
-                let tid = item.metadata["task_id"].as_str().unwrap_or_default();
-                let gen = item.metadata["execution_generation"].as_i64().unwrap_or(0);
-                let _ = ws.groups_discard(rid, mid, tid, gen, None).await?;
-            }
-            WaitingItemKind::RoomInvite => {
-                let link = item.metadata["link"].as_str().unwrap_or_default();
-                let rid = item.room_id.as_deref().unwrap_or_default();
-                if choice == "decline" {
-                    return self.decline_group_invite(&item.gateway_id, link, rid).await;
-                }
-                return self
-                    .accept_group_invite(&item.gateway_id, link, rid, &[])
-                    .await;
-            }
-            WaitingItemKind::Approval => {
-                let http = self.clone_http(&item.gateway_id).await?;
-                let sid = item.session_id.as_deref().unwrap_or_default();
-                let sha = item.metadata.get("command_sha").and_then(Value::as_str);
-                let _ = http.answer_waiting_approval(sid, choice, sha).await?;
-            }
-            WaitingItemKind::Clarify => {
-                let http = self.clone_http(&item.gateway_id).await?;
-                let req_id = item
-                    .metadata
-                    .get("request_id")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                let qid = item
-                    .metadata
-                    .get("question_id")
-                    .and_then(Value::as_str)
-                    .unwrap_or("q1");
-                let ans = answer_text.unwrap_or(choice);
-                let _ = http.answer_waiting_clarify(req_id, qid, ans).await?;
-            }
-            WaitingItemKind::Sudo | WaitingItemKind::Secret => {
-                let ws = self.clone_ws(&item.gateway_id).await?;
-                let ans = answer_text.unwrap_or(choice);
-                let _ = ws
-                    .respond_server_request(&item.id, json!({ "value": ans }))
-                    .await;
-            }
+            Ok(())
         }
+        .await;
+        self.waiting_answers
+            .lock()
+            .expect("waiting answers lock")
+            .finish(item_id, outcome.is_ok());
+        outcome?;
         let _ = self.sync_one_gateway(&item.gateway_id).await;
         Ok(())
     }

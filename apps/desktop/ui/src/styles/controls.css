@@ -274,8 +274,8 @@
   width: min(500px, 100%);
   max-height: 86vh;
   overflow-y: auto;
-  background: var(--bg-modal);
-  border: 1px solid var(--separator-strong);
+  background: var(--overlay-surface);
+  border: 1px solid var(--overlay-border);
   border-radius: 18px;
   box-shadow: var(--shadow-modal);
   backdrop-filter: blur(22px);
@@ -284,6 +284,100 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.gateway-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.gateway-choice,
+.gateway-choice-single {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--fill-1);
+  color: var(--text-secondary);
+  text-align: left;
+  transition: border-color 130ms ease, background 130ms ease, color 130ms ease;
+}
+
+.gateway-choice:hover,
+.gateway-choice.selected {
+  border-color: var(--overlay-border);
+  background: var(--overlay-hover);
+  color: var(--text-primary);
+}
+
+.gateway-choice.selected {
+  box-shadow: var(--island-specular), var(--control-shadow);
+}
+
+.gateway-choice-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.gateway-choice-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.gateway-choice-copy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.gateway-choice-check {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+
+.profile-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 5px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--fill-1);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 550;
+}
+
+.profile-choice:hover,
+.profile-choice.selected {
+  border-color: var(--overlay-border);
+  background: var(--overlay-hover);
+  color: var(--text-primary);
+}
+
+@media (max-width: 560px) {
+  .gateway-choice-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Auth & Lock Screens */

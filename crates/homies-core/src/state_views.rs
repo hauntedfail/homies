@@ -1,10 +1,9 @@
-//! Gateway view projection and history row parsing helpers for `AppState`.
+//! Gateway view projection helpers for `AppState`.
 
 use homies_hermes::AgentEndpoint;
-use serde_json::Value;
 
 use crate::dto_views::{
-    ConversationKind, GatewayView, UnifiedConversationSummary, UnifiedMessage, WaitingItemView,
+    ConversationKind, GatewayView, UnifiedConversationSummary, WaitingItemView,
 };
 use crate::state::GatewayRuntimeState;
 
@@ -29,6 +28,11 @@ pub(crate) fn build_gateway_view(
 
     GatewayView {
         gateway_id: ep.id.clone(),
+        instance_id: rt.and_then(|g| {
+            g.instance_id
+                .clone()
+                .or_else(|| g.last_known_instance_id.clone())
+        }),
         display_name: ep.display_name.clone(),
         base_http_url: ep.base_http_url.clone(),
         auth_mode: ep.auth_mode,
@@ -60,58 +64,6 @@ pub(crate) fn build_gateway_view(
     }
 }
 
-pub(crate) fn parse_history_row(conv_id: &str, seq: i64, row: &Value) -> Option<UnifiedMessage> {
-    let role = row
-        .get("role")
-        .and_then(Value::as_str)
-        .unwrap_or("assistant")
-        .to_string();
-    let text = row
-        .get("text")
-        .or_else(|| row.get("content"))
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    if text.is_empty() {
-        return None;
-    }
-    let id = row
-        .get("id")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("hist:{conv_id}:{seq}"));
-    let ts = row
-        .get("timestamp")
-        .or_else(|| row.get("created_at"))
-        .and_then(Value::as_i64)
-        .unwrap_or(0);
-    let is_outgoing = role == "user";
-    Some(UnifiedMessage {
-        id,
-        conversation_id: conv_id.to_string(),
-        seq,
-        role: role.clone(),
-        sender_name: if is_outgoing {
-            "You".into()
-        } else {
-            "Hermes".into()
-        },
-        sender_handle: None,
-        sender_gateway_label: None,
-        is_outgoing,
-        text,
-        reasoning: row
-            .get("reasoning")
-            .and_then(Value::as_str)
-            .map(str::to_string),
-        tool_events: Vec::new(),
-        timestamp: ts,
-        thread_id: None,
-        delivery_status: Some("delivered".to_string()),
-        event_kind: format!("message.{role}"),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,5 +77,29 @@ mod tests {
         stored.as_object_mut().unwrap().remove("profile_avatars");
         let restored: GatewayView = serde_json::from_value(stored).unwrap();
         assert!(restored.profile_avatars.is_empty());
+        assert!(restored.instance_id.is_none());
+    }
+
+    #[test]
+    fn gateway_view_exposes_live_identity() {
+        let ep = AgentEndpoint::new("gateway", "Gateway", "http://localhost");
+        let rt = GatewayRuntimeState {
+            instance_id: Some("inst-1".into()),
+            last_known_instance_id: Some("inst-old".into()),
+            ..Default::default()
+        };
+        let view = build_gateway_view(&ep, Some(&rt), &[], &[]);
+        assert_eq!(view.instance_id.as_deref(), Some("inst-1"));
+    }
+
+    #[test]
+    fn gateway_view_exposes_last_known_identity_while_offline() {
+        let ep = AgentEndpoint::new("gateway", "Gateway", "http://localhost");
+        let rt = GatewayRuntimeState {
+            last_known_instance_id: Some("inst-2".into()),
+            ..Default::default()
+        };
+        let view = build_gateway_view(&ep, Some(&rt), &[], &[]);
+        assert_eq!(view.instance_id.as_deref(), Some("inst-2"));
     }
 }

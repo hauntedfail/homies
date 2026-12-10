@@ -1,5 +1,9 @@
+import { useMemo } from "react";
 import type { RenderMode, ThemeMode } from "../ipc/bridge";
 import type { CoreCommand, FleetHealth, GatewayView, ScopeFilter } from "../types/core";
+import { resolveProfileAvatar } from "../utils/avatars";
+import { dedupeGateways } from "../utils/gateways";
+import { Avatar } from "./Avatar";
 import { HomiesMark } from "./HomiesMark";
 import {
   IconBell,
@@ -30,12 +34,6 @@ interface GatewayRailProps {
   onOpenGateways: () => void;
   onOpenNewGroup: () => void;
   onDispatch: (command: CoreCommand) => Promise<void>;
-}
-
-function gatewayInitials(name: string): string {
-  const parts = name.trim().split(/[\s-_]+/).filter(Boolean);
-  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  return name.trim().slice(0, 2).toUpperCase() || "GW";
 }
 
 function themeLabel(theme: ThemeMode): string {
@@ -69,6 +67,8 @@ export function GatewayRail({
         : theme === "glass"
           ? IconGlass
           : IconOled;
+
+  const railGateways = useMemo(() => dedupeGateways(gateways), [gateways]);
 
   return (
     <aside
@@ -164,7 +164,7 @@ export function GatewayRail({
         <div className="rail-divider" role="separator" />
 
         <div className="rail-group" role="group" aria-label="Gateway Filters">
-          {gateways.map((gw) => {
+          {railGateways.map((gw) => {
             const active = gatewayFilterId === gw.gateway_id;
             const barClass = gw.last_error
               ? "health-bar-seg error"
@@ -186,7 +186,13 @@ export function GatewayRail({
                 aria-pressed={active}
                 onClick={() => onSelectGatewayFilter(active ? null : gw.gateway_id)}
               >
-                <span className="rail-gw-code">{gatewayInitials(gw.display_name)}</span>
+                <Avatar
+                  src={resolveProfileAvatar(gateways, gw.gateway_id, "default")}
+                  name={gw.display_name}
+                  seed={gw.gateway_id}
+                  size="sm"
+                  ariaLabel={`${gw.display_name} avatar`}
+                />
                 <span className={barClass} aria-hidden="true" />
               </button>
             );

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useModalDismiss } from "../hooks/useModalDismiss";
 import type { CoreCommand, GatewayView } from "../types/core";
 import { IconClose } from "./Icons";
 
@@ -14,6 +15,7 @@ export function NewChatModal({ open, gateways, onClose, onDispatch }: NewChatMod
   const [gatewayId, setGatewayId] = useState("");
   const [profile, setProfile] = useState("default");
   const [title, setTitle] = useState("");
+  const dismiss = useModalDismiss(open, onClose);
 
   if (!open) return null;
 
@@ -37,8 +39,20 @@ export function NewChatModal({ open, gateways, onClose, onDispatch }: NewChatMod
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="New 1:1 Chat">
-      <div className="modal-card" style={{ width: "min(440px, 92vw)" }}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="New 1:1 Chat"
+      onMouseDown={dismiss.onBackdropMouseDown}
+      onClick={dismiss.onBackdropClick}
+    >
+      <div
+        className="modal-card"
+        style={{ width: "min(440px, 92vw)" }}
+        data-glass-island="modal-new-chat"
+        data-glass-variant="overlay"
+      >
         <div className="row-between">
           <h2 className="pane-title">New 1:1 Hermes Chat</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>

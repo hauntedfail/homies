@@ -6,6 +6,7 @@ import { IconClose, IconSend, IconStop } from "./Icons";
 interface ChatComposerProps {
   conversation: UnifiedConversationSummary | null;
   replyTarget: UnifiedMessage | null;
+  overlayActive?: boolean;
   onClearReply: () => void;
   onSend: (text: string, threadId?: string) => Promise<void>;
   onStop: () => Promise<void>;
@@ -22,6 +23,7 @@ const SLASH_COMMANDS = [
 export function ChatComposer({
   conversation,
   replyTarget,
+  overlayActive = false,
   onClearReply,
   onSend,
   onStop,
@@ -30,16 +32,30 @@ export function ChatComposer({
   const [text, setText] = useState(conversation?.draft_text ?? "");
   const [sending, setSending] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
+  const [popoverDismissed, setPopoverDismissed] = useState(false);
   const ime = useImeGuard();
   const prevConvId = useRef<string | null>(conversation?.id ?? null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (prevConvId.current !== (conversation?.id ?? null)) {
       prevConvId.current = conversation?.id ?? null;
       setText(conversation?.draft_text ?? "");
       setActiveSuggestion(0);
+      setPopoverDismissed(false);
+      if (conversation && !overlayActive) {
+        textareaRef.current?.focus();
+      }
     }
-  }, [conversation?.id, conversation?.draft_text]);
+  }, [conversation, overlayActive]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [text]);
 
   const mentionMatch =
     conversation?.kind === "group" ? text.match(/(?:^|\s)@([A-Za-z0-9._-]*)$/) : null;
@@ -48,21 +64,35 @@ export function ChatComposer({
       ? text.slice(1).toLowerCase()
       : null;
 
-  const mentionCandidates = mentionMatch
-    ? [
-        { handle: "all", label: "All group members", gateway: "fleet" },
-        ...conversation!.members.map((m) => ({
-          handle: m.handle,
-          label: m.display_name,
-          gateway: m.gateway_label ?? "",
-        })),
-      ].filter((item) => item.handle.toLowerCase().includes(mentionMatch[1].toLowerCase()))
-    : [];
+  const mentionCandidates =
+    !popoverDismissed && mentionMatch
+      ? [
+          { handle: "all", label: "All group members", gateway: "fleet" },
+          ...conversation!.members.map((m) => ({
+            handle: m.handle,
+            label: m.display_name,
+            gateway: m.gateway_label ?? "",
+          })),
+        ].filter((item) => item.handle.toLowerCase().includes(mentionMatch[1].toLowerCase()))
+      : [];
 
   const slashCandidates =
-    slashMatch !== null
+    !popoverDismissed && slashMatch !== null
       ? SLASH_COMMANDS.filter((s) => s.cmd.slice(1).includes(slashMatch))
       : [];
+
+  const hasPopover = mentionCandidates.length > 0 || slashCandidates.length > 0;
+
+  useEffect(() => {
+    if (!hasPopover) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (composerRef.current && !composerRef.current.contains(e.target as Node)) {
+        setPopoverDismissed(true);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [hasPopover]);
 
   const applyMention = (handle: string) => {
     if (!mentionMatch) return;
@@ -71,6 +101,8 @@ export function ChatComposer({
     setText(updated);
     onDraftChange(updated);
     setActiveSuggestion(0);
+    setPopoverDismissed(false);
+    textareaRef.current?.focus();
   };
 
   const applySlash = (cmd: string) => {
@@ -78,6 +110,8 @@ export function ChatComposer({
     setText(updated);
     onDraftChange(updated);
     setActiveSuggestion(0);
+    setPopoverDismissed(false);
+    textareaRef.current?.focus();
   };
 
   const submitMessage = async () => {
@@ -87,6 +121,7 @@ export function ChatComposer({
     try {
       await onSend(clean, replyTarget?.thread_id ?? undefined);
       setText("");
+      setPopoverDismissed(false);
       onClearReply();
     } finally {
       setSending(false);
@@ -95,6 +130,13 @@ export function ChatComposer({
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (ime.isImeKeyEvent(e)) return;
+
+    if (hasPopover && e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setPopoverDismissed(true);
+      return;
+    }
 
     if (mentionCandidates.length > 0) {
       if (e.key === "ArrowDown") {
@@ -135,7 +177,13 @@ export function ChatComposer({
       : `Message ${conversation.title} (/ for commands)...`;
 
   return (
-    <div className="composer-bar">
+    <div
+      ref={composerRef}
+      className="composer-island"
+      data-glass-island="composer"
+      data-glass-variant="composer"
+      data-glass-interactive="true"
+    >
       {mentionCandidates.length > 0 && (
         <div className="slash-popover" role="listbox" aria-label="Mention bot suggestions">
           {mentionCandidates.map((cand, idx) => (
@@ -143,6 +191,7 @@ export function ChatComposer({
               key={cand.handle}
               type="button"
               className={idx === activeSuggestion ? "palette-item selected" : "palette-item"}
+              onMouseEnter={() => setActiveSuggestion(idx)}
               onClick={() => applyMention(cand.handle)}
             >
               <span className="palette-item-label">
@@ -161,6 +210,7 @@ export function ChatComposer({
               key={item.cmd}
               type="button"
               className={idx === activeSuggestion ? "palette-item selected" : "palette-item"}
+              onMouseEnter={() => setActiveSuggestion(idx)}
               onClick={() => applySlash(item.cmd)}
             >
               <span className="palette-item-label">
@@ -195,6 +245,7 @@ export function ChatComposer({
       <div className="composer-input-row">
         <div className="composer-pill">
           <textarea
+            ref={textareaRef}
             aria-label="Message composer"
             className="composer-textarea"
             rows={1}
@@ -203,6 +254,7 @@ export function ChatComposer({
             value={text}
             onChange={(e) => {
               setText(e.target.value);
+              setPopoverDismissed(false);
               onDraftChange(e.target.value);
             }}
             onKeyDown={handleKeyDown}

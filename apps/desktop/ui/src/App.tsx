@@ -8,6 +8,8 @@ import { InspectorPane } from "./components/InspectorPane";
 import { LockScreen } from "./components/LockScreen";
 import { NewChatModal } from "./components/NewChatModal";
 import { NewGroupModal } from "./components/NewGroupModal";
+import { useGlassIslands } from "./hooks/useGlassIslands";
+import { useThemeAndRenderMode } from "./hooks/useThemeAndRenderMode";
 import type { CoreBridge } from "./ipc/bridge";
 import { useHomiesStore } from "./state/useHomiesStore";
 import type { CoreCommand } from "./types/core";
@@ -32,6 +34,15 @@ export function App({ bridge, floatingConversationId }: AppProps) {
       : parseFloatingConversationId();
   const isFloatingWindow = detachedConvId !== null;
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
+
+  const {
+    theme,
+    setTheme,
+    cycleTheme,
+    renderMode,
+    toggleRenderMode,
+    supportsLiquidGlass,
+  } = useThemeAndRenderMode(store.bridge);
 
   const {
     snapshot,
@@ -69,6 +80,11 @@ export function App({ bridge, floatingConversationId }: AppProps) {
     : (snapshot?.open_conversation_id ?? null);
   const openConversation =
     snapshot?.conversations.find((c) => c.id === targetConvId) ?? null;
+  const showInspector = Boolean(openConversation) && inspectorOpen;
+  const modalOpen = gatewayManagerOpen || newGroupOpen || newChatOpen;
+
+  const layoutKey = `${shellActive ? "1" : "0"}:${isFloatingWindow ? "float" : "main"}:${showInspector ? "split" : "std"}:${paletteOpen ? "pal" : ""}:${modalOpen ? "mod" : ""}`;
+  useGlassIslands(store.bridge, theme, renderMode, layoutKey);
 
   useEffect(() => {
     if (!shellActive || detachedConvId === null) return;
@@ -84,28 +100,40 @@ export function App({ bridge, floatingConversationId }: AppProps) {
       const key = e.key.toLowerCase();
       if (mod && key === "k") {
         e.preventDefault();
-        setPaletteOpen(true);
+        setPaletteOpen((v) => !v);
       } else if (mod && key === "f") {
         e.preventDefault();
         setSearchOpen(true);
+      } else if (mod && key === "i" && !isFloatingWindow) {
+        e.preventDefault();
+        setInspectorOpen((v) => !v);
+      } else if (mod && key === "n" && e.shiftKey && !isFloatingWindow) {
+        e.preventDefault();
+        setNewGroupOpen(true);
+      } else if (mod && key === "n" && !isFloatingWindow) {
+        e.preventDefault();
+        setNewChatOpen(true);
       } else if (e.key === "Escape") {
         if (paletteOpen) setPaletteOpen(false);
         else if (gatewayManagerOpen) setGatewayManagerOpen(false);
         else if (newGroupOpen) setNewGroupOpen(false);
         else if (newChatOpen) setNewChatOpen(false);
-        else setSearchOpen(false);
+        else if (searchOpen) setSearchOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     shellActive,
+    isFloatingWindow,
     paletteOpen,
     gatewayManagerOpen,
     newGroupOpen,
     newChatOpen,
+    searchOpen,
     setPaletteOpen,
     setSearchOpen,
+    setInspectorOpen,
     setGatewayManagerOpen,
     setNewGroupOpen,
     setNewChatOpen,
@@ -142,6 +170,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
   if (isFloatingWindow) {
     return (
       <div className="floating-chat-shell" data-testid="floating-chat-window">
+        <div className="window-drag-bar" data-tauri-drag-region />
         <ChatTimeline
           conversation={openConversation}
           messages={
@@ -155,6 +184,8 @@ export function App({ bridge, floatingConversationId }: AppProps) {
           replyTarget={replyTarget}
           onSetReplyTarget={setReplyTarget}
           searchOpen={searchOpen}
+          paletteOpen={false}
+          modalOpen={false}
           onOpenSearch={() => setSearchOpen(true)}
           onCloseSearch={() => setSearchOpen(false)}
           inspectorOpen={false}
@@ -171,10 +202,9 @@ export function App({ bridge, floatingConversationId }: AppProps) {
     );
   }
 
-  const showInspector = Boolean(openConversation) && inspectorOpen;
-
   return (
     <div className="homies-root">
+      <div className="window-drag-bar" data-tauri-drag-region />
       {snapshot.salvaged_from_corruption && (
         <div className="banner-alert banner-warn" role="status">
           <span>
@@ -190,6 +220,11 @@ export function App({ bridge, floatingConversationId }: AppProps) {
           scopeFilter={scopeFilter}
           gatewayFilterId={gatewayFilterId}
           health={snapshot.health}
+          theme={theme}
+          renderMode={renderMode}
+          supportsLiquidGlass={supportsLiquidGlass}
+          onCycleTheme={cycleTheme}
+          onToggleRenderMode={toggleRenderMode}
           onSelectScope={setScopeFilter}
           onSelectGatewayFilter={setGatewayFilterId}
           onOpenGateways={() => setGatewayManagerOpen(true)}
@@ -222,6 +257,8 @@ export function App({ bridge, floatingConversationId }: AppProps) {
           replyTarget={replyTarget}
           onSetReplyTarget={setReplyTarget}
           searchOpen={searchOpen}
+          paletteOpen={paletteOpen}
+          modalOpen={modalOpen}
           onOpenSearch={() => setSearchOpen(true)}
           onCloseSearch={() => setSearchOpen(false)}
           inspectorOpen={inspectorOpen}
@@ -271,6 +308,11 @@ export function App({ bridge, floatingConversationId }: AppProps) {
         open={paletteOpen}
         conversations={snapshot.conversations}
         gateways={snapshot.gateways}
+        theme={theme}
+        renderMode={renderMode}
+        supportsLiquidGlass={supportsLiquidGlass}
+        onSelectTheme={setTheme}
+        onToggleRenderMode={toggleRenderMode}
         onClose={() => setPaletteOpen(false)}
         onOpenConversation={(id) =>
           void dispatch({ command: "open_conversation", conversation_id: id })

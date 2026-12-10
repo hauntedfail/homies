@@ -78,7 +78,12 @@ export function ConversationSidebar({
     : null;
 
   return (
-    <aside className="pane-sidebar" aria-label="Conversations">
+    <aside
+      className="pane-sidebar"
+      aria-label="Conversations"
+      data-glass-island="sidebar"
+      data-glass-variant="sidebar"
+    >
       <div className="pane-header">
         <div className="sidebar-search-bar">
           <div className="chat-search-wrap">
@@ -86,7 +91,7 @@ export function ConversationSidebar({
             <input
               aria-label="Search conversations"
               className="input chat-search-input"
-              placeholder="Search chats & groups"
+              placeholder="Search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -102,7 +107,7 @@ export function ConversationSidebar({
           <button
             type="button"
             className="icon-btn"
-            title="New 1:1 Chat"
+            title="New 1:1 Chat (Cmd+N)"
             aria-label="New 1:1 Chat"
             onClick={onOpenNewChat}
           >
@@ -111,7 +116,7 @@ export function ConversationSidebar({
           <button
             type="button"
             className="icon-btn"
-            title="New Multiplayer Group"
+            title="New Multiplayer Group (Cmd+Shift+N)"
             aria-label="New Group"
             onClick={onOpenNewGroup}
           >
@@ -137,6 +142,11 @@ export function ConversationSidebar({
         {filtered.map((conv) => {
           const isActive = conv.id === openConversationId;
           const time = formatChatTime(conv.last_message_date);
+          const metaLabel =
+            conv.kind === "group"
+              ? `${conv.gateway_labels.join(" · ")} · ${conv.member_count} bots`
+              : conv.gateway_labels.join(" · ");
+
           return (
             <div key={conv.id} className="chat-row-shell" role="listitem">
               <button
@@ -148,7 +158,7 @@ export function ConversationSidebar({
                   <span>{initials(conv.title)}</span>
                   {conv.kind === "group" && (
                     <span className="chat-avatar-lock" title="Multiplayer Group">
-                      <IconUsers size={10} />
+                      <IconUsers size={9} />
                     </span>
                   )}
                 </div>
@@ -162,21 +172,10 @@ export function ConversationSidebar({
                     <span className="chat-row-time">{time}</span>
                   </div>
 
-                  <div className="row-wrap" style={{ gap: 4 }}>
-                    {conv.gateway_labels.map((label) => (
-                      <span key={label} className="status-tag accent">
-                        {label}
-                      </span>
-                    ))}
-                    {conv.kind === "group" && (
-                      <span className="status-tag">{conv.member_count} bots</span>
-                    )}
+                  <div className="chat-row-meta">
+                    <span className="chat-row-gw">{metaLabel}</span>
                     {conv.live_status_label && (
-                      <span
-                        className={
-                          conv.blocked ? "status-tag warn" : "status-tag ok"
-                        }
-                      >
+                      <span className={conv.blocked ? "status-tag warn" : "status-tag ok"}>
                         {conv.live_status_label}
                       </span>
                     )}
@@ -221,7 +220,7 @@ export function ConversationSidebar({
         })}
 
         {filtered.length === 0 && (
-          <div className="stack" style={{ padding: "24px 14px", textAlign: "center" }}>
+          <div className="stack" style={{ padding: "28px 14px", textAlign: "center" }}>
             <span className="pane-subtitle">No conversations match this filter.</span>
           </div>
         )}

@@ -1,4 +1,4 @@
-/* Edge-to-Edge macOS Telegram Split-View Layout & Detached Floating Chat Window */
+/* Component-Level Island Shell, macOS Overlay Drag Bar & Icon-Only Rail */
 
 .homies-root {
   display: flex;
@@ -9,11 +9,39 @@
   background: var(--bg-window);
 }
 
+:root[data-render-mode="native"] .homies-root,
+:root[data-render-mode="native"] .floating-chat-shell {
+  background: transparent;
+}
+
+/* macOS Overlay Titlebar Drag Strip (keeps traffic lights clear of all islands) */
+.window-drag-bar {
+  display: none;
+  height: var(--macos-titlebar-height);
+  min-height: var(--macos-titlebar-height);
+  flex-shrink: 0;
+  width: 100%;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+:root[data-macos-overlay="true"] .window-drag-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 14px 0 88px;
+}
+
+.window-drag-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  -webkit-app-region: no-drag;
+}
+
 .homies-root > .banner-alert {
-  border-radius: 0;
-  border-left: none;
-  border-right: none;
-  border-top: none;
+  margin: 0 var(--island-pad) var(--island-gap);
+  border-radius: var(--radius-card);
   flex-shrink: 0;
 }
 
@@ -21,82 +49,87 @@
   display: grid;
   grid-template-columns: var(--rail-width) var(--sidebar-width) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: 0;
-  padding: 0;
+  gap: var(--island-gap);
+  padding: var(--island-pad);
   width: 100%;
   flex: 1;
   min-height: 0;
   overflow: hidden;
 }
 
-.homies-shell.mode-hermes {
-  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+:root[data-macos-overlay="true"] .homies-shell {
+  padding-top: 0;
 }
 
 .homies-shell.mode-split {
-  grid-template-columns: var(--rail-width) 288px minmax(360px, 1.2fr) minmax(370px, 1fr);
+  grid-template-columns: var(--rail-width) 276px minmax(360px, 1.25fr) minmax(320px, var(--inspector-width));
 }
 
-/* Detached Single-Chat Floating Window Shell */
 .floating-chat-shell {
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
   min-height: 0;
-  background: var(--bg-canvas);
+  padding: var(--island-pad);
+  background: var(--bg-window);
 }
 
-/* Structural Panes: Flush 1px Hairline Separators, Zero Floating Island Gutters */
+:root[data-macos-overlay="true"] .floating-chat-shell {
+  padding-top: 0;
+}
+
+/* Component-Level Islands with 3D Specular & Perimeter Elevation */
+.pane-rail,
+.pane-sidebar,
+.timeline-stage,
+.pane-console {
+  border-radius: var(--radius-island);
+  border: 1px solid var(--island-border);
+  box-shadow: var(--island-specular), var(--island-shadow);
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .pane-rail {
   background: var(--bg-rail);
-  border-right: 1px solid var(--separator);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 6px;
-  min-height: 0;
-  min-width: 0;
+  padding: 12px 6px;
   user-select: none;
+  overflow: visible;
+  z-index: 20;
 }
 
 .pane-sidebar {
   background: var(--bg-sidebar);
-  border-right: 1px solid var(--separator);
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
+}
+
+.timeline-stage {
+  background: var(--bg-stage);
+  display: flex;
+  flex-direction: column;
+  position: relative;
 }
 
 .pane-console {
   background: var(--bg-console);
-  border-left: 1px solid var(--separator);
   display: flex;
   flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
 }
 
-.homies-shell.mode-hermes .pane-console {
-  border-left: none;
+.floating-chat-shell > .timeline-stage {
+  flex: 1;
 }
 
-.timeline-stage {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-  position: relative;
-  background: var(--bg-canvas);
-  overflow: hidden;
-}
-
-/* Unified 52px Top Chrome Bar across Sidebar, Chat Timeline, and Hermes Console */
-.pane-header {
+/* Unified 52px Island Header Chrome */
+.pane-header,
+.timeline-header {
   height: var(--chrome-height);
   min-height: var(--chrome-height);
   flex-shrink: 0;
@@ -110,16 +143,7 @@
 }
 
 .timeline-header {
-  height: var(--chrome-height);
-  min-height: var(--chrome-height);
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 14px;
-  background: var(--bg-chrome);
-  border-bottom: 1px solid var(--separator);
+  padding: 0 16px;
 }
 
 .timeline-subbar {
@@ -128,7 +152,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 6px 14px;
+  padding: 7px 16px;
   background: var(--bg-subbar);
   border-bottom: 1px solid var(--separator);
   font-size: 12px;
@@ -139,7 +163,7 @@
   font-family: var(--font-display);
   font-size: 14.5px;
   font-weight: 600;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.015em;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -157,12 +181,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Far-Left Folder Rail (Telegram macOS Anatomy) */
+/* Muse & ChatGPT Style Icon-Only Navigation Rail */
 .rail-group {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   width: 100%;
 }
 
@@ -171,40 +195,123 @@
   align-items: center;
   justify-content: center;
   height: 36px;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
 }
 
 .rail-divider {
-  width: 28px;
+  width: 24px;
   height: 1px;
   background: var(--separator);
-  margin: 6px 0;
+  margin: 4px 0;
+}
+
+.rail-tab-btn {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+}
+
+.rail-tab-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.rail-tab-btn:active {
+  transform: scale(0.96);
+}
+
+.rail-tab-btn.active {
+  background: var(--bg-elevated);
+  border-color: var(--border-control);
+  color: var(--text-primary);
+  box-shadow: var(--control-shadow);
+}
+
+.rail-tab-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--cta-bg);
+  color: var(--cta-text);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* Hover Tooltip for Icon-Only Rail Buttons */
+.rail-tab-btn::after,
+.rail-gw-btn::after,
+.rail-icon-btn::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%) translateX(-4px);
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-popover);
+  border: 1px solid var(--separator-strong);
+  box-shadow: var(--shadow-popover);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 90;
+  transition: opacity 120ms ease 160ms, transform 120ms ease 160ms;
+}
+
+.rail-tab-btn:hover::after,
+.rail-gw-btn:hover::after,
+.rail-icon-btn:hover::after {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
 }
 
 .rail-gw-btn {
-  width: 54px;
-  padding: 5px 4px;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  background: var(--bg-elevated);
+  position: relative;
+  width: 42px;
+  height: 40px;
+  padding: 4px;
+  border-radius: 11px;
+  border: 1px solid var(--border-subtle);
+  background: var(--fill-1);
   color: var(--text-secondary);
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .rail-gw-btn:hover {
-  background: var(--fill-3);
+  background: var(--fill-2);
   color: var(--text-primary);
 }
 
 .rail-gw-btn.active {
-  background: var(--accent-wash-strong);
-  border-color: var(--accent);
-  color: var(--accent-text);
+  background: var(--bg-elevated);
+  border-color: var(--separator-strong);
+  color: var(--text-primary);
+  box-shadow: var(--control-shadow);
 }
 
 .rail-gw-code {
@@ -215,93 +322,28 @@
   line-height: 1;
 }
 
-.rail-health-pill {
-  width: 54px;
-  padding: 4px;
-  border-radius: var(--radius-xs);
-  background: var(--fill-1);
-  border: 1px solid var(--separator);
-  text-align: center;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
+.health-bar-seg {
+  width: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ok);
 }
 
-.rail-folder-btn {
-  width: 58px;
-  padding: 6px 4px;
-  border-radius: var(--radius-sm);
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.15;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.rail-folder-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-
-.rail-folder-btn.active {
-  background: var(--accent-wash);
-  color: var(--accent-text);
-}
-
-.rail-mode-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 58px;
-  padding: 3px;
-  border-radius: var(--radius-md);
-  background: var(--fill-1);
-  border: 1px solid var(--separator);
-}
-
-.rail-mode-btn {
-  width: 100%;
-  padding: 5px 4px;
-  border-radius: var(--radius-xs);
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 550;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 120ms ease, color 120ms ease;
-}
-
-.rail-mode-btn:hover {
-  color: var(--text-primary);
-}
-
-.rail-mode-btn.active {
-  background: var(--bg-elevated);
-  color: var(--text-primary);
-}
+.health-bar-seg.warn { background: var(--warn); }
+.health-bar-seg.error { background: var(--danger); }
 
 .rail-icon-btn {
-  width: 36px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  border: none;
+  position: relative;
+  width: 38px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 120ms ease, color 120ms ease;
+  transition: background 130ms ease, color 130ms ease, border-color 130ms ease, box-shadow 130ms ease;
 }
 
 .rail-icon-btn:hover {
@@ -309,80 +351,22 @@
   color: var(--text-primary);
 }
 
-.rail-icon-btn.warn {
-  color: var(--warn-text);
-  background: var(--warn-wash);
-}
-
-/* Compact Dual-Plane Health Trigger in Rail (11px floor, zero micro-cards) */
-.rail-health-trigger {
-  width: 58px;
-  padding: 6px;
-  margin-top: 4px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--separator);
-  background: var(--fill-1);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.rail-health-trigger:hover {
-  background: var(--bg-hover);
-  border-color: var(--separator-strong);
+.rail-icon-btn.active {
+  background: var(--bg-elevated);
+  border-color: var(--border-control);
   color: var(--text-primary);
+  box-shadow: var(--control-shadow);
 }
 
-.rail-health-bars {
-  display: flex;
-  gap: 4px;
-  width: 100%;
-  justify-content: center;
-}
-
-.health-bar-seg {
-  width: 16px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--ok);
-}
-
-.health-bar-seg.warn {
-  background: var(--warn);
-}
-
-.health-bar-seg.error {
-  background: var(--danger);
-}
-
-.health-popover {
-  position: fixed;
-  left: 80px;
-  bottom: 14px;
-  width: 268px;
-  padding: 12px 14px;
-  border-radius: var(--radius-lg);
-  background: var(--bg-popover);
-  border: 1px solid var(--separator-strong);
-  box-shadow: var(--shadow-popover);
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.health-popover-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
+.rail-health-pill {
+  padding: 3px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--fill-1);
+  border: 1px solid var(--border-subtle);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Visually hidden helper for screen-reader & test accessibility */
@@ -398,7 +382,7 @@
   border: 0;
 }
 
-/* Scrollable Regions & Utilities */
+/* Layout Utilities */
 .scroll-region {
   flex: 1;
   min-height: 0;
@@ -409,28 +393,7 @@
   gap: 4px;
 }
 
-.row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.row-between {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.row-wrap {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.row { display: flex; align-items: center; gap: 8px; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.row-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.stack { display: flex; flex-direction: column; gap: 8px; }

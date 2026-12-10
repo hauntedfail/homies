@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { UnifiedMessage } from "../types/core";
-import { IconChecks } from "./Icons";
+import { IconCheck, IconChecks } from "./Icons";
 
 interface MessageBubbleProps {
   message: UnifiedMessage;
@@ -18,6 +18,16 @@ function formatMessageTime(unixSecs: number): string {
 
 export function MessageBubble({ message, isGroup, onReply }: MessageBubbleProps) {
   const [showReasoning, setShowReasoning] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   if (message.role === "system") {
     return (
@@ -48,9 +58,24 @@ export function MessageBubble({ message, isGroup, onReply }: MessageBubbleProps)
             className="msg-action-btn"
             onClick={() => {
               void navigator.clipboard?.writeText(message.text);
+              setCopied(true);
+              if (copyTimerRef.current !== null) {
+                window.clearTimeout(copyTimerRef.current);
+              }
+              copyTimerRef.current = window.setTimeout(() => {
+                setCopied(false);
+                copyTimerRef.current = null;
+              }, 1400);
             }}
           >
-            Copy
+            {copied ? (
+              <>
+                <IconCheck size={11} />
+                <span>Copied</span>
+              </>
+            ) : (
+              "Copy"
+            )}
           </button>
         </div>
 
@@ -102,7 +127,7 @@ export function MessageBubble({ message, isGroup, onReply }: MessageBubbleProps)
           </div>
         )}
 
-        <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.48 }}>{message.text}</div>
+        <div className="msg-body-text">{message.text}</div>
 
         <div className="msg-footer">
           <span className="msg-meta">

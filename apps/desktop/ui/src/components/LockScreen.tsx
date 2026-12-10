@@ -26,7 +26,7 @@ export function LockScreen({ onDispatch }: LockScreenProps) {
     <main className="gate-screen" aria-label="Application lock screen">
       <section className="gate-card">
         <div className="row">
-          <HomiesMark size={40} />
+          <HomiesMark size={44} />
           <div>
             <h1 className="pane-title">Homies Locked</h1>
             <div className="pane-subtitle">Passcode required to decrypt local chat index</div>

@@ -1,6 +1,26 @@
 import type { AppStateSnapshot, CoreCommand, CoreEvent } from "../types/core";
 import { MockCoreBridge } from "./mockBridge";
 
+export type ThemeMode = "light" | "dark" | "black";
+export type RenderMode = "native" | "standard";
+
+export interface GlassIslandRect {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius: number;
+  variant: string;
+  interactive: boolean;
+}
+
+export interface PlatformCapabilities {
+  os: string;
+  supports_liquid_glass: boolean;
+  native_mode_default: boolean;
+}
+
 export interface CoreBridge {
   getSnapshot(): Promise<AppStateSnapshot>;
   dispatch(command: CoreCommand): Promise<void>;
@@ -8,6 +28,13 @@ export interface CoreBridge {
   openChatWindow?(conversationId: string, title: string): Promise<string>;
   setWindowAlwaysOnTop?(alwaysOnTop: boolean): Promise<void>;
   focusMainWindow?(): Promise<void>;
+  getPlatformCapabilities?(): Promise<PlatformCapabilities>;
+  setWindowAppearance?(theme: ThemeMode): Promise<void>;
+  syncGlassIslands?(
+    islands: GlassIslandRect[],
+    theme: ThemeMode,
+    nativeMode: boolean,
+  ): Promise<void>;
 }
 
 declare global {
@@ -44,6 +71,29 @@ class TauriCoreBridge implements CoreBridge {
   async focusMainWindow(): Promise<void> {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke<void>("homies_focus_main_window");
+  }
+
+  async getPlatformCapabilities(): Promise<PlatformCapabilities> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<PlatformCapabilities>("homies_platform_capabilities");
+  }
+
+  async setWindowAppearance(theme: ThemeMode): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke<void>("homies_set_appearance", { theme });
+  }
+
+  async syncGlassIslands(
+    islands: GlassIslandRect[],
+    theme: ThemeMode,
+    nativeMode: boolean,
+  ): Promise<void> {
+    const { invoke } = await import("@tauri-apps/api/core");
+    await invoke<void>("homies_sync_glass_islands", {
+      islands,
+      theme,
+      nativeMode,
+    });
   }
 
   subscribe(listener: (event: CoreEvent) => void): () => void {

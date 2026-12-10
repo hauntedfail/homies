@@ -11,6 +11,10 @@ use tokio::sync::broadcast::error::RecvError;
 use tracing::{debug, info, warn};
 
 use crate::config::ShellConfig;
+use crate::macos_glass::{
+    platform_capabilities, set_window_appearance, sync_glass_islands, GlassIslandRect,
+    PlatformCapabilities,
+};
 use crate::runtime::EngineRuntime;
 use crate::vibrancy::apply_window_vibrancy;
 
@@ -122,15 +126,19 @@ pub fn homies_open_chat_window(
     let url = WebviewUrl::App(PathBuf::from(format!(
         "index.html?window=chat&convId={encoded_id}"
     )));
-    let window = WebviewWindowBuilder::new(&app, &label, url)
+    let builder = WebviewWindowBuilder::new(&app, &label, url)
         .title(window_title)
         .inner_size(560.0, 760.0)
         .min_inner_size(380.0, 480.0)
         .transparent(true)
         .decorations(true)
-        .resizable(true)
-        .build()
-        .map_err(|err| err.to_string())?;
+        .resizable(true);
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(16.0, 19.0));
+    let window = builder.build().map_err(|err| err.to_string())?;
 
     apply_window_vibrancy(&window);
     info!(label = %label, conversation_id = %conversation_id, "opened detached floating chat window");
@@ -155,6 +163,26 @@ pub fn homies_focus_main_window(app: AppHandle) -> Result<(), String> {
         main.set_focus().map_err(|err| err.to_string())?;
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn homies_platform_capabilities() -> PlatformCapabilities {
+    platform_capabilities()
+}
+
+#[tauri::command]
+pub fn homies_set_appearance(window: WebviewWindow, theme: String) -> Result<(), String> {
+    set_window_appearance(&window, &theme)
+}
+
+#[tauri::command]
+pub fn homies_sync_glass_islands(
+    window: WebviewWindow,
+    islands: Vec<GlassIslandRect>,
+    theme: String,
+    native_mode: bool,
+) -> Result<(), String> {
+    sync_glass_islands(&window, islands, theme, native_mode)
 }
 
 /// Spawns a background task forwarding every [`CoreEvent`] to the Tauri `"homies://event"` channel.

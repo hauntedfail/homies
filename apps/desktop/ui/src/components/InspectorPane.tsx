@@ -33,7 +33,12 @@ export function InspectorPane({
   const gateway = gateways.find((g) => g.gateway_id === conversation.gateway_id) ?? null;
 
   return (
-    <aside className="pane-console" aria-label="Conversation Inspector">
+    <aside
+      className="pane-console"
+      aria-label="Conversation Inspector"
+      data-glass-island="inspector"
+      data-glass-variant="inspector"
+    >
       <header className="pane-header">
         <div className="stack" style={{ gap: 1 }}>
           <h2 className="pane-title">

@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import type { RenderMode, ThemeMode } from "../ipc/bridge";
 import type { CoreCommand, FleetHealth, GatewayView, ScopeFilter } from "../types/core";
 import { HomiesMark } from "./HomiesMark";
 import {
   IconBell,
   IconChats,
   IconFolder,
+  IconGlass,
   IconLock,
   IconMoon,
+  IconOled,
   IconPlus,
   IconServer,
   IconSun,
@@ -18,6 +20,11 @@ interface GatewayRailProps {
   scopeFilter: ScopeFilter;
   gatewayFilterId: string | null;
   health: FleetHealth;
+  theme: ThemeMode;
+  renderMode: RenderMode;
+  supportsLiquidGlass: boolean;
+  onCycleTheme: () => void;
+  onToggleRenderMode: () => void;
   onSelectScope: (scope: ScopeFilter) => void;
   onSelectGatewayFilter: (gatewayId: string | null) => void;
   onOpenGateways: () => void;
@@ -31,71 +38,103 @@ function gatewayInitials(name: string): string {
   return name.trim().slice(0, 2).toUpperCase() || "GW";
 }
 
+function themeLabel(theme: ThemeMode): string {
+  if (theme === "light") return "Light";
+  if (theme === "dark") return "Dark";
+  return "Black (OLED)";
+}
+
 export function GatewayRail({
   gateways,
   scopeFilter,
   gatewayFilterId,
   health,
+  theme,
+  renderMode,
+  supportsLiquidGlass,
+  onCycleTheme,
+  onToggleRenderMode,
   onSelectScope,
   onSelectGatewayFilter,
   onOpenGateways,
   onOpenNewGroup,
   onDispatch,
 }: GatewayRailProps) {
-  const [theme, setTheme] = useState<"light" | "dark">(() =>
-    document.documentElement.dataset.theme === "dark" ? "dark" : "light",
-  );
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    try {
-      window.localStorage.setItem("homies-theme", theme);
-    } catch {
-      // Restricted webview storage can ignore persistence.
-    }
-  }, [theme]);
+  const ThemeIcon =
+    theme === "light" ? IconSun : theme === "dark" ? IconMoon : IconOled;
 
   return (
-    <aside className="pane-rail" aria-label="Gateways and Views">
+    <aside
+      className="pane-rail"
+      aria-label="Gateways and Views"
+      data-glass-island="rail"
+      data-glass-variant="rail"
+      data-glass-interactive="true"
+    >
       <div className="rail-group">
         <div className="rail-brand">
-          <HomiesMark size={28} />
+          <HomiesMark size={30} />
         </div>
 
         <button
           type="button"
-          className={scopeFilter === "all" ? "rail-folder-btn active" : "rail-folder-btn"}
+          className={scopeFilter === "all" ? "rail-tab-btn active" : "rail-tab-btn"}
+          aria-label="All conversations"
+          aria-pressed={scopeFilter === "all"}
+          title="All conversations"
+          data-tooltip="All"
           onClick={() => onSelectScope("all")}
         >
-          <IconFolder size={16} />
-          <span>All</span>
+          <IconFolder size={21} />
         </button>
 
         <button
           type="button"
-          className={scopeFilter === "direct" ? "rail-folder-btn active" : "rail-folder-btn"}
+          className={scopeFilter === "direct" ? "rail-tab-btn active" : "rail-tab-btn"}
+          aria-label="Direct chats"
+          aria-pressed={scopeFilter === "direct"}
+          title="Direct chats"
+          data-tooltip="Chats"
           onClick={() => onSelectScope("direct")}
         >
-          <IconChats size={16} />
-          <span>Chats</span>
+          <IconChats size={21} />
         </button>
 
         <button
           type="button"
-          className={scopeFilter === "groups" ? "rail-folder-btn active" : "rail-folder-btn"}
+          className={scopeFilter === "groups" ? "rail-tab-btn active" : "rail-tab-btn"}
+          aria-label="Multiplayer groups"
+          aria-pressed={scopeFilter === "groups"}
+          title="Multiplayer groups"
+          data-tooltip="Groups"
           onClick={() => onSelectScope("groups")}
         >
-          <IconUsers size={16} />
-          <span>Groups</span>
+          <IconUsers size={21} />
         </button>
 
         <button
           type="button"
-          className={scopeFilter === "needs" ? "rail-folder-btn active" : "rail-folder-btn"}
+          className={scopeFilter === "needs" ? "rail-tab-btn active" : "rail-tab-btn"}
+          aria-label={
+            health.pending_waiting > 0
+              ? `Needs attention (${health.pending_waiting})`
+              : "Needs attention"
+          }
+          aria-pressed={scopeFilter === "needs"}
+          title="Needs attention"
+          data-tooltip={
+            health.pending_waiting > 0
+              ? `Needs (${health.pending_waiting})`
+              : "Needs"
+          }
           onClick={() => onSelectScope("needs")}
         >
-          <IconBell size={16} />
-          <span>Needs{health.pending_waiting > 0 ? ` (${health.pending_waiting})` : ""}</span>
+          <IconBell size={21} />
+          {health.pending_waiting > 0 && (
+            <span className="rail-tab-badge" aria-hidden="true">
+              {health.pending_waiting}
+            </span>
+          )}
         </button>
 
         <div className="rail-divider" role="separator" />
@@ -114,6 +153,7 @@ export function GatewayRail({
                 type="button"
                 className={active ? "rail-gw-btn active" : "rail-gw-btn"}
                 title={`${gw.display_name} (${gw.connected ? "LIVE" : "OFFLINE"})`}
+                data-tooltip={`${gw.display_name} · ${gw.connected ? "LIVE" : "OFFLINE"}`}
                 aria-label={`Filter by ${gw.display_name}`}
                 aria-pressed={active}
                 onClick={() => onSelectGatewayFilter(active ? null : gw.gateway_id)}
@@ -127,19 +167,21 @@ export function GatewayRail({
             type="button"
             className="rail-icon-btn"
             title="Manage Gateways & Links"
+            data-tooltip="Gateways"
             aria-label="Manage Gateways"
             onClick={onOpenGateways}
           >
-            <IconServer size={15} />
+            <IconServer size={18} />
           </button>
           <button
             type="button"
             className="rail-icon-btn"
             title="New Multiplayer Group"
+            data-tooltip="New Group"
             aria-label="New Multiplayer Group"
             onClick={onOpenNewGroup}
           >
-            <IconPlus size={15} />
+            <IconPlus size={18} />
           </button>
         </div>
       </div>
@@ -147,29 +189,51 @@ export function GatewayRail({
       <div className="rail-group">
         <div className="rail-health-pill" title="Connected Gateways">
           <span>
-            {health.connected_gateways}/{health.total_gateways} GW
+            {health.connected_gateways}/{health.total_gateways}
           </span>
         </div>
-        <div className="row" style={{ gap: 2 }}>
+
+        {supportsLiquidGlass && (
           <button
             type="button"
-            className="rail-icon-btn"
-            title={theme === "dark" ? "Switch to Light theme" : "Switch to Dark theme"}
-            aria-label={theme === "dark" ? "Switch to Light theme" : "Switch to Dark theme"}
-            onClick={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))}
+            className={renderMode === "native" ? "rail-icon-btn active" : "rail-icon-btn"}
+            title={
+              renderMode === "native"
+                ? "Native Liquid Glass: On"
+                : "Native Liquid Glass: Off"
+            }
+            data-tooltip={
+              renderMode === "native" ? "Liquid Glass: On" : "Liquid Glass: Off"
+            }
+            aria-label="Toggle Native Liquid Glass"
+            aria-pressed={renderMode === "native"}
+            onClick={onToggleRenderMode}
           >
-            {theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
+            <IconGlass size={18} />
           </button>
-          <button
-            type="button"
-            className="rail-icon-btn"
-            title="Lock Homies"
-            aria-label="Lock Homies"
-            onClick={() => void onDispatch({ command: "lock_app" })}
-          >
-            <IconLock size={15} />
-          </button>
-        </div>
+        )}
+
+        <button
+          type="button"
+          className="rail-icon-btn"
+          title={`Theme: ${themeLabel(theme)} (click to cycle)`}
+          data-tooltip={`Theme: ${themeLabel(theme)}`}
+          aria-label={`Theme: ${themeLabel(theme)} (click to switch)`}
+          onClick={onCycleTheme}
+        >
+          <ThemeIcon size={18} />
+        </button>
+
+        <button
+          type="button"
+          className="rail-icon-btn"
+          title="Lock Homies"
+          data-tooltip="Lock"
+          aria-label="Lock Homies"
+          onClick={() => void onDispatch({ command: "lock_app" })}
+        >
+          <IconLock size={18} />
+        </button>
       </div>
     </aside>
   );

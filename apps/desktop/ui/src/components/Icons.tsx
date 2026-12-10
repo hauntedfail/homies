@@ -304,8 +304,34 @@ export function IconStop({ size = 14, className }: IconProps) {
 export function IconBell({ size = 16, className }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
-      <path d="M5.5 8.8a4.5 4.5 0 0 1 9 0c0 3.2 1.4 4.5 1.9 5H3.6c.5-.5 1.9-1.8 1.9-5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-      <path d="M8.2 16a2 2 0 0 0 3.6 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M5.5 8.8a4.5 4.5 0 0 1 9 0c0 3.2 1.4 4.5 1.9 5H3.6c.5-.5 1.9-1.8 1.9-5Z" stroke="currentColor" strokeWidth="1.55" strokeLinejoin="round" />
+      <path d="M8.2 16a2 2 0 0 0 3.6 0" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconOled({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <circle cx="10" cy="10" r="6.75" stroke="currentColor" strokeWidth="1.55" />
+      <path d="M10 3.25a6.75 6.75 0 0 1 0 13.5V3.25Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function IconGlass({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3.5" y="4.5" width="9.5" height="9.5" rx="2.5" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="7" y="6" width="9.5" height="9.5" rx="2.5" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+export function IconCheck({ size = 13, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M4.5 10.5l3.6 3.7L15.8 6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

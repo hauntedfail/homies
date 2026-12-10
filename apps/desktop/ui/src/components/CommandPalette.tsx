@@ -1,10 +1,19 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useModalDismiss } from "../hooks/useModalDismiss";
+import type { RenderMode, ThemeMode } from "../ipc/bridge";
+import { useImeGuard } from "../state/useImeGuard";
 import type { GatewayView, UnifiedConversationSummary } from "../types/core";
+import { IconSearch } from "./Icons";
 
 interface CommandPaletteProps {
   open: boolean;
   conversations: UnifiedConversationSummary[];
   gateways: GatewayView[];
+  theme: ThemeMode;
+  renderMode: RenderMode;
+  supportsLiquidGlass: boolean;
+  onSelectTheme: (theme: ThemeMode) => void;
+  onToggleRenderMode: () => void;
   onClose: () => void;
   onOpenConversation: (conversationId: string) => void;
   onOpenGateways: () => void;
@@ -24,6 +33,11 @@ export function CommandPalette({
   open,
   conversations,
   gateways,
+  theme,
+  renderMode,
+  supportsLiquidGlass,
+  onSelectTheme,
+  onToggleRenderMode,
   onClose,
   onOpenConversation,
   onOpenGateways,
@@ -32,6 +46,9 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const ime = useImeGuard();
+  const dismiss = useModalDismiss(open, onClose);
 
   const items = useMemo<PaletteRow[]>(() => {
     const q = query.trim().toLowerCase();
@@ -63,6 +80,49 @@ export function CommandPalette({
           onOpenGateways();
         },
       },
+      {
+        id: "theme:light",
+        label: "Switch Theme: Light",
+        hint: theme === "light" ? "Active" : "Theme",
+        run: () => {
+          onSelectTheme("light");
+          onClose();
+        },
+      },
+      {
+        id: "theme:dark",
+        label: "Switch Theme: Dark",
+        hint: theme === "dark" ? "Active" : "Theme",
+        run: () => {
+          onSelectTheme("dark");
+          onClose();
+        },
+      },
+      {
+        id: "theme:black",
+        label: "Switch Theme: Black (OLED)",
+        hint: theme === "black" ? "Active" : "Theme",
+        run: () => {
+          onSelectTheme("black");
+          onClose();
+        },
+      },
+      ...(supportsLiquidGlass
+        ? [
+            {
+              id: "render:liquid-glass",
+              label:
+                renderMode === "native"
+                  ? "Disable Native Liquid Glass Mode"
+                  : "Enable Native Liquid Glass Mode",
+              hint: renderMode === "native" ? "On" : "Off",
+              run: () => {
+                onToggleRenderMode();
+                onClose();
+              },
+            },
+          ]
+        : []),
       ...conversations.map((c) => ({
         id: `conv:${c.id}`,
         label: c.title,
@@ -77,12 +137,20 @@ export function CommandPalette({
 
     if (!q) return rows;
     return rows.filter(
-      (r) => r.label.toLowerCase().includes(q) || r.hint.toLowerCase().includes(q),
+      (r) =>
+        r.label.toLowerCase().includes(q) ||
+        r.hint.toLowerCase().includes(q) ||
+        (r.badge ?? "").toLowerCase().includes(q),
     );
   }, [
     query,
     conversations,
     gateways,
+    theme,
+    renderMode,
+    supportsLiquidGlass,
+    onSelectTheme,
+    onToggleRenderMode,
     onClose,
     onOpenConversation,
     onOpenGateways,
@@ -91,12 +159,25 @@ export function CommandPalette({
   ]);
 
   useEffect(() => {
+    if (open) {
+      setQuery("");
+      setSelectedIdx(0);
+    }
+  }, [open]);
+
+  useEffect(() => {
     setSelectedIdx(0);
-  }, [query, open]);
+  }, [query]);
+
+  useEffect(() => {
+    itemRefs.current[selectedIdx]?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedIdx]);
 
   if (!open) return null;
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (ime.isImeKeyEvent(e)) return;
+
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setSelectedIdx((i) => (items.length ? (i + 1) % items.length : 0));
@@ -113,33 +194,65 @@ export function CommandPalette({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Command Palette">
-      <div className="modal-card" style={{ width: "min(520px, 92vw)" }}>
-        <input
-          autoFocus
-          aria-label="Command palette search"
-          className="input"
-          placeholder="Jump to group, chat, or gateway action..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={handleKeyDown}
-        />
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Command Palette"
+      onMouseDown={dismiss.onBackdropMouseDown}
+      onClick={dismiss.onBackdropClick}
+    >
+      <div
+        className="palette-dialog"
+        data-glass-island="palette"
+        data-glass-variant="overlay"
+      >
+        <div className="palette-search-row">
+          <IconSearch size={16} className="palette-search-icon" />
+          <input
+            autoFocus
+            aria-label="Command palette search"
+            className="palette-search-input"
+            placeholder="Jump to conversation, theme, or gateway action..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
+            {...ime.compositionProps}
+          />
+          <span className="palette-kbd">ESC</span>
+        </div>
 
-        <div className="stack" style={{ maxHeight: 320, overflowY: "auto", gap: 2 }}>
+        <div className="palette-list" role="listbox" aria-label="Command results">
           {items.map((item, idx) => (
             <button
               key={item.id}
+              ref={(el) => {
+                itemRefs.current[idx] = el;
+              }}
               type="button"
+              role="option"
+              aria-selected={idx === selectedIdx}
               className={idx === selectedIdx ? "palette-item selected" : "palette-item"}
+              onMouseEnter={() => setSelectedIdx(idx)}
               onClick={item.run}
             >
               <span className="palette-item-label">{item.label}</span>
-              <span className="row" style={{ gap: 6 }}>
+              <span className="palette-item-meta">
                 {item.badge && <span className="badge">{item.badge}</span>}
                 <span className="pane-subtitle palette-item-hint">{item.hint}</span>
               </span>
             </button>
           ))}
+          {items.length === 0 && (
+            <div style={{ padding: "18px 12px", textAlign: "center" }}>
+              <span className="pane-subtitle">No matching conversations or commands.</span>
+            </div>
+          )}
+        </div>
+
+        <div className="palette-footer">
+          <span>↑↓ Navigate · ↵ Open</span>
+          <span>Click outside or Esc to close</span>
         </div>
       </div>
     </div>

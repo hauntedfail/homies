@@ -16,13 +16,27 @@ import "./styles/media.css";
 
 try {
   const storedTheme = window.localStorage.getItem("homies-theme");
-  document.documentElement.dataset.theme = storedTheme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme =
+    storedTheme === "light" || storedTheme === "dark" || storedTheme === "black"
+      ? storedTheme
+      : "dark";
+
+  const storedRenderMode = window.localStorage.getItem("homies-render-mode");
+  if (storedRenderMode === "native" || storedRenderMode === "standard") {
+    document.documentElement.dataset.renderMode = storedRenderMode;
+  } else {
+    document.documentElement.dataset.renderMode = isTauriEnvironment() ? "native" : "standard";
+  }
 } catch {
-  document.documentElement.dataset.theme = "light";
+  document.documentElement.dataset.theme = "dark";
+  document.documentElement.dataset.renderMode = "standard";
 }
 
 if (isTauriEnvironment()) {
   document.documentElement.dataset.nativeVibrancy = "true";
+  if (navigator.platform.toLowerCase().includes("mac")) {
+    document.documentElement.dataset.macosOverlay = "true";
+  }
 }
 
 const container = document.getElementById("root");

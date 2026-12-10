@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useModalDismiss } from "../hooks/useModalDismiss";
 import type {
   CoreCommand,
   GatewayView,
@@ -51,6 +52,7 @@ export function NewGroupModal({
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [markOwnFleet, setMarkOwnFleet] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const dismiss = useModalDismiss(open, onClose);
 
   if (!open) return null;
 
@@ -91,8 +93,20 @@ export function NewGroupModal({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="New Multiplayer Group">
-      <div className="modal-card" style={{ width: "min(520px, 94vw)" }}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="New Multiplayer Group"
+      onMouseDown={dismiss.onBackdropMouseDown}
+      onClick={dismiss.onBackdropClick}
+    >
+      <div
+        className="modal-card"
+        style={{ width: "min(520px, 94vw)" }}
+        data-glass-island="modal-new-group"
+        data-glass-variant="overlay"
+      >
         <div className="row-between">
           <div>
             <h2 className="pane-title">New Multiplayer Group</h2>

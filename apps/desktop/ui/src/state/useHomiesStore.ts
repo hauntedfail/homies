@@ -116,6 +116,7 @@ export function useHomiesStore(providedBridge?: CoreBridge) {
   }, [bridge]);
 
   return {
+    bridge,
     snapshot,
     scopeFilter,
     setScopeFilter,

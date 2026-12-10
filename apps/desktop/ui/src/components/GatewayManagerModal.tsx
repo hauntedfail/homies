@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useModalDismiss } from "../hooks/useModalDismiss";
 import type { CoreCommand, GatewayAuthMode, GatewayView } from "../types/core";
 import { IconClose } from "./Icons";
 
@@ -29,6 +30,7 @@ export function GatewayManagerModal({
   const [markOwn, setMarkOwn] = useState(true);
   const [signInSecrets, setSignInSecrets] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const dismiss = useModalDismiss(open, onClose);
 
   if (!open) return null;
 
@@ -83,8 +85,20 @@ export function GatewayManagerModal({
   const connected = gateways.filter((g) => g.connected);
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Manage Gateways">
-      <div className="modal-card" style={{ width: "min(620px, 94vw)", maxHeight: "86vh", overflowY: "auto" }}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Manage Gateways"
+      onMouseDown={dismiss.onBackdropMouseDown}
+      onClick={dismiss.onBackdropClick}
+    >
+      <div
+        className="modal-card"
+        style={{ width: "min(620px, 94vw)", maxHeight: "86vh", overflowY: "auto" }}
+        data-glass-island="modal-gateways"
+        data-glass-variant="overlay"
+      >
         <div className="row-between">
           <div>
             <h2 className="pane-title">Gateways & Multiplayer Links</h2>

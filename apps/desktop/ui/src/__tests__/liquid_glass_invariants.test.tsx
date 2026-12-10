@@ -2,34 +2,13 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MockCoreBridge } from "../ipc/mockBridge";
 import { renderApp } from "../test/renderApp";
-
-interface MinimalFs {
-  readdirSync(dir: string): string[];
-  readFileSync(filePath: string, encoding: "utf8"): string;
-}
-
-interface MinimalPath {
-  join(...parts: string[]): string;
-  resolve(...parts: string[]): string;
-}
+import { readStyleSheets } from "../test/readStyleSheets";
 
 async function readAllCssFiles(): Promise<{ name: string; content: string }[]> {
-  const fsMod = ["node", "fs"].join(":");
-  const pathMod = ["node", "path"].join(":");
-  const fs = (await import(/* @vite-ignore */ fsMod)) as MinimalFs;
-  const path = (await import(/* @vite-ignore */ pathMod)) as MinimalPath;
-
-  const cwd =
-    (globalThis as { process?: { cwd?: () => string } }).process?.cwd?.() ?? ".";
-  const stylesDir = path.resolve(cwd, "src/styles");
-  return fs
-    .readdirSync(stylesDir)
-    .filter((f) => f.endsWith(".css"))
-    .sort()
-    .map((name) => ({
-      name,
-      content: fs.readFileSync(path.join(stylesDir, name), "utf8"),
-    }));
+  const sheets = await readStyleSheets();
+  return Object.entries(sheets)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, content]) => ({ name, content }));
 }
 
 class MacGlassMockBridge extends MockCoreBridge {

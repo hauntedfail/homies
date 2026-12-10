@@ -3,20 +3,7 @@ import { describe, expect, it } from "vitest";
 import { App } from "../App";
 import { MockCoreBridge } from "../ipc/mockBridge";
 import { renderApp } from "../test/renderApp";
-
-/** Vitest stubs CSS imports, so the layout rules are read from disk (jsdom cannot lay them out). */
-async function readLayoutCss(): Promise<string> {
-  const fsMod = ["node", "fs"].join(":");
-  const pathMod = ["node", "path"].join(":");
-  const fs = (await import(/* @vite-ignore */ fsMod)) as {
-    readFileSync(file: string, encoding: "utf8"): string;
-  };
-  const path = (await import(/* @vite-ignore */ pathMod)) as {
-    resolve(...parts: string[]): string;
-  };
-  const cwd = (globalThis as { process?: { cwd?: () => string } }).process?.cwd?.() ?? ".";
-  return fs.readFileSync(path.resolve(cwd, "src/styles/layout.css"), "utf8");
-}
+import { readStyleSheet } from "../test/readStyleSheets";
 
 describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header Shell", () => {
   it("renders zero empty header drag bar and hosts the window controls in the single rail island", async () => {
@@ -46,7 +33,7 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
   });
 
   it("reserves the traffic-light strip inside the rail only for the macOS overlay title bar", async () => {
-    const layoutCss = await readLayoutCss();
+    const layoutCss = await readStyleSheet("layout.css");
     const overlayRail = layoutCss.match(
       /:root\[data-macos-overlay="true"\] \.pane-rail\s*\{([^}]*)\}/,
     );
@@ -85,7 +72,7 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
     fireEvent.mouseDown(messages as Element);
     expect(messages?.closest("[data-tauri-drag-region]")).toBeNull();
 
-    const layoutCss = await readLayoutCss();
+    const layoutCss = await readStyleSheet("layout.css");
     const noDrag = "button, input, a, [role=\"button\"], [data-no-drag]";
     expect(layoutCss).toContain(`.pane-header :is(${noDrag})`);
     expect(layoutCss).toContain(`.timeline-header :is(${noDrag})`);
@@ -129,7 +116,7 @@ describe("Rich Markdown, Gateway Composer Popover, Burst Bubbles & Zero-Header S
     fireEvent.mouseDown(header);
     expect(header).toHaveAttribute("data-tauri-drag-region", "deep");
 
-    expect(await readLayoutCss()).toMatch(
+    expect(await readStyleSheet("layout.css")).toMatch(
       /:root\[data-macos-overlay="true"\] \.floating-chat-shell \.timeline-chrome\s*\{[^}]*padding-left:\s*var\(--rail-width\)/,
     );
   });

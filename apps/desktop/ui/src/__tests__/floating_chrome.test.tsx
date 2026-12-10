@@ -2,26 +2,7 @@ import { cleanup, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { MockCoreBridge } from "../ipc/mockBridge";
 import { renderApp } from "../test/renderApp";
-
-async function readStyles(): Promise<Record<string, string>> {
-  const fsMod = ["node", "fs"].join(":");
-  const pathMod = ["node", "path"].join(":");
-  const fs = (await import(/* @vite-ignore */ fsMod)) as {
-    readdirSync(dir: string): string[];
-    readFileSync(filePath: string, encoding: "utf8"): string;
-  };
-  const path = (await import(/* @vite-ignore */ pathMod)) as {
-    join(...parts: string[]): string;
-    resolve(...parts: string[]): string;
-  };
-  const cwd = (globalThis as { process?: { cwd?: () => string } }).process?.cwd?.() ?? ".";
-  const dir = path.resolve(cwd, "src/styles");
-  const out: Record<string, string> = {};
-  for (const name of fs.readdirSync(dir)) {
-    if (name.endsWith(".css")) out[name] = fs.readFileSync(path.join(dir, name), "utf8");
-  }
-  return out;
-}
+import { readStyleSheets } from "../test/readStyleSheets";
 
 afterEach(() => {
   cleanup();
@@ -50,7 +31,7 @@ describe("Floating chrome and chat rhythm invariants", () => {
   });
 
   it("keeps the header translucent with a graduated blur instead of a solid band", async () => {
-    const styles = await readStyles();
+    const styles = await readStyleSheets();
     const layout = styles["layout.css"] ?? "";
     const components = styles["components.css"] ?? "";
 
@@ -73,7 +54,7 @@ describe("Floating chrome and chat rhythm invariants", () => {
   });
 
   it("uses one 4pt rhythm scale for chat surfaces", async () => {
-    const styles = await readStyles();
+    const styles = await readStyleSheets();
     const tokens = styles["tokens.css"] ?? "";
     const surfaces = styles["surfaces.css"] ?? "";
     const messages = styles["messages.css"] ?? "";

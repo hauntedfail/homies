@@ -2,6 +2,11 @@
 
 All notable changes to Homies are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Brand source and icon pipeline:** Tracked the Homies logo as `assets/brand/homies-logo.svg`, derived every desktop icon from it through `scripts/build-icons.sh` (`rsvg-convert` + `iconutil` + `magick`), documented the mark in `docs/brand.md`, and added the centered logo header to `README.md`.
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

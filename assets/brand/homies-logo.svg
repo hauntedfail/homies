@@ -1,0 +1,49 @@
+<svg width="512" height="512" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="hm-face" cx="38%" cy="28%" r="72%" fx="34%" fy="24%">
+      <stop offset="0%" stop-color="#FFF2AE" />
+      <stop offset="48%" stop-color="#FFCA3A" />
+      <stop offset="86%" stop-color="#F29818" />
+      <stop offset="100%" stop-color="#D9740A" />
+    </radialGradient>
+    <linearGradient id="hm-gloss" x1="24" y1="5" x2="24" y2="19" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.44" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="hm-cheek" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF6D4D" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#FF6D4D" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="hm-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8C4200" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#8C4200" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="hm-knuckle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE684" />
+      <stop offset="55%" stop-color="#FFBF2E" />
+      <stop offset="100%" stop-color="#DE7D0B" />
+    </linearGradient>
+    <linearGradient id="hm-thumb" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFE073" />
+      <stop offset="100%" stop-color="#D9770A" />
+    </linearGradient>
+  </defs>
+  <circle cx="23.5" cy="23.5" r="19.5" fill="url(#hm-face)" />
+  <ellipse cx="23.5" cy="12.8" rx="12" ry="5.8" fill="url(#hm-gloss)" />
+  <circle cx="13.2" cy="25.8" r="4.5" fill="url(#hm-cheek)" />
+  <circle cx="33.0" cy="24.8" r="4.1" fill="url(#hm-cheek)" />
+  <path d="M13.5 21.2 C14.9 18.4, 18.4 18.4, 19.8 21.2" stroke="#3B200B" stroke-width="2.55" stroke-linecap="round" />
+  <path d="M26.6 16.4 C28.8 15.1, 31.8 15.3, 33.6 16.8" stroke="#573010" stroke-width="2.0" stroke-linecap="round" />
+  <ellipse cx="30.0" cy="20.9" rx="2.3" ry="2.65" fill="#3B200B" />
+  <circle cx="29.2" cy="19.9" r="0.85" fill="#FFFFFF" />
+  <path d="M15.4 27.6 C19.2 32.5, 27.6 32.1, 32.0 26.6" stroke="#3B200B" stroke-width="2.55" stroke-linecap="round" />
+  <circle cx="36.0" cy="36.2" r="9.4" fill="url(#hm-shadow)" />
+  <g transform="translate(27.8, 28.2)">
+    <rect x="1.8" y="5.8" width="13.4" height="9.2" rx="4.4" fill="url(#hm-knuckle)" stroke="#B56008" stroke-width="0.6" />
+    <rect x="1.4" y="1.4" width="3.4" height="7.6" rx="1.7" fill="url(#hm-knuckle)" stroke="#B56008" stroke-width="0.6" />
+    <rect x="4.8" y="0.6" width="3.5" height="8.4" rx="1.75" fill="url(#hm-knuckle)" stroke="#B56008" stroke-width="0.6" />
+    <rect x="8.3" y="0.8" width="3.5" height="8.2" rx="1.75" fill="url(#hm-knuckle)" stroke="#B56008" stroke-width="0.6" />
+    <rect x="11.8" y="2.0" width="3.2" height="7.0" rx="1.6" fill="url(#hm-knuckle)" stroke="#B56008" stroke-width="0.6" />
+    <rect x="1.2" y="8.2" width="9.2" height="4.4" rx="2.2" transform="rotate(-7 5.8 10.4)" fill="url(#hm-thumb)" stroke="#B56008" stroke-width="0.65" />
+  </g>
+</svg>

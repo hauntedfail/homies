@@ -127,18 +127,18 @@
   --rhythm-5: 20px;
   --rhythm-6: 24px;
   --rhythm-8: 32px;
-  --chat-turn-gap: 14px;
-  --chat-cluster-gap: 6px;
-  --chat-burst-gap: 3px;
-  --chat-bubble-pad-y: 10px;
-  --chat-bubble-pad-x: 14px;
+  --chat-turn-gap: 16px;
+  --chat-cluster-gap: 8px;
+  --chat-burst-gap: 4px;
+  --chat-bubble-pad-y: 12px;
+  --chat-bubble-pad-x: 16px;
   --chat-max-width: min(72%, 560px);
 
   /* Floating header scrim: tint + graduated blur, never a solid bar. */
   --chrome-scrim: rgba(23, 24, 29, 0.72);
   --chrome-scrim-soft: rgba(23, 24, 29, 0.28);
   --chrome-solid: #17181d;
-  --chrome-fade: 30px;
+  --chrome-fade: 16px;
   --radius-pill: 999px;
 
   /* Secret Fingerprint & Monochrome-Slate Avatars */

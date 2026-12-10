@@ -246,6 +246,73 @@
   padding: 0 16px;
 }
 
+/* Two panes side by side can leave the stage ~300px wide. The action row keeps
+   its size; the identity column truncates instead of pushing the title and
+   metadata out of the header box. */
+.timeline-header > .row:first-child {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.timeline-header .pane-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-header .meta-text {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.timeline-header .row > .status-tag,
+.timeline-header .row > .working-indicator {
+  flex-shrink: 0;
+}
+
+.timeline-header > .row:last-child {
+  flex-shrink: 0;
+}
+
+/* Sub-headers inside the floating chrome must not draw their own rule across
+   the blur; the scrim is the only edge. */
+.pane-chrome .inspector-tab-bar,
+.timeline-chrome .inspector-tab-bar {
+  border-bottom: 0;
+}
+
+/* A stage squeezed by the inspector keeps identity, call, search and inspector
+   controls; the secondary actions drop out instead of squeezing the title to
+   zero width. */
+.timeline-stage {
+  container-type: inline-size;
+}
+
+@container (max-width: 420px) {
+  .timeline-header .icon-btn[aria-label="Pin conversation"],
+  .timeline-header .icon-btn[aria-label="Pop out window"],
+  .timeline-header .icon-btn[aria-label="Open activity"] {
+    display: none;
+  }
+}
+
+/* Keep the conversation title as the last thing standing: transport tags and
+   the spinner's verb give up their width first. */
+@container (max-width: 480px) {
+  .timeline-header .status-tag {
+    display: none;
+  }
+
+  .timeline-header .working-verb,
+  .timeline-header .working-elapsed {
+    display: none;
+  }
+}
+
 /* Pointer targets stay 32px wide so a 52px header does not crowd, but the
    vertical hit region reaches 44px: the row is where a click most often
    misses when the header floats over moving text. */

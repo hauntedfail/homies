@@ -230,9 +230,10 @@
 
 .event-surface-toggle {
   width: 100%;
+  min-height: 36px;
   border: none;
   background: transparent;
-  padding: 7px 11px;
+  padding: 8px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -249,10 +250,10 @@
 .event-surface-head {
   display: inline-flex;
   align-items: center;
-  gap: var(--rhythm-2);
+  gap: var(--rhythm-1);
   overflow: hidden;
   min-width: 0;
-  flex: 1;
+  flex: 0 1 auto;
 }
 
 .event-surface-head > svg {
@@ -279,7 +280,7 @@
 }
 
 .event-surface-snippet {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   font-family: var(--font-mono);
   font-size: 11px;

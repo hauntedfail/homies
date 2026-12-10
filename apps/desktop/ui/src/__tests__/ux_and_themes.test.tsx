@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "../test/renderApp";
 
@@ -52,8 +52,20 @@ describe("Monochrome themes, icon-only tabs, and UX dismissal behavior", () => {
   it("toggles Command Palette with Cmd+K, dismisses on backdrop click, ignores inside-to-outside drag, and supports theme switching", async () => {
     await renderApp();
 
+    // The global shortcut is bound in an effect after the first snapshot renders. Give a slow
+    // CI runner one macrotask to flush those effects before synthesising the chord, and allow
+    // the dialog more than the default second to appear.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const paletteTimeout = { timeout: 5000 };
+
     fireEvent.keyDown(window, { key: "k", metaKey: true });
-    const palette = await screen.findByRole("dialog", { name: "Command Palette" });
+    const palette = await screen.findByRole(
+      "dialog",
+      { name: "Command Palette" },
+      paletteTimeout,
+    );
     expect(palette).toBeInTheDocument();
 
     // Dragging from inside palette search input onto backdrop must NOT close
@@ -69,13 +81,21 @@ describe("Monochrome themes, icon-only tabs, and UX dismissal behavior", () => {
 
     // Second Cmd+K toggles open and then closed
     fireEvent.keyDown(window, { key: "k", metaKey: true });
-    const reopened = await screen.findByRole("dialog", { name: "Command Palette" });
+    const reopened = await screen.findByRole(
+      "dialog",
+      { name: "Command Palette" },
+      paletteTimeout,
+    );
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     expect(reopened).not.toBeInTheDocument();
 
     // Theme command inside palette switches to Black (OLED)
     fireEvent.keyDown(window, { key: "k", metaKey: true });
-    const paletteAgain = await screen.findByRole("dialog", { name: "Command Palette" });
+    const paletteAgain = await screen.findByRole(
+      "dialog",
+      { name: "Command Palette" },
+      paletteTimeout,
+    );
     fireEvent.click(within(paletteAgain).getByText("Switch Theme: Black (OLED)"));
     expect(document.documentElement.dataset.theme).toBe("black");
     expect(screen.queryByRole("dialog", { name: "Command Palette" })).not.toBeInTheDocument();

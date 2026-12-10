@@ -3,7 +3,7 @@ name = "homies-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Hardened Tauri v2 desktop shell for Homies (Dual-Plane Telegram + Hermes Agent)."
+description = "Hardened Tauri v2 desktop shell for Homies (Unified Multi-Gateway Hermes Conduit Wrapper)."
 
 [lib]
 name = "homies_desktop"
@@ -19,7 +19,6 @@ tauri-build = { version = "2.8.0", features = [] }
 directories.workspace = true
 homies-core = { path = "../../../crates/homies-core" }
 homies-security = { path = "../../../crates/homies-security" }
-homies-tdlib = { path = "../../../crates/homies-tdlib" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.13.0", features = ["protocol-asset", "macos-private-api"] }

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use serde_json::{json, Map, Value};
+use serde_json::Value;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 use tokio::time::timeout;
 use tokio_tungstenite::connect_async;
@@ -14,14 +14,14 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::header::HeaderValue;
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::auth::{GatewayHttpClient, WsAuth};
 use crate::error::{HermesError, Result};
 use crate::io_loop::{
     run_io_loop, wait_for_gateway_ready, IoLoopContext, OutboundCommand, PendingMap,
 };
 use crate::protocol::{
-    ClientCapabilities, GatewayEvent, GatewayReadyPayload, ProfileInfo, RpcId, RpcNotification,
-    RpcRequest, ServerPromptResponse, SubagentInfo, TranscriptPage, GATEWAY_SUBPROTOCOL,
-    GATEWAY_TICKET_SUBPROTOCOL_PREFIX, MAX_TRANSCRIPT_PAGE_BYTES,
+    ClientCapabilities, GatewayEvent, GatewayReadyPayload, RpcId, RpcNotification, RpcRequest,
+    GATEWAY_SUBPROTOCOL, GATEWAY_TICKET_SUBPROTOCOL_PREFIX,
 };
 use crate::registry::AgentEndpoint;
 use crate::ticket::{build_http_client, ensure_rustls_provider, mint_gateway_ticket};
@@ -53,7 +53,7 @@ impl Default for GatewayConfig {
     }
 }
 
-/// Reusable factory that mints tickets and establishes `hermes-gateway-v1` connections.
+/// Reusable factory that establishes `hermes-gateway-v1` WebSocket connections.
 #[derive(Debug, Clone)]
 pub struct GatewayClient {
     http: reqwest::Client,
@@ -61,29 +61,75 @@ pub struct GatewayClient {
 }
 
 impl GatewayClient {
-    /// Construct a `GatewayClient` with default timeouts and hardened HTTP transport.
     pub fn new() -> Result<Self> {
         Self::with_config(GatewayConfig::default())
     }
 
-    /// Construct a `GatewayClient` with custom timing and buffer configuration.
     pub fn with_config(config: GatewayConfig) -> Result<Self> {
         let http = build_http_client()?;
         Ok(Self { http, config })
     }
 
-    /// Construct a `GatewayClient` using a caller-supplied `reqwest::Client`.
     pub fn with_http_client(http: reqwest::Client, config: GatewayConfig) -> Self {
         ensure_rustls_provider();
         Self { http, config }
     }
 
-    /// Return the active client configuration.
     pub fn config(&self) -> &GatewayConfig {
         &self.config
     }
 
-    /// Mint a single-use socket ticket over HTTP, then connect and complete the handshake.
+    /// Connect using an authenticated `GatewayHttpClient` and its minted `WsAuth`.
+    pub async fn connect_with_http(
+        &self,
+        http_client: &GatewayHttpClient,
+        ws_auth: &WsAuth,
+    ) -> Result<GatewayConnection> {
+        ensure_rustls_provider();
+        let endpoint = http_client.endpoint();
+        endpoint.validate()?;
+
+        let (ws_url, subprotocols) = match ws_auth {
+            WsAuth::Ticket(ticket) => {
+                let clean = ticket.trim();
+                if clean.is_empty() {
+                    return Err(HermesError::Protocol(
+                        "gateway ticket must not be empty".to_string(),
+                    ));
+                }
+                (
+                    endpoint.ws_url_with_query("ticket", clean)?,
+                    format!("{GATEWAY_SUBPROTOCOL}, {GATEWAY_TICKET_SUBPROTOCOL_PREFIX}{clean}"),
+                )
+            }
+            WsAuth::Token(token) => {
+                let clean = token.trim();
+                let url = if clean.is_empty() {
+                    endpoint.ws_url()?
+                } else {
+                    endpoint.ws_url_with_query("token", clean)?
+                };
+                (url, GATEWAY_SUBPROTOCOL.to_string())
+            }
+        };
+
+        let mut request = ws_url
+            .as_str()
+            .into_client_request()
+            .map_err(|err| HermesError::InvalidEndpoint(err.to_string()))?;
+
+        let header_value = HeaderValue::from_str(&subprotocols).map_err(|err| {
+            HermesError::Protocol(format!("invalid Sec-WebSocket-Protocol header: {err}"))
+        })?;
+        request
+            .headers_mut()
+            .insert(SEC_WEBSOCKET_PROTOCOL_HEADER, header_value);
+        http_client.apply_ws_headers(request.headers_mut());
+
+        self.finish_ws_handshake(endpoint, request, false).await
+    }
+
+    /// Mint a single-use socket ticket over HTTP with `X-Hermes-Session-Token`, then connect.
     pub async fn connect(
         &self,
         endpoint: &AgentEndpoint,
@@ -109,15 +155,14 @@ impl GatewayClient {
             ));
         }
 
-        let ws_url = endpoint.ws_url()?;
+        let ws_url = endpoint.ws_url_with_query("ticket", clean_ticket)?;
         let mut request = ws_url
             .as_str()
             .into_client_request()
             .map_err(|err| HermesError::InvalidEndpoint(err.to_string()))?;
 
-        let subprotocols = format!(
-            "{GATEWAY_SUBPROTOCOL}, {GATEWAY_TICKET_SUBPROTOCOL_PREFIX}{clean_ticket}"
-        );
+        let subprotocols =
+            format!("{GATEWAY_SUBPROTOCOL}, {GATEWAY_TICKET_SUBPROTOCOL_PREFIX}{clean_ticket}");
         let header_value = HeaderValue::from_str(&subprotocols).map_err(|err| {
             HermesError::Protocol(format!("invalid Sec-WebSocket-Protocol header: {err}"))
         })?;
@@ -125,25 +170,33 @@ impl GatewayClient {
             .headers_mut()
             .insert(SEC_WEBSOCKET_PROTOCOL_HEADER, header_value);
 
-        let (ws_stream, http_response) = timeout(self.config.handshake_timeout, connect_async(request))
-            .await
-            .map_err(|_| HermesError::Timeout)?
-            .map_err(|err| HermesError::WebSocket(err.to_string()))?;
+        self.finish_ws_handshake(endpoint, request, true).await
+    }
 
-        let selected = http_response
-            .headers()
-            .get(SEC_WEBSOCKET_PROTOCOL_HEADER)
-            .ok_or_else(|| {
-                HermesError::Protocol(format!(
-                    "missing negotiated '{SEC_WEBSOCKET_PROTOCOL_HEADER}' header; expected '{GATEWAY_SUBPROTOCOL}'"
-                ))
+    async fn finish_ws_handshake(
+        &self,
+        endpoint: &AgentEndpoint,
+        request: tokio_tungstenite::tungstenite::http::Request<()>,
+        require_subprotocol_echo: bool,
+    ) -> Result<GatewayConnection> {
+        let (ws_stream, http_response) =
+            timeout(self.config.handshake_timeout, connect_async(request))
+                .await
+                .map_err(|_| HermesError::Timeout)?
+                .map_err(|err| HermesError::WebSocket(err.to_string()))?;
+
+        if let Some(selected) = http_response.headers().get(SEC_WEBSOCKET_PROTOCOL_HEADER) {
+            let negotiated = selected.to_str().map_err(|err| {
+                HermesError::Protocol(format!("invalid negotiated subprotocol header: {err}"))
             })?;
-        let negotiated = selected.to_str().map_err(|err| {
-            HermesError::Protocol(format!("invalid negotiated subprotocol header: {err}"))
-        })?;
-        if negotiated != GATEWAY_SUBPROTOCOL {
+            if negotiated != GATEWAY_SUBPROTOCOL {
+                return Err(HermesError::Protocol(format!(
+                    "unexpected negotiated subprotocol '{negotiated}'; expected '{GATEWAY_SUBPROTOCOL}'"
+                )));
+            }
+        } else if require_subprotocol_echo {
             return Err(HermesError::Protocol(format!(
-                "unexpected negotiated subprotocol '{negotiated}'; expected '{GATEWAY_SUBPROTOCOL}'"
+                "missing negotiated '{SEC_WEBSOCKET_PROTOCOL_HEADER}' header; expected '{GATEWAY_SUBPROTOCOL}'"
             )));
         }
 
@@ -161,8 +214,8 @@ impl GatewayClient {
         let caps_params = serde_json::to_value(caps).map_err(|err| {
             HermesError::Protocol(format!("failed to encode client.capabilities: {err}"))
         })?;
-        let caps_line = RpcNotification::new("client.capabilities", Some(caps_params))
-            .to_ndjson_line()?;
+        let caps_line =
+            RpcNotification::new("client.capabilities", Some(caps_params)).to_ndjson_line()?;
         timeout(
             self.config.request_timeout,
             ws_sink.send(Message::Text(caps_line.into())),
@@ -225,27 +278,22 @@ struct ConnectionInner {
 }
 
 impl GatewayConnection {
-    /// Endpoint ID associated with this connection.
     pub fn endpoint_id(&self) -> &str {
         &self.inner.endpoint_id
     }
 
-    /// Initial `gateway.ready` metadata received during the handshake.
     pub fn ready_payload(&self) -> &GatewayReadyPayload {
         &self.inner.ready
     }
 
-    /// Subscribe to streaming deltas, tool events, and interactive server requests.
     pub fn subscribe(&self) -> broadcast::Receiver<GatewayEvent> {
         self.inner.events_tx.subscribe()
     }
 
-    /// Return true while the background WebSocket I/O task is alive.
     pub fn is_connected(&self) -> bool {
         self.inner.connected.load(Ordering::SeqCst)
     }
 
-    /// Invoke an arbitrary JSON-RPC 2.0 method and await its correlated response.
     pub async fn call_rpc(&self, method: &str, params: Option<Value>) -> Result<Value> {
         if !self.is_connected() {
             return Err(HermesError::Disconnected);
@@ -275,99 +323,6 @@ impl GatewayConnection {
         }
     }
 
-    /// Send a user prompt message to the Hermes gateway.
-    pub async fn send_message(&self, session_id: Option<&str>, text: &str) -> Result<Value> {
-        let mut params = Map::new();
-        params.insert("text".to_string(), Value::String(text.to_string()));
-        if let Some(sid) = session_id {
-            params.insert("session_id".to_string(), Value::String(sid.to_string()));
-        }
-        self.call_rpc("message.send", Some(Value::Object(params))).await
-    }
-
-    /// Send a JSON-RPC 2.0 response to an interactive `srq-<n>` server request.
-    pub async fn respond_server_request(&self, request_id: &str, result: Value) -> Result<()> {
-        if !self.is_connected() {
-            return Err(HermesError::Disconnected);
-        }
-        let line = ServerPromptResponse::new(request_id, result).to_ndjson_line()?;
-        self.send_raw_text(line).await
-    }
-
-    /// List configured Hermes profiles via `profiles.list`.
-    pub async fn profiles_list(&self) -> Result<Vec<ProfileInfo>> {
-        let value = self.call_rpc("profiles.list", None).await?;
-        let list_val = value.get("profiles").cloned().unwrap_or(value);
-        serde_json::from_value(list_val)
-            .map_err(|err| HermesError::Protocol(format!("invalid profiles.list result: {err}")))
-    }
-
-    /// Fetch a cursor-paginated session transcript via `session.transcript`.
-    pub async fn session_transcript(
-        &self,
-        session_id: &str,
-        cursor: Option<&str>,
-        limit: Option<u32>,
-    ) -> Result<TranscriptPage> {
-        let mut params = Map::new();
-        params.insert(
-            "session_id".to_string(),
-            Value::String(session_id.to_string()),
-        );
-        if let Some(cur) = cursor {
-            params.insert("cursor".to_string(), Value::String(cur.to_string()));
-        }
-        if let Some(lim) = limit {
-            params.insert("limit".to_string(), Value::from(lim));
-        }
-        let value = self
-            .call_rpc("session.transcript", Some(Value::Object(params)))
-            .await?;
-        let encoded_len = serde_json::to_vec(&value).map(|b| b.len()).unwrap_or(0);
-        if encoded_len > MAX_TRANSCRIPT_PAGE_BYTES {
-            return Err(HermesError::Protocol(format!(
-                "transcript page exceeded {} bytes limit",
-                MAX_TRANSCRIPT_PAGE_BYTES
-            )));
-        }
-        serde_json::from_value(value).map_err(|err| {
-            HermesError::Protocol(format!("invalid session.transcript result: {err}"))
-        })
-    }
-
-    /// List active and recent subagents via `subagent.list`.
-    pub async fn subagent_list(&self) -> Result<Vec<SubagentInfo>> {
-        let value = self.call_rpc("subagent.list", None).await?;
-        let list_val = value.get("subagents").cloned().unwrap_or(value);
-        serde_json::from_value(list_val)
-            .map_err(|err| HermesError::Protocol(format!("invalid subagent.list result: {err}")))
-    }
-
-    /// Tail live output for a subagent via `subagent.tail`.
-    pub async fn subagent_tail(&self, subagent_id: &str) -> Result<Value> {
-        self.call_rpc("subagent.tail", Some(json!({ "subagent_id": subagent_id })))
-            .await
-    }
-
-    /// Send mid-run steering guidance to a subagent via `subagent.steer`.
-    pub async fn subagent_steer(&self, subagent_id: &str, message: &str) -> Result<Value> {
-        self.call_rpc(
-            "subagent.steer",
-            Some(json!({ "subagent_id": subagent_id, "message": message })),
-        )
-        .await
-    }
-
-    /// Interrupt a running subagent via `subagent.interrupt`.
-    pub async fn subagent_interrupt(&self, subagent_id: &str) -> Result<Value> {
-        self.call_rpc(
-            "subagent.interrupt",
-            Some(json!({ "subagent_id": subagent_id })),
-        )
-        .await
-    }
-
-    /// Gracefully close the gateway WebSocket connection.
     pub async fn close(&self) -> Result<()> {
         if !self.is_connected() {
             return Ok(());
@@ -388,13 +343,14 @@ impl GatewayConnection {
         Ok(())
     }
 
-    async fn send_raw_text(&self, payload: String) -> Result<()> {
+    pub(crate) async fn send_raw_text(&self, payload: String) -> Result<()> {
         let (ack_tx, ack_rx) = oneshot::channel();
         timeout(
             self.inner.request_timeout,
-            self.inner
-                .outbound_tx
-                .send(OutboundCommand::SendText { payload, ack: ack_tx }),
+            self.inner.outbound_tx.send(OutboundCommand::SendText {
+                payload,
+                ack: ack_tx,
+            }),
         )
         .await
         .map_err(|_| HermesError::Timeout)?

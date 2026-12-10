@@ -35,7 +35,7 @@ export function LockScreen({ onDispatch }: LockScreenProps) {
 
         <div className="banner-alert banner-warn" role="status">
           <span>
-            Secret Chat media cache was securely wiped on lock. Enter your local passcode to restore access.
+            Encrypted local gateway index is locked. Enter your local passcode to restore access.
           </span>
         </div>
 

@@ -1,23 +1,100 @@
-//! Multi-agent Hermes fleet registry and endpoint URL derivation.
+//! Multi-gateway Hermes fleet registry, endpoint URL derivation, and Conduit URI parsing.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::error::{HermesError, Result};
 
-const SOCKET_TICKET_PATH: &str = "/api/webapp/socket-ticket";
+const SOCKET_TICKET_PATH: &str = "/api/auth/ws-ticket";
 const GATEWAY_WS_PATH: &str = "/api/ws";
 
 fn default_enabled() -> bool {
     true
 }
 
+/// Authentication strategy for connecting to a Hermes gateway.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GatewayAuthMode {
+    #[default]
+    Auto,
+    Password,
+    Token,
+}
+
+/// Parsed fields from a `conduit://connect?url=...&username=...&password=...` deep link.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ParsedConduitUri {
+    pub base_http_url: String,
+    pub username: Option<String>,
+    pub password: Option<String>,
+}
+
+impl std::fmt::Debug for ParsedConduitUri {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ParsedConduitUri")
+            .field("base_http_url", &self.base_http_url)
+            .field("username", &self.username)
+            .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
+            .finish()
+    }
+}
+
+/// Parse a `conduit://connect?url=...&username=...&password=...` deep-link URI.
+pub fn parse_conduit_connect_uri(raw: &str) -> Result<ParsedConduitUri> {
+    let trimmed = raw.trim();
+    let parsed = Url::parse(trimmed).map_err(|err| {
+        HermesError::InvalidEndpoint(format!("invalid conduit:// URI '{trimmed}': {err}"))
+    })?;
+    if parsed.scheme() != "conduit" || parsed.host_str() != Some("connect") {
+        return Err(HermesError::InvalidEndpoint(
+            "expected conduit://connect?... URI".to_string(),
+        ));
+    }
+
+    let mut base_url = None;
+    let mut username = None;
+    let mut password = None;
+
+    for (k, v) in parsed.query_pairs() {
+        match k.as_ref() {
+            "url" | "address" => {
+                let val = v.trim();
+                if !val.is_empty() {
+                    base_url = Some(val.to_string());
+                }
+            }
+            "username" | "user" => {
+                let val = v.trim();
+                if !val.is_empty() {
+                    username = Some(val.to_string());
+                }
+            }
+            "password" | "pass" if !v.is_empty() => {
+                password = Some(v.into_owned());
+            }
+            _ => {}
+        }
+    }
+
+    let base_http_url = base_url.ok_or_else(|| {
+        HermesError::InvalidEndpoint("conduit://connect URI is missing 'url' parameter".to_string())
+    })?;
+    validate_base_http_url(&base_http_url)?;
+
+    Ok(ParsedConduitUri {
+        base_http_url,
+        username,
+        password,
+    })
+}
+
 /// Configuration for a single Hermes Agent gateway endpoint.
 ///
-/// Raw session tokens are intentionally omitted; credentials belong in the OS
-/// keystore and are supplied only at connection time.
+/// Passwords, session tokens, and Cloudflare Access client secrets are intentionally
+/// omitted; credentials belong in the OS keystore and are supplied only at connection time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentEndpoint {
     pub id: String,
@@ -29,10 +106,20 @@ pub struct AgentEndpoint {
     pub enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role_tag: Option<String>,
+    #[serde(default)]
+    pub auth_mode: GatewayAuthMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cf_access_client_id: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra_headers: BTreeMap<String, String>,
 }
 
 impl AgentEndpoint {
-    /// Create a new enabled endpoint without profile or role metadata.
+    /// Create a new enabled endpoint with `GatewayAuthMode::Auto`.
     pub fn new(
         id: impl Into<String>,
         display_name: impl Into<String>,
@@ -45,24 +132,51 @@ impl AgentEndpoint {
             profile: None,
             enabled: true,
             role_tag: None,
+            auth_mode: GatewayAuthMode::Auto,
+            username: None,
+            accent_color: None,
+            cf_access_client_id: None,
+            extra_headers: BTreeMap::new(),
         }
     }
 
-    /// Attach an optional Hermes profile name to this endpoint.
     pub fn with_profile(mut self, profile: impl Into<String>) -> Self {
         self.profile = Some(profile.into());
         self
     }
 
-    /// Attach an optional role tag (for example, coordinator or researcher).
     pub fn with_role_tag(mut self, role_tag: impl Into<String>) -> Self {
         self.role_tag = Some(role_tag.into());
         self
     }
 
-    /// Set whether this endpoint is active in the fleet.
     pub fn with_enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+
+    pub fn with_auth_mode(mut self, mode: GatewayAuthMode) -> Self {
+        self.auth_mode = mode;
+        self
+    }
+
+    pub fn with_username(mut self, username: impl Into<String>) -> Self {
+        self.username = Some(username.into());
+        self
+    }
+
+    pub fn with_accent_color(mut self, color: impl Into<String>) -> Self {
+        self.accent_color = Some(color.into());
+        self
+    }
+
+    pub fn with_cf_access_client_id(mut self, id: impl Into<String>) -> Self {
+        self.cf_access_client_id = Some(id.into());
+        self
+    }
+
+    pub fn with_extra_header(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
+        self.extra_headers.insert(name.into(), value.into());
         self
     }
 
@@ -78,38 +192,38 @@ impl AgentEndpoint {
                 "endpoint display_name must not be empty".to_string(),
             ));
         }
-        let _ = self.parse_base_url()?;
+        let _ = validate_base_http_url(&self.base_http_url)?;
         Ok(())
     }
 
-    /// Derive the HTTP ticket-minting URL:
-    /// `<base_http_url>/api/webapp/socket-ticket?socket=gateway` (plus `&profile=<p>` if set).
-    pub fn ticket_url(&self) -> Result<Url> {
-        let mut url = self.parse_base_url()?;
+    /// Derive an HTTP URL under this endpoint's base URL (e.g., `/api/health`).
+    pub fn api_url(&self, path: &str) -> Result<Url> {
+        let mut url = validate_base_http_url(&self.base_http_url)?;
         let base_path = url.path().trim_end_matches('/');
-        let joined_path = if base_path.is_empty() {
-            SOCKET_TICKET_PATH.to_string()
+        let rel = if path.starts_with('/') {
+            path.to_string()
         } else {
-            format!("{base_path}{SOCKET_TICKET_PATH}")
+            format!("/{path}")
+        };
+        let joined_path = if base_path.is_empty() {
+            rel
+        } else {
+            format!("{base_path}{rel}")
         };
         url.set_path(&joined_path);
+        url.set_query(None);
         url.set_fragment(None);
-        {
-            let mut query = url.query_pairs_mut();
-            query.clear();
-            query.append_pair("socket", "gateway");
-            if let Some(profile) = self.profile.as_deref().map(str::trim) {
-                if !profile.is_empty() {
-                    query.append_pair("profile", profile);
-                }
-            }
-        }
         Ok(url)
+    }
+
+    /// Derive the authenticated HTTP WebSocket ticket URL (`/api/auth/ws-ticket`).
+    pub fn ticket_url(&self) -> Result<Url> {
+        self.api_url(SOCKET_TICKET_PATH)
     }
 
     /// Derive the gateway WebSocket URL (`http` -> `ws`, `https` -> `wss`, path `/api/ws`).
     pub fn ws_url(&self) -> Result<Url> {
-        let mut url = self.parse_base_url()?;
+        let mut url = validate_base_http_url(&self.base_http_url)?;
         let target_scheme = match url.scheme() {
             "http" => "ws",
             "https" => "wss",
@@ -134,34 +248,41 @@ impl AgentEndpoint {
         Ok(url)
     }
 
-    fn parse_base_url(&self) -> Result<Url> {
-        let trimmed = self.base_http_url.trim();
-        if trimmed.is_empty() {
-            return Err(HermesError::InvalidEndpoint(
-                "base_http_url must not be empty".to_string(),
-            ));
-        }
-        let url = Url::parse(trimmed).map_err(|err| {
-            HermesError::InvalidEndpoint(format!("malformed base_http_url '{trimmed}': {err}"))
-        })?;
-        if !matches!(url.scheme(), "http" | "https") {
-            return Err(HermesError::InvalidEndpoint(format!(
-                "unsupported scheme '{}'; expected http or https",
-                url.scheme()
-            )));
-        }
-        if url.host_str().is_none() {
-            return Err(HermesError::InvalidEndpoint(
-                "base_http_url must include a host".to_string(),
-            ));
-        }
-        if !url.username().is_empty() || url.password().is_some() {
-            return Err(HermesError::InvalidEndpoint(
-                "base_http_url must not embed credentials".to_string(),
-            ));
-        }
+    /// Derive the gateway WebSocket URL with a single query pair (e.g., `ticket=...` or `token=...`).
+    pub fn ws_url_with_query(&self, key: &str, value: &str) -> Result<Url> {
+        let mut url = self.ws_url()?;
+        url.query_pairs_mut().clear().append_pair(key, value);
         Ok(url)
     }
+}
+
+fn validate_base_http_url(raw: &str) -> Result<Url> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(HermesError::InvalidEndpoint(
+            "base_http_url must not be empty".to_string(),
+        ));
+    }
+    let url = Url::parse(trimmed).map_err(|err| {
+        HermesError::InvalidEndpoint(format!("malformed base_http_url '{trimmed}': {err}"))
+    })?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(HermesError::InvalidEndpoint(format!(
+            "unsupported scheme '{}'; expected http or https",
+            url.scheme()
+        )));
+    }
+    if url.host_str().is_none() {
+        return Err(HermesError::InvalidEndpoint(
+            "base_http_url must include a host".to_string(),
+        ));
+    }
+    if !url.username().is_empty() || url.password().is_some() {
+        return Err(HermesError::InvalidEndpoint(
+            "base_http_url must not embed credentials".to_string(),
+        ));
+    }
+    Ok(url)
 }
 
 /// Serializable registry managing multiple Hermes Agent fleet endpoints.
@@ -172,12 +293,10 @@ pub struct FleetRegistry {
 }
 
 impl FleetRegistry {
-    /// Create an empty fleet registry.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Add a new validated endpoint, rejecting duplicate IDs.
     pub fn add(&mut self, endpoint: AgentEndpoint) -> Result<()> {
         endpoint.validate()?;
         if self.endpoints.iter().any(|item| item.id == endpoint.id) {
@@ -190,7 +309,6 @@ impl FleetRegistry {
         Ok(())
     }
 
-    /// Replace an existing endpoint matching `endpoint.id`.
     pub fn update(&mut self, endpoint: AgentEndpoint) -> Result<()> {
         endpoint.validate()?;
         let slot = self
@@ -204,10 +322,13 @@ impl FleetRegistry {
         Ok(())
     }
 
-    /// Insert an endpoint if new, or update it in place if its ID already exists.
     pub fn upsert(&mut self, endpoint: AgentEndpoint) -> Result<()> {
         endpoint.validate()?;
-        if let Some(slot) = self.endpoints.iter_mut().find(|item| item.id == endpoint.id) {
+        if let Some(slot) = self
+            .endpoints
+            .iter_mut()
+            .find(|item| item.id == endpoint.id)
+        {
             *slot = endpoint;
         } else {
             self.endpoints.push(endpoint);
@@ -215,47 +336,40 @@ impl FleetRegistry {
         Ok(())
     }
 
-    /// Remove and return the endpoint with the given ID, if present.
     pub fn remove(&mut self, id: &str) -> Option<AgentEndpoint> {
         let pos = self.endpoints.iter().position(|item| item.id == id)?;
         Some(self.endpoints.remove(pos))
     }
 
-    /// Look up an endpoint by ID.
     pub fn find(&self, id: &str) -> Option<&AgentEndpoint> {
         self.endpoints.iter().find(|item| item.id == id)
     }
 
-    /// Return all registered endpoints in insertion order.
     pub fn list(&self) -> &[AgentEndpoint] {
         &self.endpoints
     }
 
-    /// Return references to all currently enabled endpoints.
     pub fn enabled_endpoints(&self) -> Vec<&AgentEndpoint> {
         self.endpoints.iter().filter(|item| item.enabled).collect()
     }
 
-    /// Return the total number of registered endpoints.
     pub fn len(&self) -> usize {
         self.endpoints.len()
     }
 
-    /// Return true when no endpoints are registered.
     pub fn is_empty(&self) -> bool {
         self.endpoints.is_empty()
     }
 
-    /// Serialize the registry to pretty-printed JSON (never contains raw tokens).
     pub fn to_json(&self) -> Result<String> {
         serde_json::to_string_pretty(self)
             .map_err(|err| HermesError::Protocol(format!("failed to serialize registry: {err}")))
     }
 
-    /// Deserialize and validate a fleet registry from JSON.
     pub fn from_json(raw: &str) -> Result<Self> {
-        let parsed: Self = serde_json::from_str(raw)
-            .map_err(|err| HermesError::Protocol(format!("failed to parse registry JSON: {err}")))?;
+        let parsed: Self = serde_json::from_str(raw).map_err(|err| {
+            HermesError::Protocol(format!("failed to parse registry JSON: {err}"))
+        })?;
         let mut seen = HashSet::with_capacity(parsed.endpoints.len());
         for endpoint in &parsed.endpoints {
             endpoint.validate()?;

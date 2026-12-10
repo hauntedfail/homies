@@ -1,6 +1,7 @@
 //! Encrypted local SQLite index store with HMX1 ChaCha20-Poly1305 column sealing,
 //! `PRAGMA secure_delete=ON`, and automatic `PRAGMA quick_check` corruption salvage.
 
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -11,32 +12,21 @@ use homies_security::{open_column, seal_column, DerivedWrap, MasterKey};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
-use crate::dto::ChatSummary;
 use crate::error::{CoreError, CoreResult};
 
 const SCHEMA_SQL: &str = "
-CREATE TABLE IF NOT EXISTS accounts (
-    account_id TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS agent_endpoints (
+    agent_id TEXT PRIMARY KEY,
     payload_hmx1 BLOB NOT NULL,
     updated_at INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS chat_index (
-    account_id TEXT NOT NULL,
-    chat_id INTEGER NOT NULL,
+CREATE TABLE IF NOT EXISTS conversation_prefs (
+    conversation_id TEXT PRIMARY KEY,
     payload_hmx1 BLOB NOT NULL,
-    updated_at INTEGER NOT NULL,
-    PRIMARY KEY (account_id, chat_id)
+    updated_at INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS draft_cache (
-    account_id TEXT NOT NULL,
-    chat_id INTEGER NOT NULL,
-    thread_id INTEGER NOT NULL,
-    payload_hmx1 BLOB NOT NULL,
-    updated_at INTEGER NOT NULL,
-    PRIMARY KEY (account_id, chat_id, thread_id)
-);
-CREATE TABLE IF NOT EXISTS agent_endpoints (
-    agent_id TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS conversation_drafts (
+    conversation_id TEXT PRIMARY KEY,
     payload_hmx1 BLOB NOT NULL,
     updated_at INTEGER NOT NULL
 );
@@ -47,16 +37,11 @@ CREATE TABLE IF NOT EXISTS app_meta (
 );
 ";
 
-/// Persisted account metadata sealed inside the encrypted `accounts` table.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StoredAccount {
-    /// Stable local account identifier.
-    pub id: String,
-    /// Human-readable display label.
-    pub display_name: String,
-    /// Optional phone hint.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub phone_hint: Option<String>,
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConversationPref {
+    pub conversation_id: String,
+    pub is_pinned: bool,
+    pub is_archived: bool,
 }
 
 /// Encrypted SQLite index store backed by bundled `rusqlite`.
@@ -68,7 +53,6 @@ pub struct LocalIndexStore {
 }
 
 impl LocalIndexStore {
-    /// Resolves the cross-platform application data path via `directories::ProjectDirs`.
     pub fn default_db_path() -> CoreResult<PathBuf> {
         let proj = ProjectDirs::from("fail", "haunted", "homies").ok_or_else(|| {
             CoreError::Io(std::io::Error::new(
@@ -81,17 +65,11 @@ impl LocalIndexStore {
         Ok(dir.join("index.sqlite3"))
     }
 
-    /// Opens or initializes the default cross-platform encrypted index database.
     pub fn open_default(key: MasterKey) -> CoreResult<Self> {
         let path = Self::default_db_path()?;
         Self::open_at(path, key)
     }
 
-    /// Opens or initializes an encrypted index database at an explicit filesystem path.
-    ///
-    /// Runs `PRAGMA quick_check` on open. If the database is corrupt or unreadable, all SQLite
-    /// handles are dropped before removing/truncating the corrupt file (Windows-safe), the schema
-    /// is freshly initialized, and `salvaged_from_corruption` is set to `true`.
     pub fn open_at(path: impl AsRef<Path>, key: MasterKey) -> CoreResult<Self> {
         let path = path.as_ref().to_path_buf();
         if let Some(parent) = path.parent() {
@@ -125,17 +103,14 @@ impl LocalIndexStore {
         }
     }
 
-    /// Returns true if the index database was rebuilt after detecting corruption on open.
     pub fn salvaged_from_corruption(&self) -> bool {
         self.salvaged_from_corruption
     }
 
-    /// Returns the filesystem path of this SQLite database.
     pub fn path(&self) -> &Path {
         &self.path
     }
 
-    /// Returns `(journal_mode, secure_delete_enabled, foreign_keys_enabled)` from live PRAGMAs.
     pub fn verify_pragmas(&self) -> CoreResult<(String, bool, bool)> {
         let journal: String = self
             .conn
@@ -146,165 +121,18 @@ impl LocalIndexStore {
         let foreign_keys: i64 = self
             .conn
             .query_row("PRAGMA foreign_keys;", [], |row| row.get(0))?;
-        Ok((journal.to_ascii_lowercase(), secure_delete != 0, foreign_keys != 0))
+        Ok((
+            journal.to_ascii_lowercase(),
+            secure_delete != 0,
+            foreign_keys != 0,
+        ))
     }
 
-    /// Forces a WAL checkpoint so pending encrypted pages flush cleanly to the main DB file.
     pub fn checkpoint(&self) -> CoreResult<()> {
-        let _ = self
-            .conn
-            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
         Ok(())
     }
 
-    /// Saves or updates an encrypted account record.
-    pub fn save_account(&self, record: &StoredAccount) -> CoreResult<()> {
-        let aad = account_aad(&record.id);
-        let sealed = self.seal_json(&aad, record)?;
-        self.conn.execute(
-            "INSERT INTO accounts (account_id, payload_hmx1, updated_at)
-             VALUES (?1, ?2, ?3)
-             ON CONFLICT(account_id) DO UPDATE SET
-                payload_hmx1 = excluded.payload_hmx1,
-                updated_at = excluded.updated_at",
-            params![&record.id, sealed, now_unix_secs()],
-        )?;
-        Ok(())
-    }
-
-    /// Loads and decrypts all saved account records.
-    pub fn load_accounts(&self) -> CoreResult<Vec<StoredAccount>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT account_id, payload_hmx1 FROM accounts ORDER BY account_id ASC")?;
-        let rows = stmt.query_map([], |row| {
-            let id: String = row.get(0)?;
-            let blob: Vec<u8> = row.get(1)?;
-            Ok((id, blob))
-        })?;
-
-        let mut out = Vec::new();
-        for row in rows {
-            let (id, blob) = row?;
-            let aad = account_aad(&id);
-            out.push(self.open_json(&aad, &blob)?);
-        }
-        Ok(out)
-    }
-
-    /// Removes an account record and its associated encrypted chats and drafts.
-    pub fn delete_account(&self, account_id: &str) -> CoreResult<()> {
-        self.conn.execute(
-            "DELETE FROM draft_cache WHERE account_id = ?1",
-            params![account_id],
-        )?;
-        self.conn.execute(
-            "DELETE FROM chat_index WHERE account_id = ?1",
-            params![account_id],
-        )?;
-        self.conn.execute(
-            "DELETE FROM accounts WHERE account_id = ?1",
-            params![account_id],
-        )?;
-        Ok(())
-    }
-
-    /// Saves or updates an encrypted chat summary bound to `(account_id, chat_id)` AAD.
-    pub fn save_chat(&self, account_id: &str, chat: &ChatSummary) -> CoreResult<()> {
-        let aad = chat_aad(account_id, chat.id);
-        let sealed = self.seal_json(&aad, chat)?;
-        self.conn.execute(
-            "INSERT INTO chat_index (account_id, chat_id, payload_hmx1, updated_at)
-             VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(account_id, chat_id) DO UPDATE SET
-                payload_hmx1 = excluded.payload_hmx1,
-                updated_at = excluded.updated_at",
-            params![account_id, chat.id, sealed, now_unix_secs()],
-        )?;
-        Ok(())
-    }
-
-    /// Loads and decrypts all cached chat summaries for `account_id`.
-    pub fn load_chats(&self, account_id: &str) -> CoreResult<Vec<ChatSummary>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT chat_id, payload_hmx1 FROM chat_index
-             WHERE account_id = ?1 ORDER BY chat_id ASC",
-        )?;
-        let rows = stmt.query_map(params![account_id], |row| {
-            let chat_id: i64 = row.get(0)?;
-            let blob: Vec<u8> = row.get(1)?;
-            Ok((chat_id, blob))
-        })?;
-
-        let mut out = Vec::new();
-        for row in rows {
-            let (chat_id, blob) = row?;
-            let aad = chat_aad(account_id, chat_id);
-            out.push(self.open_json(&aad, &blob)?);
-        }
-        Ok(out)
-    }
-
-    /// Saves or updates an encrypted composer draft bound to `(account_id, chat_id, thread_id)` AAD.
-    pub fn save_draft(
-        &self,
-        account_id: &str,
-        chat_id: i64,
-        thread_id: i64,
-        draft_text: &str,
-    ) -> CoreResult<()> {
-        let aad = draft_aad(account_id, chat_id, thread_id);
-        let sealed = seal_column(&self.key, &aad, draft_text.as_bytes())?;
-        self.conn.execute(
-            "INSERT INTO draft_cache (account_id, chat_id, thread_id, payload_hmx1, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(account_id, chat_id, thread_id) DO UPDATE SET
-                payload_hmx1 = excluded.payload_hmx1,
-                updated_at = excluded.updated_at",
-            params![account_id, chat_id, thread_id, sealed, now_unix_secs()],
-        )?;
-        Ok(())
-    }
-
-    /// Loads and decrypts a composer draft for `(account_id, chat_id, thread_id)`.
-    pub fn load_draft(
-        &self,
-        account_id: &str,
-        chat_id: i64,
-        thread_id: i64,
-    ) -> CoreResult<Option<String>> {
-        let blob: Option<Vec<u8>> = self
-            .conn
-            .query_row(
-                "SELECT payload_hmx1 FROM draft_cache
-                 WHERE account_id = ?1 AND chat_id = ?2 AND thread_id = ?3",
-                params![account_id, chat_id, thread_id],
-                |row| row.get(0),
-            )
-            .optional()?;
-        match blob {
-            Some(bytes) => {
-                let aad = draft_aad(account_id, chat_id, thread_id);
-                let plaintext = open_column(&self.key, &aad, &bytes)?;
-                let text = String::from_utf8(plaintext).map_err(|err| {
-                    CoreError::InvalidCommand(format!("decrypted draft is not valid UTF-8: {err}"))
-                })?;
-                Ok(Some(text))
-            }
-            None => Ok(None),
-        }
-    }
-
-    /// Deletes a cached draft entry.
-    pub fn delete_draft(&self, account_id: &str, chat_id: i64, thread_id: i64) -> CoreResult<()> {
-        self.conn.execute(
-            "DELETE FROM draft_cache WHERE account_id = ?1 AND chat_id = ?2 AND thread_id = ?3",
-            params![account_id, chat_id, thread_id],
-        )?;
-        Ok(())
-    }
-
-    /// Saves or updates an encrypted Hermes Agent endpoint (never contains raw session tokens).
     pub fn save_agent_endpoint(&self, endpoint: &AgentEndpoint) -> CoreResult<()> {
         let aad = agent_aad(&endpoint.id);
         let sealed = self.seal_json(&aad, endpoint)?;
@@ -319,7 +147,6 @@ impl LocalIndexStore {
         Ok(())
     }
 
-    /// Loads and decrypts all persisted Hermes Agent endpoints.
     pub fn load_agent_endpoints(&self) -> CoreResult<Vec<AgentEndpoint>> {
         let mut stmt = self
             .conn
@@ -339,7 +166,6 @@ impl LocalIndexStore {
         Ok(out)
     }
 
-    /// Removes a persisted Hermes Agent endpoint.
     pub fn delete_agent_endpoint(&self, agent_id: &str) -> CoreResult<()> {
         self.conn.execute(
             "DELETE FROM agent_endpoints WHERE agent_id = ?1",
@@ -348,7 +174,110 @@ impl LocalIndexStore {
         Ok(())
     }
 
-    /// Persists the Argon2id passcode wrap envelope sealed with HMX1 + AAD.
+    pub fn save_conversation_pref(&self, pref: &ConversationPref) -> CoreResult<()> {
+        let aad = pref_aad(&pref.conversation_id);
+        let sealed = self.seal_json(&aad, pref)?;
+        self.conn.execute(
+            "INSERT INTO conversation_prefs (conversation_id, payload_hmx1, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(conversation_id) DO UPDATE SET
+                payload_hmx1 = excluded.payload_hmx1,
+                updated_at = excluded.updated_at",
+            params![&pref.conversation_id, sealed, now_unix_secs()],
+        )?;
+        Ok(())
+    }
+
+    pub fn load_conversation_prefs(&self) -> CoreResult<HashMap<String, ConversationPref>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT conversation_id, payload_hmx1 FROM conversation_prefs ORDER BY conversation_id ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            let cid: String = row.get(0)?;
+            let blob: Vec<u8> = row.get(1)?;
+            Ok((cid, blob))
+        })?;
+
+        let mut out = HashMap::new();
+        for row in rows {
+            let (cid, blob) = row?;
+            let aad = pref_aad(&cid);
+            let pref: ConversationPref = self.open_json(&aad, &blob)?;
+            out.insert(cid, pref);
+        }
+        Ok(out)
+    }
+
+    pub fn save_draft(&self, conversation_id: &str, draft_text: &str) -> CoreResult<()> {
+        if draft_text.is_empty() {
+            return self.delete_draft(conversation_id);
+        }
+        let aad = draft_aad(conversation_id);
+        let sealed = seal_column(&self.key, &aad, draft_text.as_bytes())?;
+        self.conn.execute(
+            "INSERT INTO conversation_drafts (conversation_id, payload_hmx1, updated_at)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT(conversation_id) DO UPDATE SET
+                payload_hmx1 = excluded.payload_hmx1,
+                updated_at = excluded.updated_at",
+            params![conversation_id, sealed, now_unix_secs()],
+        )?;
+        Ok(())
+    }
+
+    pub fn load_draft(&self, conversation_id: &str) -> CoreResult<Option<String>> {
+        let blob: Option<Vec<u8>> = self
+            .conn
+            .query_row(
+                "SELECT payload_hmx1 FROM conversation_drafts WHERE conversation_id = ?1",
+                params![conversation_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        match blob {
+            Some(bytes) => {
+                let aad = draft_aad(conversation_id);
+                let plaintext = open_column(&self.key, &aad, &bytes)?;
+                let text = String::from_utf8(plaintext).map_err(|err| {
+                    CoreError::InvalidCommand(format!("decrypted draft is not valid UTF-8: {err}"))
+                })?;
+                Ok(Some(text))
+            }
+            None => Ok(None),
+        }
+    }
+
+    pub fn load_all_drafts(&self) -> CoreResult<HashMap<String, String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT conversation_id, payload_hmx1 FROM conversation_drafts")?;
+        let rows = stmt.query_map([], |row| {
+            let cid: String = row.get(0)?;
+            let blob: Vec<u8> = row.get(1)?;
+            Ok((cid, blob))
+        })?;
+
+        let mut out = HashMap::new();
+        for row in rows {
+            let (cid, blob) = row?;
+            let aad = draft_aad(&cid);
+            let plaintext = open_column(&self.key, &aad, &blob)?;
+            let text = String::from_utf8(plaintext).map_err(|err| {
+                CoreError::InvalidCommand(format!("decrypted draft is not valid UTF-8: {err}"))
+            })?;
+            out.insert(cid, text);
+        }
+        Ok(out)
+    }
+
+    pub fn delete_draft(&self, conversation_id: &str) -> CoreResult<()> {
+        self.conn.execute(
+            "DELETE FROM conversation_drafts WHERE conversation_id = ?1",
+            params![conversation_id],
+        )?;
+        Ok(())
+    }
+
     pub fn save_passcode_wrap(&self, wrap: &DerivedWrap) -> CoreResult<()> {
         let sealed = self.seal_json(b"homies:index:v1:app_meta:passcode_wrap", wrap)?;
         self.conn.execute(
@@ -359,13 +288,17 @@ impl LocalIndexStore {
         Ok(())
     }
 
-    /// Loads the persisted Argon2id passcode wrap envelope, if enrolled.
     pub fn load_passcode_wrap(&self) -> CoreResult<Option<DerivedWrap>> {
         let blob: Option<Vec<u8>> = self
             .conn
-            .query_row("SELECT payload_hmx1 FROM app_meta WHERE meta_key = 'passcode_wrap'", [], |r| r.get(0))
+            .query_row(
+                "SELECT payload_hmx1 FROM app_meta WHERE meta_key = 'passcode_wrap'",
+                [],
+                |r| r.get(0),
+            )
             .optional()?;
-        blob.map(|b| self.open_json(b"homies:index:v1:app_meta:passcode_wrap", &b)).transpose()
+        blob.map(|b| self.open_json(b"homies:index:v1:app_meta:passcode_wrap", &b))
+            .transpose()
     }
 
     fn seal_json<T: Serialize>(&self, aad: &[u8], value: &T) -> CoreResult<Vec<u8>> {
@@ -413,22 +346,17 @@ fn remove_corrupt_sqlite_files(path: &Path) -> CoreResult<()> {
         }
     }
     if path.exists() && fs::remove_file(path).is_err() {
-        // Fall back to truncating in place if the OS delays unlink briefly.
         let _ = File::create(path)?;
     }
     Ok(())
 }
 
-fn account_aad(account_id: &str) -> Vec<u8> {
-    format!("homies:index:v1:accounts:{account_id}").into_bytes()
+fn pref_aad(conversation_id: &str) -> Vec<u8> {
+    format!("homies:index:v1:conversation_prefs:{conversation_id}").into_bytes()
 }
 
-fn chat_aad(account_id: &str, chat_id: i64) -> Vec<u8> {
-    format!("homies:index:v1:chat_index:{account_id}:{chat_id}").into_bytes()
-}
-
-fn draft_aad(account_id: &str, chat_id: i64, thread_id: i64) -> Vec<u8> {
-    format!("homies:index:v1:draft_cache:{account_id}:{chat_id}:{thread_id}").into_bytes()
+fn draft_aad(conversation_id: &str) -> Vec<u8> {
+    format!("homies:index:v1:conversation_drafts:{conversation_id}").into_bytes()
 }
 
 fn agent_aad(agent_id: &str) -> Vec<u8> {

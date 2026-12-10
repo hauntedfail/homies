@@ -1,8 +1,8 @@
 /* Homies Design Tokens — Native macOS Telegram Parity (Telegram Blue on Light / Dark Graphite) */
 
 :root {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", system-ui, sans-serif;
+  --font-sans: "Inter Variable", "IBM Plex Sans JP", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Inter Variable", "IBM Plex Sans JP", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Consolas", monospace;
 
   /* Telegram Blue Accent (selection, outgoing bubbles, unread pills, links, primary CTAs) */

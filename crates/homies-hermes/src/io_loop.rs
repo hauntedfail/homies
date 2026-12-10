@@ -38,7 +38,7 @@ pub(crate) struct IoLoopContext {
     pub heartbeat_interval: Duration,
 }
 
-/// Read incoming WebSocket frames until `gateway.ready` arrives.
+/// Read incoming WebSocket frames until `gateway.ready` arrives (direct or `event`-wrapped).
 pub(crate) async fn wait_for_gateway_ready<S, R>(
     ws_sink: &mut S,
     ws_reader: &mut R,
@@ -57,7 +57,7 @@ where
                 let mut iter = frames.into_iter();
                 while let Some(frame) = iter.next() {
                     if let IncomingFrame::Notification(notif) = frame {
-                        if notif.method == "gateway.ready" {
+                        if is_gateway_ready_notif(&notif) {
                             if let GatewayEvent::Ready(payload) = notification_to_event(notif)? {
                                 deferred.extend(iter);
                                 return Ok((payload, deferred));
@@ -86,6 +86,18 @@ where
         }
     }
     Err(HermesError::Closed)
+}
+
+fn is_gateway_ready_notif(notif: &crate::protocol::RpcNotification) -> bool {
+    if notif.method == "gateway.ready" {
+        return true;
+    }
+    if notif.method == "event" {
+        if let Some(params) = &notif.params {
+            return params.get("type").and_then(Value::as_str) == Some("gateway.ready");
+        }
+    }
+    false
 }
 
 /// Drive WebSocket reads, outbound writes, and periodic Ping heartbeats.

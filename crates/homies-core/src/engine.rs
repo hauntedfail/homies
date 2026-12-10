@@ -1,87 +1,85 @@
-//! Core UI-agnostic domain engine coordinating Plane A (TDLib), Plane B (Hermes WS),
-//! encrypted `LocalIndexStore`, `KeyStore`, and `SecretMediaGuard`.
+//! Core UI-agnostic domain engine coordinating multi-gateway Hermes & Conduit state,
+//! encrypted `LocalIndexStore`, `KeyStore`, and live background synchronization.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use homies_hermes::{FleetRegistry, GatewayClient, GatewayConnection};
-use homies_security::{wrap_master_key, DerivedWrap, KeyStore, MasterKey, MediaVault};
-use homies_tdlib::{TdClient, TdError, TdTransport, TdUpdate};
-use serde_json::{json, Value};
+use homies_hermes::{FleetRegistry, GatewayClient, GatewayConnection, GatewayHttpClient};
+use homies_security::{unwrap_master_key, wrap_master_key, DerivedWrap, KeyStore, MasterKey};
 use tokio::sync::{broadcast, Mutex as AsyncMutex, RwLock};
 use tokio::task::JoinHandle;
-use uuid::Uuid;
+use tokio::time::interval;
 
 use crate::dto::{AppStateSnapshot, CoreCommand, CoreEvent};
 use crate::error::{CoreError, CoreResult};
-use crate::secret_chat::SecretMediaGuard;
-use crate::state::AppState;
+use crate::state::{AppState, GatewayRuntimeState};
 use crate::store::LocalIndexStore;
 
 const EVENT_CHANNEL_CAPACITY: usize = 512;
 
-/// UI-agnostic dual-plane domain engine parameterized over [`TdTransport`].
-pub struct HomiesEngine<T: TdTransport + 'static> {
-    pub(crate) td_client: TdClient<T>,
+pub(crate) struct ConnectedGateway {
+    pub http: GatewayHttpClient,
+    pub ws: GatewayConnection,
+    pub ws_task: JoinHandle<()>,
+    pub display_name: String,
+}
+
+impl Drop for ConnectedGateway {
+    fn drop(&mut self) {
+        self.ws_task.abort();
+    }
+}
+
+/// UI-agnostic multi-gateway domain engine for the Homies Conduit wrapper.
+pub struct HomiesEngine {
     pub(crate) gateway_client: GatewayClient,
     pub(crate) fleet: Mutex<FleetRegistry>,
-    pub(crate) connections: AsyncMutex<HashMap<String, GatewayConnection>>,
-    pub(crate) hermes_tasks: AsyncMutex<HashMap<String, JoinHandle<()>>>,
+    pub(crate) connections: AsyncMutex<HashMap<String, ConnectedGateway>>,
     pub(crate) keystore: Arc<dyn KeyStore>,
-    pub(crate) media_guard: Arc<SecretMediaGuard>,
     pub(crate) store: Mutex<LocalIndexStore>,
     pub(crate) state: Arc<RwLock<AppState>>,
     pub(crate) events_tx: broadcast::Sender<CoreEvent>,
     pub(crate) passcode_wrap: Mutex<Option<DerivedWrap>>,
     master_key: MasterKey,
-    td_update_task: Mutex<Option<JoinHandle<()>>>,
+    sync_task: Mutex<Option<JoinHandle<()>>>,
 }
 
-impl<T: TdTransport + 'static> Drop for HomiesEngine<T> {
+impl Drop for HomiesEngine {
     fn drop(&mut self) {
-        let _ = self.media_guard.wipe_all();
-        if let Ok(mut guard) = self.td_update_task.lock() {
+        if let Ok(mut guard) = self.sync_task.lock() {
             if let Some(handle) = guard.take() {
-                handle.abort();
-            }
-        }
-        if let Ok(mut tasks) = self.hermes_tasks.try_lock() {
-            for (_, handle) in tasks.drain() {
                 handle.abort();
             }
         }
     }
 }
 
-impl<T: TdTransport + 'static> HomiesEngine<T> {
-    /// Initializes a new [`HomiesEngine`], hydrating persisted accounts and Hermes endpoints
-    /// from the encrypted [`LocalIndexStore`] and starting the background TDLib update pump.
+impl HomiesEngine {
+    /// Initializes a new `HomiesEngine`, hydrating persisted gateways, prefs, and drafts.
     pub fn new(
-        td_client: TdClient<T>,
         keystore: Arc<dyn KeyStore>,
-        vault: MediaVault,
         store: LocalIndexStore,
         master_key: MasterKey,
     ) -> CoreResult<Self> {
         let gateway_client = GatewayClient::new()?;
         let (events_tx, _) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
 
-        let mut initial_state = AppState::new();
-        initial_state.salvaged_from_corruption = store.salvaged_from_corruption();
-
-        for acc in store.load_accounts()? {
-            initial_state.upsert_account(acc.id, acc.display_name, acc.phone_hint);
-        }
-        if let Some(active_id) = initial_state.active_account_id.clone() {
-            for chat in store.load_chats(&active_id)? {
-                initial_state.hydrate_chat_summary(chat);
-            }
-        }
+        let mut initial_state = AppState::new(store.salvaged_from_corruption());
+        initial_state.prefs = store.load_conversation_prefs()?;
+        initial_state.drafts_text = store.load_all_drafts()?;
 
         let mut fleet = FleetRegistry::new();
         for endpoint in store.load_agent_endpoints()? {
-            fleet.upsert(endpoint.clone())?;
-            initial_state.agent_plane.upsert_endpoint(&endpoint);
+            let id = endpoint.id.clone();
+            fleet.upsert(endpoint)?;
+            initial_state.gateways.insert(
+                id.clone(),
+                GatewayRuntimeState {
+                    endpoint_id: id,
+                    ..Default::default()
+                },
+            );
         }
 
         let salvaged_event = if store.salvaged_from_corruption() {
@@ -95,22 +93,18 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
 
         let persisted_passcode_wrap = store.load_passcode_wrap()?;
         let state = Arc::new(RwLock::new(initial_state));
-        let td_task = spawn_td_update_pump(&td_client, Arc::clone(&state), events_tx.clone());
 
         let engine = Self {
-            td_client,
             gateway_client,
             fleet: Mutex::new(fleet),
             connections: AsyncMutex::new(HashMap::new()),
-            hermes_tasks: AsyncMutex::new(HashMap::new()),
             keystore,
-            media_guard: Arc::new(SecretMediaGuard::new(vault)),
             store: Mutex::new(store),
             state,
             events_tx,
             passcode_wrap: Mutex::new(persisted_passcode_wrap),
             master_key,
-            td_update_task: Mutex::new(td_task),
+            sync_task: Mutex::new(None),
         };
 
         if let Some(ev) = salvaged_event {
@@ -119,327 +113,302 @@ impl<T: TdTransport + 'static> HomiesEngine<T> {
         Ok(engine)
     }
 
-    /// Ensures the background TDLib update pump task is running on the active Tokio runtime.
-    pub fn ensure_td_update_pump(&self) -> bool {
-        let Ok(mut guard) = self.td_update_task.lock() else {
-            return false;
-        };
+    /// Starts the background 2s active-room / 10s fleet synchronization loop.
+    pub fn start_background_sync(self: &Arc<Self>) {
+        let mut guard = self.sync_task.lock().expect("sync_task lock");
         if guard.is_some() {
-            return true;
+            return;
         }
-        *guard = spawn_td_update_pump(
-            &self.td_client,
-            Arc::clone(&self.state),
-            self.events_tx.clone(),
-        );
-        guard.is_some()
+        let weak = Arc::downgrade(self);
+        let handle = tokio::spawn(async move {
+            let mut ticker = interval(Duration::from_secs(2));
+            ticker.tick().await;
+            let mut tick_count: u64 = 0;
+            loop {
+                ticker.tick().await;
+                let Some(engine) = weak.upgrade() else {
+                    break;
+                };
+                if engine.state.read().await.locked {
+                    continue;
+                }
+                tick_count = tick_count.wrapping_add(1);
+                if tick_count.is_multiple_of(5) {
+                    let _ = engine.refresh_all_gateways().await;
+                } else {
+                    let _ = engine.sync_open_group_if_needed().await;
+                }
+            }
+        });
+        *guard = Some(handle);
     }
 
-    /// Configures and persists an Argon2id passcode wrap used by `LockApp` and `UnlockWithPasscode`.
-    pub fn set_passcode(&self, passcode: &str) -> CoreResult<()> {
-        let wrap = wrap_master_key(&self.master_key, passcode)?;
-        {
-            let store = self
-                .store
-                .lock()
-                .map_err(|_| CoreError::InvalidCommand("local index mutex poisoned".into()))?;
-            store.save_passcode_wrap(&wrap)?;
-        }
-        let mut guard = self
-            .passcode_wrap
-            .lock()
-            .map_err(|_| CoreError::InvalidCommand("passcode wrap mutex poisoned".into()))?;
-        *guard = Some(wrap);
-        Ok(())
-    }
-
-    /// Subscribes to the broadcast stream of typed [`CoreEvent`] updates.
     pub fn subscribe(&self) -> broadcast::Receiver<CoreEvent> {
         self.events_tx.subscribe()
     }
 
-    /// Returns a point-in-time immutable [`AppStateSnapshot`].
     pub async fn snapshot(&self) -> AppStateSnapshot {
-        self.state.read().await.snapshot()
-    }
-
-    /// Returns a reference to the Secret Chat [`SecretMediaGuard`].
-    pub fn media_guard(&self) -> &Arc<SecretMediaGuard> {
-        &self.media_guard
-    }
-
-    /// Returns a reference to the underlying Plane A [`TdClient`].
-    pub fn td_client(&self) -> &TdClient<T> {
-        &self.td_client
-    }
-
-    /// Directly feeds a [`TdUpdate`] into the single reducer and broadcasts resulting events.
-    pub async fn process_td_update(&self, update: TdUpdate) -> Vec<CoreEvent> {
-        self.apply_td_update_and_emit(update).await
-    }
-
-    /// Dispatches any typed [`CoreCommand`] through the engine, isolating Plane A and Plane B.
-    pub async fn dispatch(&self, cmd: CoreCommand) -> CoreResult<CoreEvent> {
-        if self.state.read().await.locked
-            && !matches!(
-                cmd,
-                CoreCommand::UnlockWithPasscode { .. } | CoreCommand::GetSnapshot
-            )
-        {
-            return Err(CoreError::Locked(
-                "unlock the application with your passcode first".to_string(),
-            ));
-        }
-
-        match cmd {
-            CoreCommand::AddAccount { account_id, display_name, phone_hint } => {
-                self.handle_add_account(account_id, display_name, phone_hint).await
-            }
-            CoreCommand::SwitchAccount { account_id } => self.handle_switch_account(account_id).await,
-            CoreCommand::RequestQrLogin { other_user_ids } => {
-                if let Err(err) = self.td_client.request_qr_code_authentication(&other_user_ids).await {
-                    return Err(self.fail_telegram(None, err).await);
-                }
-                Ok(self.emit_ack("request_qr_login", json!({ "status": "requested" })))
-            }
-            CoreCommand::SetAuthPhone { phone_number } => {
-                if let Err(err) = self.td_client.set_authentication_phone_number(&phone_number).await {
-                    return Err(self.fail_telegram(None, err).await);
-                }
-                Ok(self.emit_ack("set_auth_phone", json!({ "status": "submitted" })))
-            }
-            CoreCommand::SubmitAuthCode { code } => {
-                if let Err(err) = self.td_client.check_authentication_code(&code).await {
-                    return Err(self.fail_telegram(None, err).await);
-                }
-                Ok(self.emit_ack("submit_auth_code", json!({ "status": "verified" })))
-            }
-            CoreCommand::SubmitAuthPassword { password } => {
-                if let Err(err) = self.td_client.check_authentication_password(&password).await {
-                    return Err(self.fail_telegram(None, err).await);
-                }
-                Ok(self.emit_ack("submit_auth_password", json!({ "status": "verified" })))
-            }
-            CoreCommand::Logout => {
-                let _ = self.media_guard.wipe_all()?;
-                if let Err(err) = self.td_client.log_out().await {
-                    return Err(self.fail_telegram(None, err).await);
-                }
-                Ok(self.emit_ack("logout", json!({ "status": "logged_out" })))
-            }
-            CoreCommand::SetPasscode { passcode } => {
-                self.set_passcode(&passcode)?;
-                Ok(self.emit_ack("set_passcode", json!({ "configured": true })))
-            }
-            CoreCommand::LockApp => {
-                let _ = self.media_guard.wipe_all()?;
-                let snapshot = {
-                    let mut state = self.state.write().await;
-                    state.locked = true;
-                    state.snapshot()
-                };
-                let ev = CoreEvent::StateUpdated { snapshot: Box::new(snapshot) };
-                self.emit(ev.clone());
-                Ok(ev)
-            }
-            CoreCommand::UnlockWithPasscode { passcode } => {
-                self.handle_unlock_passcode(&passcode).await
-            }
-            CoreCommand::AddProxy { proxy } => self.handle_add_proxy(proxy).await,
-            CoreCommand::SetKillSwitch { enabled } => self.handle_set_kill_switch(enabled).await,
-            CoreCommand::ConfigurePrivacy { config } => self.handle_configure_privacy(config).await,
-            CoreCommand::LoadChats { chat_list, limit } => {
-                if let Err(err) = self.td_client.load_chats(chat_list, limit).await {
-                    return Err(self.fail_telegram(None, err).await);
-                }
-                Ok(self.emit_ack("load_chats", json!({ "limit": limit })))
-            }
-            CoreCommand::OpenChat { chat_id } => self.handle_open_chat(chat_id).await,
-            CoreCommand::LoadMoreHistory { chat_id, from_message_id, limit } => {
-                self.handle_load_more_history(chat_id, from_message_id, limit).await
-            }
-            CoreCommand::SelectFolder { chat_list } => {
-                let snapshot = {
-                    let mut state = self.state.write().await;
-                    state.selected_chat_list = chat_list;
-                    state.snapshot()
-                };
-                let ev = CoreEvent::StateUpdated { snapshot: Box::new(snapshot) };
-                self.emit(ev.clone());
-                Ok(ev)
-            }
-            CoreCommand::TogglePinChat { chat_list, chat_id, is_pinned } => {
-                self.handle_toggle_pin_chat(chat_list, chat_id, is_pinned).await
-            }
-            CoreCommand::ToggleArchiveChat { chat_id, archive } => {
-                self.handle_toggle_archive_chat(chat_id, archive).await
-            }
-            CoreCommand::SetChatMute { chat_id, mute_for, use_default_mute_for } => {
-                self.handle_set_chat_mute(chat_id, mute_for, use_default_mute_for).await
-            }
-            CoreCommand::SetChatDraft { chat_id, message_thread_id, text, reply_to_message_id } => {
-                self.handle_set_chat_draft(chat_id, message_thread_id, text, reply_to_message_id).await
-            }
-            CoreCommand::CreateSecretChat { user_id } => self.handle_create_secret_chat(user_id).await,
-            CoreCommand::CloseSecretChat { secret_chat_id, chat_id } => {
-                self.handle_close_secret_chat(secret_chat_id, chat_id).await
-            }
-            CoreCommand::SetChatAutoDeleteTime { chat_id, ttl } => {
-                self.handle_set_auto_delete(chat_id, ttl).await
-            }
-            CoreCommand::InspectSecretChatFingerprint { secret_chat_id } => {
-                self.handle_inspect_secret_fingerprint(secret_chat_id).await
-            }
-            CoreCommand::IngestSecretMedia { chat_id, media_id, mime_type, plaintext_path, td_file_id } => {
-                self.handle_ingest_secret_media(chat_id, media_id, mime_type, plaintext_path, td_file_id).await
-            }
-            CoreCommand::LoadForumTopics { chat_id, query, limit } => {
-                self.handle_load_forum_topics(chat_id, query, limit).await
-            }
-            CoreCommand::CreateForumTopic { chat_id, name, icon_custom_emoji_id } => {
-                self.handle_create_forum_topic(chat_id, name, icon_custom_emoji_id).await
-            }
-            CoreCommand::EditForumTopic { chat_id, message_thread_id, name, edit_icon_custom_emoji, icon_custom_emoji_id } => {
-                self.handle_edit_forum_topic(chat_id, message_thread_id, name, edit_icon_custom_emoji, icon_custom_emoji_id).await
-            }
-            CoreCommand::ToggleTopicClosed { chat_id, message_thread_id, is_closed } => {
-                self.handle_toggle_topic_closed(chat_id, message_thread_id, is_closed).await
-            }
-            CoreCommand::DeleteForumTopic { chat_id, message_thread_id } => {
-                self.handle_delete_forum_topic(chat_id, message_thread_id).await
-            }
-            CoreCommand::LoadSponsoredMessages { chat_id } => {
-                self.handle_load_sponsored_messages(chat_id).await
-            }
-            CoreCommand::ViewSponsoredMessage { chat_id, message_id, is_media_click, from_fullscreen } => {
-                self.handle_view_sponsored_message(chat_id, message_id, is_media_click, from_fullscreen).await
-            }
-            CoreCommand::SendText { chat_id, text, entities, reply_to_message_id, quote_text, message_thread_id, schedule_date, disable_notification } => {
-                self.handle_send_text(chat_id, text, entities, reply_to_message_id, quote_text, message_thread_id, schedule_date, disable_notification).await
-            }
-            CoreCommand::EditMessage { chat_id, message_id, text, entities } => {
-                self.handle_edit_message(chat_id, message_id, text, entities).await
-            }
-            CoreCommand::DeleteMessages { chat_id, message_ids, revoke } => {
-                self.handle_delete_messages(chat_id, message_ids, revoke).await
-            }
-            CoreCommand::ForwardMessages { chat_id, from_chat_id, message_ids, send_copy, remove_caption } => {
-                self.handle_forward_messages(chat_id, from_chat_id, message_ids, send_copy, remove_caption).await
-            }
-            CoreCommand::PinMessage { chat_id, message_id, pin, disable_notification, only_for_self } => {
-                self.handle_pin_message(chat_id, message_id, pin, disable_notification, only_for_self).await
-            }
-            CoreCommand::ToggleReaction { chat_id, message_id, emoji, add, is_big } => {
-                self.handle_toggle_reaction(chat_id, message_id, emoji, add, is_big).await
-            }
-            CoreCommand::VotePoll { chat_id, message_id, option_ids } => {
-                self.handle_vote_poll(chat_id, message_id, option_ids).await
-            }
-            CoreCommand::ClickInlineButton { chat_id, message_id, payload_base64 } => {
-                self.handle_click_inline_button(chat_id, message_id, payload_base64).await
-            }
-            CoreCommand::SearchChats { query, limit } => self.handle_search_chats(query, limit).await,
-            CoreCommand::SearchMessages { chat_id, query, from_message_id, offset, limit, message_thread_id } => {
-                self.handle_search_messages(chat_id, query, from_message_id, offset, limit, message_thread_id).await
-            }
-            CoreCommand::DownloadMedia { chat_id, file_id, mime_type } => self.handle_download_media(chat_id, file_id, mime_type).await,
-            CoreCommand::CancelMediaDownload { file_id } => self.handle_cancel_media_download(file_id).await,
-            CoreCommand::SendMedia { chat_id, kind, local_path, caption, reply_to_message_id, message_thread_id } => self.handle_send_media(chat_id, kind, local_path, caption, reply_to_message_id, message_thread_id).await,
-            CoreCommand::RegisterAgent { endpoint, session_token } => {
-                self.handle_register_agent(endpoint, session_token).await
-            }
-            CoreCommand::RemoveAgent { agent_id } => self.handle_remove_agent(agent_id).await,
-            CoreCommand::ConnectAgent { agent_id, session_token } => {
-                self.handle_connect_agent(agent_id, session_token).await
-            }
-            CoreCommand::DisconnectAgent { agent_id } => self.handle_disconnect_agent(agent_id).await,
-            CoreCommand::SendAgentMessage { agent_id, session_id, text } => {
-                self.handle_send_agent_message(agent_id, session_id, text).await
-            }
-            CoreCommand::RespondAgentPrompt { agent_id, request_id, result } => {
-                self.handle_respond_agent_prompt(agent_id, request_id, result).await
-            }
-            CoreCommand::ListAgentProfiles { agent_id } => self.handle_list_agent_profiles(agent_id).await,
-            CoreCommand::LoadAgentTranscript { agent_id, session_id, cursor, limit } => {
-                self.handle_load_agent_transcript(agent_id, session_id, cursor, limit).await
-            }
-            CoreCommand::ListSubagents { agent_id } => self.handle_list_subagents(agent_id).await,
-            CoreCommand::TailSubagent { agent_id, subagent_id } => {
-                self.handle_tail_subagent(agent_id, subagent_id).await
-            }
-            CoreCommand::SteerSubagent { agent_id, subagent_id, message } => {
-                self.handle_steer_subagent(agent_id, subagent_id, message).await
-            }
-            CoreCommand::InterruptSubagent { agent_id, subagent_id } => {
-                self.handle_interrupt_subagent(agent_id, subagent_id).await
-            }
-            CoreCommand::GetSnapshot => Ok(CoreEvent::StateUpdated {
-                snapshot: Box::new(self.snapshot().await),
-            }),
-        }
+        let fleet = self.fleet.lock().expect("fleet lock").clone();
+        self.state.read().await.snapshot(&fleet)
     }
 
     pub(crate) fn emit(&self, event: CoreEvent) {
         let _ = self.events_tx.send(event);
     }
 
-    pub(crate) fn emit_ack(&self, command: &str, detail: Value) -> CoreEvent {
-        let event = CoreEvent::CommandAck {
-            command: command.to_string(),
-            correlation_id: Uuid::new_v4().to_string(),
-            detail,
+    pub(crate) async fn emit_state(&self) {
+        let snap = self.snapshot().await;
+        self.emit(CoreEvent::StateUpdated {
+            snapshot: Box::new(snap),
+        });
+    }
+
+    /// Auto-connect all enabled gateways on startup in parallel.
+    pub async fn auto_connect_gateways(self: &Arc<Self>) {
+        if self.state.read().await.locked {
+            return;
+        }
+        let ids: Vec<String> = {
+            let fleet = self.fleet.lock().expect("fleet lock");
+            fleet
+                .enabled_endpoints()
+                .into_iter()
+                .map(|ep| ep.id.clone())
+                .collect()
+        };
+        let mut tasks = Vec::new();
+        for id in ids {
+            let eng = Arc::clone(self);
+            tasks.push(tokio::spawn(async move {
+                let _ = eng.connect_gateway(&id).await;
+            }));
+        }
+        for t in tasks {
+            let _ = t.await;
+        }
+    }
+
+    /// Dispatches a typed `CoreCommand` into the domain engine.
+    pub async fn dispatch(self: &Arc<Self>, command: CoreCommand) -> CoreResult<CoreEvent> {
+        if self.state.read().await.locked
+            && !matches!(command, CoreCommand::UnlockWithPasscode { .. })
+        {
+            return Err(CoreError::Locked(
+                "Homies is locked; unlock with passcode first".to_string(),
+            ));
+        }
+
+        match command {
+            CoreCommand::SetPasscode { passcode } => self.handle_set_passcode(&passcode).await?,
+            CoreCommand::LockApp => self.handle_lock_app().await?,
+            CoreCommand::UnlockWithPasscode { passcode } => {
+                self.handle_unlock_with_passcode(&passcode).await?
+            }
+            CoreCommand::RegisterGateway {
+                endpoint,
+                secret,
+                cf_access_client_secret,
+            } => {
+                self.register_gateway(endpoint, &secret, cf_access_client_secret.as_deref())
+                    .await?;
+            }
+            CoreCommand::ImportConduitUri {
+                uri,
+                gateway_id,
+                display_name,
+            } => {
+                self.import_conduit_uri(&uri, gateway_id.as_deref(), display_name.as_deref())
+                    .await?;
+            }
+            CoreCommand::RemoveGateway { gateway_id } => self.remove_gateway(&gateway_id).await?,
+            CoreCommand::ConnectGateway { gateway_id } => self.connect_gateway(&gateway_id).await?,
+            CoreCommand::DisconnectGateway { gateway_id } => {
+                self.disconnect_gateway(&gateway_id).await?;
+            }
+            CoreCommand::RefreshAll => self.refresh_all_gateways().await?,
+            CoreCommand::SetupGatewayMultiplayer {
+                gateway_id,
+                profile,
+                interrupt,
+            } => {
+                self.setup_gateway_multiplayer(&gateway_id, profile.as_deref(), interrupt)
+                    .await?;
+            }
+            CoreCommand::LinkGateways {
+                host_gateway_id,
+                target_gateway_id,
+                mark_own,
+            } => {
+                self.link_gateways(&host_gateway_id, &target_gateway_id, mark_own)
+                    .await?;
+            }
+            CoreCommand::SetGatewayLinkOwn {
+                gateway_id,
+                link_id,
+                own,
+            } => {
+                self.set_gateway_link_own(&gateway_id, &link_id, own)
+                    .await?;
+            }
+            CoreCommand::UnlinkGateway {
+                gateway_id,
+                link_id,
+            } => {
+                self.unlink_gateway(&gateway_id, &link_id).await?;
+            }
+            CoreCommand::OpenConversation { conversation_id } => {
+                self.open_conversation(&conversation_id).await?;
+            }
+            CoreCommand::LoadMoreMessages { conversation_id } => {
+                self.load_more_messages(&conversation_id).await?;
+            }
+            CoreCommand::CreateDirectChat {
+                gateway_id,
+                profile,
+                title,
+            } => {
+                self.create_direct_chat(&gateway_id, profile.as_deref(), title.as_deref())
+                    .await?;
+            }
+            CoreCommand::SendMessage {
+                conversation_id,
+                text,
+                thread_id,
+            } => {
+                self.send_message(&conversation_id, &text, thread_id.as_deref())
+                    .await?;
+            }
+            CoreCommand::StopConversation { conversation_id } => {
+                self.stop_conversation(&conversation_id).await?;
+            }
+            CoreCommand::TogglePinConversation {
+                conversation_id,
+                is_pinned,
+            } => {
+                self.toggle_pref(&conversation_id, Some(is_pinned), None)
+                    .await?;
+            }
+            CoreCommand::ToggleArchiveConversation {
+                conversation_id,
+                is_archived,
+            } => {
+                self.toggle_pref(&conversation_id, None, Some(is_archived))
+                    .await?;
+            }
+            CoreCommand::SetConversationDraft {
+                conversation_id,
+                text,
+            } => {
+                self.set_conversation_draft(&conversation_id, &text).await?;
+            }
+            CoreCommand::CreateGroup {
+                name,
+                host_gateway_id,
+                members,
+                mark_own_fleet,
+            } => {
+                self.create_group(&name, &host_gateway_id, &members, mark_own_fleet)
+                    .await?;
+            }
+            CoreCommand::RenameGroup { room_id, name } => {
+                self.rename_group(&room_id, &name).await?;
+            }
+            CoreCommand::DisbandGroup { room_id } => self.disband_group(&room_id).await?,
+            CoreCommand::LeaveGroup {
+                gateway_id,
+                link_id,
+                room_id,
+            } => {
+                self.leave_group(&gateway_id, &link_id, &room_id).await?;
+            }
+            CoreCommand::AcceptGroupInvite {
+                gateway_id,
+                link_id,
+                room_id,
+                profiles,
+            } => {
+                self.accept_group_invite(&gateway_id, &link_id, &room_id, &profiles)
+                    .await?;
+            }
+            CoreCommand::DeclineGroupInvite {
+                gateway_id,
+                link_id,
+                room_id,
+            } => {
+                self.decline_group_invite(&gateway_id, &link_id, &room_id)
+                    .await?;
+            }
+            CoreCommand::UpdateRoomMemberChoices {
+                gateway_id,
+                room_id,
+                profile,
+                choices,
+            } => {
+                self.update_room_member_choices(&gateway_id, &room_id, profile.as_deref(), choices)
+                    .await?;
+            }
+            CoreCommand::RemoveGroupMember { room_id, member } => {
+                self.remove_group_member(&room_id, &member).await?;
+            }
+            CoreCommand::RespondWaiting {
+                item_id,
+                choice,
+                answer_text,
+            } => {
+                self.respond_waiting(&item_id, &choice, answer_text.as_deref())
+                    .await?;
+            }
+            CoreCommand::ListSubagents { gateway_id } => {
+                self.list_subagents(&gateway_id).await?;
+            }
+            CoreCommand::TailSubagent {
+                gateway_id,
+                subagent_id,
+            } => {
+                self.tail_subagent(&gateway_id, &subagent_id).await?;
+            }
+        }
+
+        let snap = self.snapshot().await;
+        let event = CoreEvent::StateUpdated {
+            snapshot: Box::new(snap),
         };
         self.emit(event.clone());
-        event
+        Ok(event)
     }
 
-    pub(crate) async fn apply_td_update_and_emit(&self, update: TdUpdate) -> Vec<CoreEvent> {
-        let events = {
-            let mut state = self.state.write().await;
-            state.apply_td_update(update)
-        };
-        for ev in &events {
-            self.emit(ev.clone());
+    async fn handle_set_passcode(&self, passcode: &str) -> CoreResult<()> {
+        let wrap = wrap_master_key(&self.master_key, passcode)?;
+        self.store
+            .lock()
+            .expect("store lock")
+            .save_passcode_wrap(&wrap)?;
+        *self.passcode_wrap.lock().expect("passcode lock") = Some(wrap);
+        Ok(())
+    }
+
+    async fn handle_lock_app(&self) -> CoreResult<()> {
+        self.state.write().await.locked = true;
+        Ok(())
+    }
+
+    async fn handle_unlock_with_passcode(&self, passcode: &str) -> CoreResult<()> {
+        let wrap_opt = self.passcode_wrap.lock().expect("passcode lock").clone();
+        if let Some(wrap) = wrap_opt {
+            let derived = unwrap_master_key(&wrap, passcode)?;
+            if derived != self.master_key {
+                return Err(CoreError::InvalidCommand("Incorrect passcode".to_string()));
+            }
         }
-        events
-    }
-
-    pub(crate) async fn fail_telegram(&self, chat_id: Option<i64>, err: TdError) -> CoreError {
-        let ev = {
-            let mut state = self.state.write().await;
-            state.record_telegram_error(chat_id, err.to_string())
-        };
-        self.emit(ev);
-        CoreError::Tdlib(err)
+        self.state.write().await.locked = false;
+        Ok(())
     }
 }
 
-fn spawn_td_update_pump<T: TdTransport + 'static>(
-    td_client: &TdClient<T>,
-    state: Arc<RwLock<AppState>>,
-    events_tx: broadcast::Sender<CoreEvent>,
-) -> Option<JoinHandle<()>> {
-    if tokio::runtime::Handle::try_current().is_err() {
-        return None;
-    }
-    let mut rx = td_client.subscribe_updates();
-    Some(tokio::spawn(async move {
-        loop {
-            match rx.recv().await {
-                Ok(update) => {
-                    let emitted = {
-                        let mut guard = state.write().await;
-                        guard.apply_td_update(update)
-                    };
-                    for ev in emitted {
-                        let _ = events_tx.send(ev);
-                    }
-                }
-                Err(broadcast::error::RecvError::Lagged(skipped)) => {
-                    tracing::warn!(skipped, "TDLib update subscriber lagged");
-                }
-                Err(broadcast::error::RecvError::Closed) => break,
-            }
-        }
-    }))
+pub(crate) fn gateway_secret_account(id: &str) -> String {
+    format!("homies:gw:{id}:secret")
+}
+
+pub(crate) fn gateway_cf_secret_account(id: &str) -> String {
+    format!("homies:gw:{id}:cf_secret")
 }

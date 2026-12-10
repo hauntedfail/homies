@@ -54,9 +54,15 @@ async fn spawn_mock_gateway(state: Arc<MockGatewayState>) -> SocketAddr {
     addr
 }
 
-async fn handle_tcp_connection(mut stream: TcpStream, state: Arc<MockGatewayState>) -> Result<(), String> {
+async fn handle_tcp_connection(
+    mut stream: TcpStream,
+    state: Arc<MockGatewayState>,
+) -> Result<(), String> {
     let mut peek_buf = [0u8; 512];
-    let n = stream.peek(&mut peek_buf).await.map_err(|e| e.to_string())?;
+    let n = stream
+        .peek(&mut peek_buf)
+        .await
+        .map_err(|e| e.to_string())?;
     let head = String::from_utf8_lossy(&peek_buf[..n]);
     if head.starts_with("POST ") {
         handle_http_ticket(&mut stream, state).await
@@ -69,7 +75,10 @@ async fn handle_tcp_connection(mut stream: TcpStream, state: Arc<MockGatewayStat
     }
 }
 
-async fn handle_http_ticket(stream: &mut TcpStream, state: Arc<MockGatewayState>) -> Result<(), String> {
+async fn handle_http_ticket(
+    stream: &mut TcpStream,
+    state: Arc<MockGatewayState>,
+) -> Result<(), String> {
     let mut buf = vec![0u8; 4096];
     let n = stream.read(&mut buf).await.map_err(|e| e.to_string())?;
     let req_text = String::from_utf8_lossy(&buf[..n]);
@@ -91,9 +100,12 @@ async fn handle_http_ticket(stream: &mut TcpStream, state: Arc<MockGatewayState>
     }
 
     let (status_line, body) = match token_header.as_deref() {
-        Some(VALID_SESSION_TOKEN) if path.starts_with("/api/webapp/socket-ticket?socket=gateway") => {
+        Some(VALID_SESSION_TOKEN) if path.starts_with("/api/auth/ws-ticket") => {
             if state.return_empty_ticket {
-                ("HTTP/1.1 200 OK", json!({"ticket": "   ", "expires_in": 30}).to_string())
+                (
+                    "HTTP/1.1 200 OK",
+                    json!({"ticket": "   ", "expires_in": 30}).to_string(),
+                )
             } else {
                 let seq = state.ticket_counter.fetch_add(1, Ordering::SeqCst) + 1;
                 let ticket = format!("tkt-{seq}");
@@ -125,7 +137,10 @@ async fn handle_http_ticket(stream: &mut TcpStream, state: Arc<MockGatewayState>
         .map_err(|e| e.to_string())
 }
 
-async fn handle_ws_connection(stream: TcpStream, state: Arc<MockGatewayState>) -> Result<(), String> {
+async fn handle_ws_connection(
+    stream: TcpStream,
+    state: Arc<MockGatewayState>,
+) -> Result<(), String> {
     let valid_tickets = state.minted_tickets.lock().await.clone();
     let captured_proto = Arc::new(std::sync::Mutex::new(None::<String>));
     let consumed_ticket = Arc::new(std::sync::Mutex::new(None::<String>));
@@ -209,7 +224,9 @@ async fn handle_ws_connection(stream: TcpStream, state: Arc<MockGatewayState>) -
                 let frames = parse_ndjson_frames(&text).map_err(|e| e.to_string())?;
                 for frame in frames {
                     match frame {
-                        IncomingFrame::Notification(notif) if notif.method == "client.capabilities" => {
+                        IncomingFrame::Notification(notif)
+                            if notif.method == "client.capabilities" =>
+                        {
                             *state.capabilities_received.lock().await = notif.params;
                         }
                         IncomingFrame::Response(resp) => {
@@ -354,9 +371,10 @@ where
                     "has_more": false
                 }),
                 Some(other) => {
-                    let err = RpcResponse::err(req.id, -32602, format!("unknown cursor {other}"), None)
-                        .to_ndjson_line()
-                        .unwrap();
+                    let err =
+                        RpcResponse::err(req.id, -32602, format!("unknown cursor {other}"), None)
+                            .to_ndjson_line()
+                            .unwrap();
                     sink.send(Message::Text(err.into()))
                         .await
                         .map_err(|e| e.to_string())?;
@@ -429,8 +447,8 @@ where
 async fn ticket_mint_enforces_header_and_rejects_401_403_and_empty() {
     let state = Arc::new(MockGatewayState::default());
     let addr = spawn_mock_gateway(Arc::clone(&state)).await;
-    let endpoint = AgentEndpoint::new("alpha", "Alpha", format!("http://{addr}"))
-        .with_profile("sister-alpha");
+    let endpoint =
+        AgentEndpoint::new("alpha", "Alpha", format!("http://{addr}")).with_profile("sister-alpha");
     let http = build_http_client().unwrap();
 
     let minted = mint_gateway_ticket(&http, &endpoint, VALID_SESSION_TOKEN)
@@ -440,18 +458,24 @@ async fn ticket_mint_enforces_header_and_rejects_401_403_and_empty() {
     assert_eq!(minted.expires_in, Some(30));
     assert_eq!(
         state.last_ticket_path.lock().await.as_deref(),
-        Some("/api/webapp/socket-ticket?socket=gateway&profile=sister-alpha")
+        Some("/api/auth/ws-ticket")
     );
 
     let err_401 = mint_gateway_ticket(&http, &endpoint, "wrong-token")
         .await
         .unwrap_err();
-    assert!(matches!(err_401, HermesError::TicketMintFailed { status: 401, .. }));
+    assert!(matches!(
+        err_401,
+        HermesError::TicketMintFailed { status: 401, .. }
+    ));
 
     let err_403 = mint_gateway_ticket(&http, &endpoint, FORBIDDEN_SESSION_TOKEN)
         .await
         .unwrap_err();
-    assert!(matches!(err_403, HermesError::TicketMintFailed { status: 403, .. }));
+    assert!(matches!(
+        err_403,
+        HermesError::TicketMintFailed { status: 403, .. }
+    ));
 
     let empty_state = Arc::new(MockGatewayState {
         return_empty_ticket: true,
@@ -480,10 +504,16 @@ async fn full_gateway_lifecycle_streaming_prompts_and_fleet_rpcs() {
     })
     .unwrap();
 
-    let conn = client.connect(&endpoint, VALID_SESSION_TOKEN).await.unwrap();
+    let conn = client
+        .connect(&endpoint, VALID_SESSION_TOKEN)
+        .await
+        .unwrap();
     assert!(conn.is_connected());
     assert_eq!(conn.endpoint_id(), "alpha");
-    assert_eq!(conn.ready_payload().profile.as_deref(), Some("sister-alpha"));
+    assert_eq!(
+        conn.ready_payload().profile.as_deref(),
+        Some("sister-alpha")
+    );
 
     // Verify subprotocol header included both hermes-gateway-v1 and single-use ticket.
     let proto_hdr = state.last_ws_protocols.lock().await.clone().unwrap();
@@ -503,7 +533,10 @@ async fn full_gateway_lifecycle_streaming_prompts_and_fleet_rpcs() {
 
     // Subscribe before sending message so we capture all streaming events and prompts.
     let mut events = conn.subscribe();
-    let send_res = conn.send_message(Some("sess-1"), "Run checks").await.unwrap();
+    let send_res = conn
+        .send_message(Some("sess-1"), "Run checks")
+        .await
+        .unwrap();
     assert_eq!(send_res["run_id"], "run-1");
 
     let mut collected = Vec::new();
@@ -557,7 +590,12 @@ async fn full_gateway_lifecycle_streaming_prompts_and_fleet_rpcs() {
         .unwrap();
     let mut reply = None;
     for _ in 0..20 {
-        reply = state.server_request_replies.lock().await.get("srq-1").cloned();
+        reply = state
+            .server_request_replies
+            .lock()
+            .await
+            .get("srq-1")
+            .cloned();
         if reply.is_some() {
             break;
         }
@@ -571,7 +609,10 @@ async fn full_gateway_lifecycle_streaming_prompts_and_fleet_rpcs() {
     assert_eq!(profiles[0].name, "default");
     assert!(profiles[0].active);
 
-    let page1 = conn.session_transcript("sess-1", None, Some(2)).await.unwrap();
+    let page1 = conn
+        .session_transcript("sess-1", None, Some(2))
+        .await
+        .unwrap();
     assert_eq!(page1.items.len(), 2);
     assert!(page1.has_more);
     assert_eq!(page1.next_cursor.as_deref(), Some("cur-page-2"));
@@ -591,7 +632,10 @@ async fn full_gateway_lifecycle_streaming_prompts_and_fleet_rpcs() {
     let tail = conn.subagent_tail("sub-1").await.unwrap();
     assert_eq!(tail["lines"][0], "step 1");
 
-    let steer = conn.subagent_steer("sub-1", "focus on tests").await.unwrap();
+    let steer = conn
+        .subagent_steer("sub-1", "focus on tests")
+        .await
+        .unwrap();
     assert_eq!(steer["steered"], true);
     assert_eq!(steer["message"], "focus on tests");
 
@@ -600,14 +644,20 @@ async fn full_gateway_lifecycle_streaming_prompts_and_fleet_rpcs() {
 
     // Verify JSON-RPC error responses surface cleanly.
     let rpc_err = conn.call_rpc("unknown.method", None).await.unwrap_err();
-    assert!(matches!(rpc_err, HermesError::RpcError { code: -32601, .. }));
+    assert!(matches!(
+        rpc_err,
+        HermesError::RpcError { code: -32601, .. }
+    ));
 
     // Confirm periodic WebSocket Ping heartbeat reached the server.
     tokio::time::sleep(Duration::from_millis(120)).await;
     assert!(state.pings_received.load(Ordering::SeqCst) >= 1);
 
     // Single-use ticket reuse must fail WebSocket upgrade.
-    let reuse_err = client.connect_with_ticket(&endpoint, "tkt-1").await.unwrap_err();
+    let reuse_err = client
+        .connect_with_ticket(&endpoint, "tkt-1")
+        .await
+        .unwrap_err();
     assert!(matches!(reuse_err, HermesError::WebSocket(_)));
 
     // Graceful close marks client disconnected.
@@ -633,6 +683,9 @@ async fn handshake_times_out_when_gateway_ready_never_arrives() {
     })
     .unwrap();
 
-    let err = client.connect(&endpoint, VALID_SESSION_TOKEN).await.unwrap_err();
+    let err = client
+        .connect(&endpoint, VALID_SESSION_TOKEN)
+        .await
+        .unwrap_err();
     assert_eq!(err, HermesError::Timeout);
 }

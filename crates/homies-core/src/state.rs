@@ -1,343 +1,382 @@
-//! Single-reducer [`AppState`] unifying Plane A (Telegram TDLib) and Plane B (Hermes WS).
+//! In-memory domain state and snapshot builder for the unified multi-gateway Conduit console.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use homies_hermes::GatewayEvent;
-use homies_security::NetworkPolicy;
-use homies_tdlib::{
-    AuthorizationState, Chat, ChatFolderInfo, ChatList, ChatType, ConnectionState, Message,
-    SecretChat, SponsoredMessage,
+use homies_hermes::{
+    AgentEndpoint, ConduitLink, FleetRegistry, GroupsStateResult, ProfileInfo, Room,
+    RoomApprovalItem, RoomCopy, RoomDraft, RoomInvite, SessionListRow, SubagentInfo,
 };
 
-use crate::drafts::DraftCoalescer;
-use crate::dto::{
-    AccountView, AppStateSnapshot, ChatSummary, CoreEvent, DualPlaneHealth, MediaFileView,
-    SecretChatFingerprint, SponsoredMessageView,
+use crate::dto_views::{
+    AppStateSnapshot, ConversationKind, FleetHealth, GatewayView, GroupCreationProgress,
+    ToolEventView, UnifiedConversationSummary, UnifiedMessage, WaitingItemView,
 };
-use crate::error::{CoreError, CoreResult};
-use crate::state_hermes::AgentPlaneState;
-use crate::state_tdlib::{summarize_chat, upsert_message_vec};
-use crate::topics::TopicManager;
+use crate::room_aggregator::{aggregate_rooms, GatewayRawSnapshot, UnifiedRoomState};
+use crate::room_waiting::collect_direct_waiting;
+use crate::store::ConversationPref;
 
-/// Maximum number of messages kept in the open-chat viewport window.
-pub const MAX_VIEWPORT_MESSAGES: usize = 100;
-
-/// Internal account record held inside [`AppState`].
 #[derive(Debug, Clone)]
-pub struct AccountRecord {
-    pub id: String,
-    pub display_name: String,
-    pub phone_hint: Option<String>,
-    pub auth_state: AuthorizationState,
-    pub connection_state: ConnectionState,
+pub struct DirectChatRecord {
+    pub conversation_id: String,
+    pub gateway_id: String,
+    pub session_id: String,
+    pub title: String,
+    pub profile: Option<String>,
+    pub model: Option<String>,
+    pub running: bool,
+    pub updated_at: i64,
+    pub last_preview: Option<String>,
+    pub messages: Vec<UnifiedMessage>,
+    pub has_more: bool,
+    pub execution_generation: i64,
+    pub streaming_thinking: String,
+    pub streaming_text: String,
+    pub tool_events: Vec<ToolEventView>,
 }
 
-/// Internal chat record pairing TDLib `Chat` metadata with latest message and draft text.
-#[derive(Debug, Clone)]
-pub struct ChatRecord {
-    pub chat: Chat,
-    pub last_message: Option<Message>,
-    pub draft_text: Option<String>,
+#[derive(Debug, Clone, Default)]
+pub struct GatewayRuntimeState {
+    pub endpoint_id: String,
+    pub connected: bool,
+    pub connecting: bool,
+    pub server_version: Option<String>,
+    pub authenticated_user: Option<String>,
+    pub authority_gateway_id: Option<String>,
+    pub conduit_plugin_available: bool,
+    pub rooms_supported: bool,
+    pub rooms_setup_ready: bool,
+    pub identity_words: Vec<String>,
+    pub profiles: Vec<ProfileInfo>,
+    pub seatable_profiles: Vec<String>,
+    pub links: Vec<ConduitLink>,
+    pub sessions: Vec<SessionListRow>,
+    pub hosted_rooms: Vec<Room>,
+    pub room_states: HashMap<String, GroupsStateResult>,
+    pub drafts: Vec<RoomDraft>,
+    pub copies: Vec<RoomCopy>,
+    pub copy_authorities: HashMap<String, String>,
+    pub invites: Vec<RoomInvite>,
+    pub room_approvals: Vec<RoomApprovalItem>,
+    pub waiting_raw: Option<homies_hermes::WaitingResponse>,
+    pub subagents: Vec<SubagentInfo>,
+    pub last_error: Option<String>,
 }
 
-/// Single-reducer domain state for `homies-core`.
-#[derive(Debug, Clone)]
 pub struct AppState {
     pub locked: bool,
-    pub accounts: BTreeMap<String, AccountRecord>,
-    pub active_account_id: Option<String>,
-    pub selected_chat_list: ChatList,
-    pub folders: Vec<ChatFolderInfo>,
-    pub chats: BTreeMap<i64, ChatRecord>,
-    pub open_chat_id: Option<i64>,
-    pub open_chat_messages: Vec<Message>,
-    pub open_chat_has_more: bool,
-    pub open_chat_oldest_message_id: Option<i64>,
-    pub secret_chats: BTreeMap<i32, SecretChat>,
-    pub secret_fingerprints: BTreeMap<i32, SecretChatFingerprint>,
-    pub topics: TopicManager,
-    pub sponsored_messages: BTreeMap<i64, Vec<SponsoredMessageView>>,
-    pub drafts: DraftCoalescer,
-    pub media_files: BTreeMap<i32, MediaFileView>,
-    pub agent_plane: AgentPlaneState,
-    pub telegram_last_error: Option<String>,
-    pub network_policy: NetworkPolicy,
     pub salvaged_from_corruption: bool,
-}
-
-impl Default for AppState {
-    fn default() -> Self {
-        Self::new()
-    }
+    pub gateways: BTreeMap<String, GatewayRuntimeState>,
+    pub direct_chats: HashMap<String, DirectChatRecord>,
+    pub rooms: Vec<UnifiedRoomState>,
+    pub room_messages: HashMap<String, Vec<UnifiedMessage>>,
+    pub room_cursors: HashMap<String, i64>,
+    pub prefs: HashMap<String, ConversationPref>,
+    pub drafts_text: HashMap<String, String>,
+    pub open_conversation_id: Option<String>,
+    pub waiting_items: Vec<WaitingItemView>,
+    pub group_creation: GroupCreationProgress,
 }
 
 impl AppState {
-    /// Creates a fresh default domain state.
-    pub fn new() -> Self {
+    pub fn new(salvaged_from_corruption: bool) -> Self {
         Self {
             locked: false,
-            accounts: BTreeMap::new(),
-            active_account_id: None,
-            selected_chat_list: ChatList::Main,
-            folders: Vec::new(),
-            chats: BTreeMap::new(),
-            open_chat_id: None,
-            open_chat_messages: Vec::new(),
-            open_chat_has_more: false,
-            open_chat_oldest_message_id: None,
-            secret_chats: BTreeMap::new(),
-            secret_fingerprints: BTreeMap::new(),
-            topics: TopicManager::new(),
-            sponsored_messages: BTreeMap::new(),
-            drafts: DraftCoalescer::new(),
-            media_files: BTreeMap::new(),
-            agent_plane: AgentPlaneState::new(),
-            telegram_last_error: None,
-            network_policy: NetworkPolicy::default(),
-            salvaged_from_corruption: false,
+            salvaged_from_corruption,
+            gateways: BTreeMap::new(),
+            direct_chats: HashMap::new(),
+            rooms: Vec::new(),
+            room_messages: HashMap::new(),
+            room_cursors: HashMap::new(),
+            prefs: HashMap::new(),
+            drafts_text: HashMap::new(),
+            open_conversation_id: None,
+            waiting_items: Vec::new(),
+            group_creation: GroupCreationProgress::default(),
         }
     }
 
-    /// Registers or updates an account and activates it if no account is currently active.
-    pub fn upsert_account(
-        &mut self,
-        id: String,
-        display_name: String,
-        phone_hint: Option<String>,
-    ) -> AccountView {
-        let entry = self
-            .accounts
-            .entry(id.clone())
-            .or_insert_with(|| AccountRecord {
-                id: id.clone(),
-                display_name: display_name.clone(),
-                phone_hint: phone_hint.clone(),
-                auth_state: AuthorizationState::WaitTdlibParameters,
-                connection_state: ConnectionState::WaitingForNetwork,
-            });
-        entry.display_name = display_name;
-        entry.phone_hint = phone_hint;
-        if self.active_account_id.is_none() {
-            self.active_account_id = Some(id.clone());
-        }
-        let is_active = self.active_account_id.as_deref() == Some(entry.id.as_str());
-        AccountView {
-            id: entry.id.clone(),
-            display_name: entry.display_name.clone(),
-            phone_hint: entry.phone_hint.clone(),
-            auth_state: entry.auth_state.clone(),
-            connection_state: entry.connection_state,
-            is_active,
-        }
-    }
-
-    /// Switches the active account and resets per-account chat viewport caches.
-    pub fn switch_account(&mut self, account_id: &str) -> CoreResult<CoreEvent> {
-        if !self.accounts.contains_key(account_id) {
-            return Err(CoreError::NotFound(format!(
-                "account '{account_id}' is not registered"
-            )));
-        }
-        self.active_account_id = Some(account_id.to_string());
-        self.chats.clear();
-        self.open_chat_id = None;
-        self.open_chat_messages.clear();
-        self.open_chat_has_more = false;
-        self.open_chat_oldest_message_id = None;
-        Ok(CoreEvent::AccountSwitched {
-            account_id: account_id.to_string(),
-        })
-    }
-
-    /// Inserts or updates a TDLib `Chat` and returns its flattened [`ChatSummary`].
-    pub fn upsert_chat(&mut self, chat: Chat) -> ChatSummary {
-        let id = chat.id;
-        let record = self.chats.entry(id).or_insert_with(|| ChatRecord {
-            chat: chat.clone(),
-            last_message: None,
-            draft_text: None,
-        });
-        record.chat = chat;
-        summarize_chat(record)
-    }
-
-    /// Hydrates a persisted [`ChatSummary`] (loaded from encrypted `LocalIndexStore`) into state.
-    pub fn hydrate_chat_summary(&mut self, summary: ChatSummary) {
-        let chat = Chat {
-            id: summary.id,
-            chat_type: summary.chat_type,
-            title: summary.title,
-            unread_count: summary.unread_count,
-            last_read_inbox_message_id: 0,
-            last_read_outbox_message_id: 0,
-            message_auto_delete_time: summary.message_auto_delete_time,
-            is_pinned: summary.is_pinned,
-            mute_for: summary.mute_for,
-            positions: summary.positions,
-            view_as_topics: summary.view_as_topics,
-        };
-        self.chats.insert(
-            chat.id,
-            ChatRecord {
-                chat,
-                last_message: None,
-                draft_text: summary.draft_text,
-            },
-        );
-    }
-
-    /// Replaces or merges messages for `open_chat_id`, enforcing `MAX_VIEWPORT_MESSAGES` (`100`).
-    pub fn set_open_chat_window(
-        &mut self,
-        chat_id: i64,
-        incoming: Vec<Message>,
-        append_older: bool,
-    ) -> CoreEvent {
-        let switching = self.open_chat_id != Some(chat_id);
-        self.open_chat_id = Some(chat_id);
-        if switching || !append_older {
-            self.open_chat_messages.clear();
-            self.open_chat_has_more = false;
-        }
-
-        for msg in incoming {
-            upsert_message_vec(&mut self.open_chat_messages, msg);
-        }
-        self.open_chat_messages.sort_by_key(|m| m.id);
-
-        if self.open_chat_messages.len() > MAX_VIEWPORT_MESSAGES {
-            let overflow = self.open_chat_messages.len() - MAX_VIEWPORT_MESSAGES;
-            if append_older {
-                self.open_chat_messages.truncate(MAX_VIEWPORT_MESSAGES);
-            } else {
-                self.open_chat_messages.drain(0..overflow);
-            }
-            self.open_chat_has_more = true;
-        } else if self.open_chat_messages.len() == MAX_VIEWPORT_MESSAGES {
-            self.open_chat_has_more = true;
-        }
-
-        self.open_chat_oldest_message_id = self.open_chat_messages.first().map(|m| m.id);
-        self.messages_updated_event(chat_id)
-    }
-
-    /// Stores unmodified official Channel Sponsored Messages for `chat_id` (ToS 3.3).
-    pub fn set_sponsored_messages(
-        &mut self,
-        chat_id: i64,
-        messages: Vec<SponsoredMessage>,
-    ) -> Vec<SponsoredMessageView> {
-        let views: Vec<SponsoredMessageView> = messages
-            .into_iter()
-            .map(|message| SponsoredMessageView {
-                chat_id,
-                message,
-                viewed: false,
+    pub fn recompute_unified_rooms(&mut self, fleet: &FleetRegistry) {
+        let snapshots: Vec<GatewayRawSnapshot> = fleet
+            .list()
+            .iter()
+            .map(|ep| {
+                let st = self.gateways.get(&ep.id);
+                GatewayRawSnapshot {
+                    gateway_id: ep.id.clone(),
+                    display_name: ep.display_name.clone(),
+                    authority_gateway_id: st.and_then(|g| g.authority_gateway_id.clone()),
+                    identity_words: st.map(|g| g.identity_words.clone()).unwrap_or_default(),
+                    links: st.map(|g| g.links.clone()).unwrap_or_default(),
+                    profiles: st.map(|g| g.profiles.clone()).unwrap_or_default(),
+                    hosted_rooms: st.map(|g| g.hosted_rooms.clone()).unwrap_or_default(),
+                    room_states: st.map(|g| g.room_states.clone()).unwrap_or_default(),
+                    drafts: st.map(|g| g.drafts.clone()).unwrap_or_default(),
+                    copies: st.map(|g| g.copies.clone()).unwrap_or_default(),
+                    copy_authorities: st.map(|g| g.copy_authorities.clone()).unwrap_or_default(),
+                    invites: st.map(|g| g.invites.clone()).unwrap_or_default(),
+                    room_approvals: st.map(|g| g.room_approvals.clone()).unwrap_or_default(),
+                }
             })
             .collect();
-        self.sponsored_messages.insert(chat_id, views.clone());
-        views
-    }
 
-    /// Marks an unmodified Channel Sponsored Message as viewed/clicked.
-    pub fn mark_sponsored_viewed(&mut self, chat_id: i64, message_id: i64) {
-        if let Some(list) = self.sponsored_messages.get_mut(&chat_id) {
-            for item in list {
-                if item.message.message_id == message_id {
-                    item.viewed = true;
+        let (rooms, mut room_waiting) = aggregate_rooms(&snapshots);
+        self.rooms = rooms;
+
+        for ep in fleet.list() {
+            if let Some(gw) = self.gateways.get(&ep.id) {
+                if let Some(wr) = &gw.waiting_raw {
+                    collect_direct_waiting(ep, wr, &mut room_waiting);
                 }
             }
         }
+        self.waiting_items = room_waiting;
     }
 
-    /// Finds the owning chat ID for a given `secret_chat_id`, if loaded.
-    pub fn find_chat_id_for_secret_chat(&self, secret_chat_id: i32) -> Option<i64> {
-        self.chats.values().find_map(|rec| match rec.chat.chat_type {
-            ChatType::Secret {
-                secret_chat_id: sid,
-                ..
-            } if sid == secret_chat_id => Some(rec.chat.id),
-            _ => None,
-        })
-    }
+    pub fn snapshot(&self, fleet: &FleetRegistry) -> AppStateSnapshot {
+        let mut conversations = Vec::new();
 
-    /// Records an isolated Plane A Telegram error without disturbing Plane B Hermes sessions.
-    pub fn record_telegram_error(
-        &mut self,
-        chat_id: Option<i64>,
-        message: impl Into<String>,
-    ) -> CoreEvent {
-        let message = message.into();
-        self.telegram_last_error = Some(message.clone());
-        CoreEvent::TelegramError { chat_id, message }
-    }
+        for chat in self.direct_chats.values() {
+            let gw_label = fleet
+                .find(&chat.gateway_id)
+                .map(|e| e.display_name.clone())
+                .unwrap_or_else(|| chat.gateway_id.clone());
+            let pref = self.prefs.get(&chat.conversation_id);
+            let wait_count = self
+                .waiting_items
+                .iter()
+                .filter(|w| w.conversation_id.as_deref() == Some(&chat.conversation_id))
+                .count() as u32;
+            let preview = chat
+                .last_preview
+                .clone()
+                .or_else(|| chat.messages.last().map(|m| m.text.clone()));
 
-    /// Pure reducer applying a Plane B [`GatewayEvent`] strictly within [`AgentPlaneState`].
-    pub fn apply_hermes_event(&mut self, agent_id: &str, event: GatewayEvent) -> Vec<CoreEvent> {
-        self.agent_plane.apply_hermes_event(agent_id, event)
-    }
+            conversations.push(UnifiedConversationSummary {
+                id: chat.conversation_id.clone(),
+                kind: ConversationKind::Direct,
+                title: chat.title.clone(),
+                gateway_id: chat.gateway_id.clone(),
+                gateway_labels: vec![gw_label],
+                participating_gateway_ids: vec![chat.gateway_id.clone()],
+                profile: chat.profile.clone(),
+                session_id: Some(chat.session_id.clone()),
+                room_id: None,
+                authority_gateway_id: None,
+                transport: None,
+                subject_mismatch_notice: None,
+                is_own_fleet: true,
+                member_count: 1,
+                members: Vec::new(),
+                working: chat.running || !chat.streaming_text.is_empty(),
+                blocked: wait_count > 0,
+                live_status_label: if chat.running {
+                    Some("RUNNING".to_string())
+                } else {
+                    None
+                },
+                last_message_preview: preview,
+                last_message_date: Some(chat.updated_at),
+                unread_count: 0,
+                waiting_count: wait_count,
+                is_pinned: pref.is_some_and(|p| p.is_pinned),
+                is_archived: pref.is_some_and(|p| p.is_archived),
+                draft_text: self.drafts_text.get(&chat.conversation_id).cloned(),
+                latest_seq: chat.messages.len() as i64,
+            });
+        }
 
-    /// Produces a complete immutable [`AppStateSnapshot`] for UI rendering.
-    pub fn snapshot(&self) -> AppStateSnapshot {
-        let active_ref = self.active_account_id.as_deref();
-        let accounts: Vec<AccountView> = self
-            .accounts
-            .values()
-            .map(|a| AccountView {
-                id: a.id.clone(),
-                display_name: a.display_name.clone(),
-                phone_hint: a.phone_hint.clone(),
-                auth_state: a.auth_state.clone(),
-                connection_state: a.connection_state,
-                is_active: active_ref == Some(a.id.as_str()),
-            })
-            .collect();
+        for room in &self.rooms {
+            let conv_id = format!("room:{}", room.room_id);
+            let pref = self.prefs.get(&conv_id);
+            let wait_count = self
+                .waiting_items
+                .iter()
+                .filter(|w| w.room_id.as_deref() == Some(&room.room_id))
+                .count() as u32;
+            let msgs = self.room_messages.get(&conv_id);
+            let last_msg = msgs.and_then(|list| list.last());
+            let preview = last_msg.map(|m| {
+                if let Some(handle) = &m.sender_handle {
+                    format!("@{handle}: {}", m.text)
+                } else {
+                    m.text.clone()
+                }
+            });
 
-        let telegram_state = active_ref
-            .and_then(|id| self.accounts.get(id))
-            .map(|a| a.connection_state)
-            .unwrap_or(ConnectionState::WaitingForNetwork);
+            conversations.push(UnifiedConversationSummary {
+                id: conv_id.clone(),
+                kind: ConversationKind::Group,
+                title: room.name.clone(),
+                gateway_id: room.primary_gateway_id.clone(),
+                gateway_labels: room.gateway_labels.clone(),
+                participating_gateway_ids: room.participating_gateway_ids.clone(),
+                profile: None,
+                session_id: None,
+                room_id: Some(room.room_id.clone()),
+                authority_gateway_id: room.authority_gateway_id.clone(),
+                transport: Some(room.transport),
+                subject_mismatch_notice: room.subject_mismatch_notice.clone(),
+                is_own_fleet: room.is_own_fleet,
+                member_count: room.members.len(),
+                members: room.members.clone(),
+                working: room.working,
+                blocked: room.blocked || wait_count > 0,
+                live_status_label: if room.working {
+                    Some("WORKING".to_string())
+                } else if wait_count > 0 {
+                    Some("WAITING".to_string())
+                } else {
+                    None
+                },
+                last_message_preview: preview,
+                last_message_date: Some(last_msg.map(|m| m.timestamp).unwrap_or(room.updated_at)),
+                unread_count: 0,
+                waiting_count: wait_count,
+                is_pinned: pref.is_some_and(|p| p.is_pinned),
+                is_archived: pref.is_some_and(|p| p.is_archived),
+                draft_text: self.drafts_text.get(&conv_id).cloned(),
+                latest_seq: room.latest_seq,
+            });
+        }
 
-        let health = DualPlaneHealth {
-            telegram_connected: telegram_state == ConnectionState::Ready,
-            telegram_state,
-            telegram_last_error: self.telegram_last_error.clone(),
-            hermes_connected_agents: self.agent_plane.connected_count(),
-            hermes_total_agents: self.agent_plane.total_count(),
-            hermes_last_error: self.agent_plane.last_error().map(str::to_string),
-            kill_switch_enabled: self.network_policy.kill_switch_enabled,
-            proxy_active: self.network_policy.active_proxy().is_some(),
-        };
-
-        let mut chats: Vec<ChatSummary> = self.chats.values().map(summarize_chat).collect();
-        chats.sort_by(|a, b| {
+        conversations.sort_by(|a, b| {
             b.is_pinned
                 .cmp(&a.is_pinned)
                 .then_with(|| b.last_message_date.cmp(&a.last_message_date))
                 .then_with(|| a.id.cmp(&b.id))
         });
 
+        let gateways: Vec<GatewayView> = fleet
+            .list()
+            .iter()
+            .map(|ep| {
+                build_gateway_view(
+                    ep,
+                    self.gateways.get(&ep.id),
+                    &conversations,
+                    &self.waiting_items,
+                )
+            })
+            .collect();
+
+        let (open_messages, open_has_more, open_thinking, open_text, open_tools, open_subagents) =
+            match self.open_conversation_id.as_deref() {
+                Some(cid) if cid.starts_with("room:") => (
+                    self.room_messages.get(cid).cloned().unwrap_or_default(),
+                    false,
+                    String::new(),
+                    String::new(),
+                    Vec::new(),
+                    Vec::new(),
+                ),
+                Some(cid) => {
+                    if let Some(chat) = self.direct_chats.get(cid) {
+                        let subagents = self
+                            .gateways
+                            .get(&chat.gateway_id)
+                            .map(|g| g.subagents.clone())
+                            .unwrap_or_default();
+                        (
+                            chat.messages.clone(),
+                            chat.has_more,
+                            chat.streaming_thinking.clone(),
+                            chat.streaming_text.clone(),
+                            chat.tool_events.clone(),
+                            subagents,
+                        )
+                    } else {
+                        (
+                            Vec::new(),
+                            false,
+                            String::new(),
+                            String::new(),
+                            Vec::new(),
+                            Vec::new(),
+                        )
+                    }
+                }
+                None => (
+                    Vec::new(),
+                    false,
+                    String::new(),
+                    String::new(),
+                    Vec::new(),
+                    Vec::new(),
+                ),
+            };
+
+        let last_error = gateways.iter().find_map(|g| g.last_error.clone());
+        let health = FleetHealth {
+            connected_gateways: gateways.iter().filter(|g| g.connected).count(),
+            total_gateways: gateways.len(),
+            active_groups: self.rooms.len(),
+            pending_waiting: self.waiting_items.len(),
+            last_error,
+        };
+
         AppStateSnapshot {
             locked: self.locked,
-            active_account_id: self.active_account_id.clone(),
-            accounts,
-            selected_chat_list: self.selected_chat_list,
-            folders: self.folders.clone(),
-            chats,
-            open_chat_id: self.open_chat_id,
-            open_chat_messages: self.open_chat_messages.clone(),
-            open_chat_has_more: self.open_chat_has_more,
-            open_chat_oldest_message_id: self.open_chat_oldest_message_id,
-            secret_chats: self.secret_chats.values().cloned().collect(),
-            secret_fingerprints: self.secret_fingerprints.clone(),
-            topics: self.topics.all_topics(),
-            degraded_bot_chats: self.topics.degraded_chats(),
-            sponsored_messages: self.sponsored_messages.clone(),
-            draft_streams: self.drafts.all_views(),
-            media_files: self.media_files.clone(),
-            agents: self.agent_plane.views(),
+            gateways,
+            conversations,
+            open_conversation_id: self.open_conversation_id.clone(),
+            open_messages,
+            open_has_more,
+            open_streaming_thinking: open_thinking,
+            open_streaming_text: open_text,
+            open_tool_events: open_tools,
+            open_subagents,
+            waiting_items: self.waiting_items.clone(),
+            group_creation: self.group_creation.clone(),
             health,
             salvaged_from_corruption: self.salvaged_from_corruption,
         }
+    }
+}
+
+fn build_gateway_view(
+    ep: &AgentEndpoint,
+    rt: Option<&GatewayRuntimeState>,
+    conversations: &[UnifiedConversationSummary],
+    waiting: &[WaitingItemView],
+) -> GatewayView {
+    let direct_chat_count = conversations
+        .iter()
+        .filter(|c| c.kind == ConversationKind::Direct && c.gateway_id == ep.id)
+        .count();
+    let group_count = conversations
+        .iter()
+        .filter(|c| {
+            c.kind == ConversationKind::Group
+                && c.participating_gateway_ids.iter().any(|id| id == &ep.id)
+        })
+        .count();
+    let waiting_count = waiting.iter().filter(|w| w.gateway_id == ep.id).count();
+
+    GatewayView {
+        gateway_id: ep.id.clone(),
+        display_name: ep.display_name.clone(),
+        base_http_url: ep.base_http_url.clone(),
+        auth_mode: ep.auth_mode,
+        username: ep.username.clone(),
+        role_tag: ep.role_tag.clone(),
+        accent_color: ep.accent_color.clone(),
+        cf_access_client_id: ep.cf_access_client_id.clone(),
+        enabled: ep.enabled,
+        connected: rt.is_some_and(|g| g.connected),
+        connecting: rt.is_some_and(|g| g.connecting),
+        server_version: rt.and_then(|g| g.server_version.clone()),
+        authenticated_user: rt.and_then(|g| g.authenticated_user.clone()),
+        authority_gateway_id: rt.and_then(|g| g.authority_gateway_id.clone()),
+        conduit_plugin_available: rt.is_some_and(|g| g.conduit_plugin_available),
+        rooms_supported: rt.is_some_and(|g| g.rooms_supported),
+        rooms_setup_ready: rt.is_some_and(|g| g.rooms_setup_ready),
+        identity_words: rt.map(|g| g.identity_words.clone()).unwrap_or_default(),
+        profiles: rt.map(|g| g.profiles.clone()).unwrap_or_default(),
+        seatable_profiles: rt.map(|g| g.seatable_profiles.clone()).unwrap_or_default(),
+        links: rt.map(|g| g.links.clone()).unwrap_or_default(),
+        direct_chat_count,
+        group_count,
+        waiting_count,
+        last_error: rt.and_then(|g| g.last_error.clone()),
     }
 }

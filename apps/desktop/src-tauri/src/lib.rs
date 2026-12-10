@@ -12,7 +12,7 @@ use tracing::{error, info, warn};
 
 use crate::config::ShellConfig;
 use crate::ipc::{
-    homies_dispatch, homies_focus_main_window, homies_open_chat_window, homies_read_secret_media,
+    homies_dispatch, homies_focus_main_window, homies_open_chat_window,
     homies_set_window_always_on_top, homies_snapshot, spawn_event_forwarder, ShellState,
 };
 use crate::runtime::EngineRuntime;
@@ -24,7 +24,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             homies_snapshot,
             homies_dispatch,
-            homies_read_secret_media,
             homies_open_chat_window,
             homies_set_window_always_on_top,
             homies_focus_main_window
@@ -55,8 +54,12 @@ pub fn run() {
             } else {
                 warn!("main webview window not found during shell setup");
             }
-            let _forwarder = spawn_event_forwarder(app.handle().clone(), Arc::clone(&setup_runtime));
-            info!(mode = setup_runtime.mode_label(), "Homies desktop shell initialized");
+            let _forwarder =
+                spawn_event_forwarder(app.handle().clone(), Arc::clone(&setup_runtime));
+            info!(
+                mode = setup_runtime.mode_label(),
+                "Homies desktop shell initialized"
+            );
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -73,13 +76,8 @@ pub fn run() {
             if let Some(state) = app_handle.try_state::<ShellState>() {
                 let rt = state.runtime();
                 tauri::async_runtime::block_on(async move {
-                    match rt.lock_and_purge_on_exit().await {
-                        Ok(purged) => {
-                            info!(purged, "locked Homies engine and purged encrypted media vault on exit");
-                        }
-                        Err(err) => {
-                            warn!(error = %err, "failed to purge media vault during application exit");
-                        }
+                    if let Err(err) = rt.lock_on_exit().await {
+                        warn!(error = %err, "failed to lock Homies engine during exit");
                     }
                 });
             }

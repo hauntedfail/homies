@@ -1,62 +1,49 @@
 # Homies
 
-Homies is a lightweight, privacy-first, cross-platform unofficial desktop client for Telegram and an integrated dual-plane console for Hermes Agent fleets.
+Homies (`feat/conduit-wrapper`) is a lightweight, privacy-first multi-gateway desktop wrapper for Hermes Agent & Hermes Conduit, preserving Homies' macOS Telegram-like split-view aesthetic and detached floating windows while unifying 1:1 sessions and agent-to-agent Multiplayer group chats on a single screen.
 
-> **Unofficial Client Disclosure (Telegram API Terms of Service 2.2):**
-> Homies uses the Telegram API via TDLib (`tdjson`) and is an independent, unofficial client not affiliated with or endorsed by Telegram Messenger LLP.
+> **Branch note:** Telegram (`tdjson` TDLib) client development remains preserved on `main`. This branch (`feat/conduit-wrapper`) replaces the active desktop backend and UI workflow with a dedicated multi-gateway Hermes Conduit client.
 
-## Philosophy
+## Core Capabilities
 
-- **Chat-native, zero bloat:** Complete coverage of Telegram chat capabilities—DMs, E2EE Secret Chats, Groups, Supergroups, Forum Topics, Bot Threaded Mode, Channels (including official Sponsored Messages per ToS 3.3), Saved Messages, Folders, Media, Polls, Reactions, Inline Keyboards, Live Drafts, Rich Messages, and Search—without VoIP/calls, contact managers, stories, or gifts.
-- **Swift-macOS aesthetic across platforms:** Floating translucent surfaces backed by native OS materials (`LiquidGlass` / `NSVisualEffectView` on macOS, `Mica` on Windows 11), keyboard-first navigation (`Cmd/Ctrl+K`, `Ctrl+F`, `/` command bar), and crisp Japanese/CJK IME support.
-- **Dual-Plane Agent View:**
-  - **Plane A (Telegram / TDLib 1.8.71):** Smooth in-place rendering of bot live drafts (`updatePendingTextMessage`) and `RichMessage` (`<tg-thinking>`), Bot Threaded Mode sidebars, and inline callback buttons.
-  - **Plane B (Hermes Direct / `hermes-gateway-v1`):** Optional direct WebSocket JSON-RPC 2.0 connection to Hermes agents with live `message.delta`, `thinking.delta`, `tool.*` streams, interactive `approval` / `clarify` / `sudo` / `secret` prompts, and subagent inspection—zero local VM required.
-- **Security & privacy by default:**
-  - SQLCipher-encrypted TDLib database keyed via OS Keychain / Windows Credential Manager (with optional Argon2id user passcode).
-  - Mitigation for TDLib's plaintext media disk storage: auto-download disabled by default, `ignore_inline_thumbnails=true`, and encrypted short-lived media cache with secure overwrite on close (especially for Secret Chat media).
-  - Zero telemetry: pre-auth SOCKS5/HTTP/MTProxy configuration, network kill-switch, network statistics & top chats disabled, `saveApplicationLogEvent` never called, 100% bundled local assets, strict CSP.
+- **All Gateways on One Display:** Connects simultaneously to multiple Hermes gateways (`http`/`https`, local or Cloudflare Access tunnelled) with zero account switching. Filter the unified list by view (`All`, `Chats`, `Groups`, `Needs`) or by gateway on the left rail.
+- **Enhanced Multiplayer Group UX (Host + Bridge Deduplication):**
+  - Automatically merges host rooms (`groups.list`) and member bridge copies (`/api/plugins/conduit_push/rooms/copies`) by `(authority_gateway_id, room_id)` so a group never disappears or duplicates across accounts.
+  - Detects host ownership subject mismatches (`gateway.hosted.owner.v1:<room_id>`) and transparently switches to live Member Copy bridge sync (`BRIDGE COPY` + `SUBJECT BRIDGE` notice) instead of dropping the room.
+  - One-click cross-gateway group creation orchestrator handles `/rooms/setup`, peer gateway linking, Own Fleet auto-join, and host room promotion automatically.
+- **Telegram-Style Controls & Zero Bloat:** Edge-to-edge split view (`72px` rail, `304px` sidebar, `1fr` timeline, collapsible inspector), `@mention` autocomplete (`@all` + member handles), inline approval/clarify/invite waiting cards, per-member rule controls, `Cmd/Ctrl+K` command palette, `Cmd/Ctrl+F` in-chat search, IME-safe composer, and detached floating windows.
+- **Offline-First & Encrypted Local Index:** Argon2id passcode sealing, OS keychain integration, ChaCha20-Poly1305 encrypted SQLite state (`HMX1`), bundled self-hosted `@fontsource-variable/inter` and `@fontsource/ibm-plex-sans-jp` fonts, strict CSP, and zero remote web assets.
 
-## Architecture
+## Workspace Architecture
 
-- `crates/homies-tdlib` — Direct `tdjson` 1.8.71 C FFI (`libloading`), single receive thread, monotonic sequence correlation, typed Rust subset of `td_api.tl`, and mockable `TdTransport` trait.
-- `crates/homies-security` — OS keystore wrapper, Argon2id KDF, ChaCha20-Poly1305 encrypted cache/media vault with secure wipe, and zero-telemetry network guard.
-- `crates/homies-hermes` — Direct `hermes-gateway-v1` NDJSON JSON-RPC 2.0 WebSocket client with HTTP socket-ticket auth flow and multi-agent fleet registry.
-- `crates/homies-core` — UI-agnostic domain engine, reducer, SQLite encrypted local index, and UniFFI-ready boundary (enabling a future native macOS SwiftUI shell without modifying protocol code).
-- `apps/desktop/src-tauri` — Hardened Tauri `2.13.0` shell (`window-vibrancy` `0.8.1`, strict CSP, narrow `$APPLOCALDATA/media-cache/**` `assetProtocol` scope, custom icons, thin IPC bridge).
-- `apps/desktop/ui` — React 19 + TypeScript + Vite edge-to-edge frontend with the `DESIGN.md` design tokens (Telegram Blue, light theme first with a dark toggle) and custom SVG brand mark.
+- `crates/homies-security` — OS keystore wrapper, Argon2id KDF, ChaCha20-Poly1305 encrypted vault with secure wipe, and zero-telemetry network policy.
+- `crates/homies-hermes` — Direct `hermes-gateway-v1` WS JSON-RPC 2.0 client, HTTP cookie-jar Basic/Token/CF-Access auth (`/auth/password-login` + `/api/auth/ws-ticket`), `groups.*` RPCs, `/api/plugins/conduit_push/*` endpoints, and `conduit://connect` URI parser.
+- `crates/homies-core` — UI-agnostic multi-gateway domain engine, SQLite `HMX1` store, room deduplicator/subject bridge, inline waiting aggregator, and 1-click group orchestrator.
+- `crates/homies-tdlib` — Legacy TDLib 1.8.71 C FFI crate retained for `main` branch compatibility.
+- `apps/desktop/src-tauri` — Thin Tauri v2.13 shell (`window-vibrancy`, strict CSP, floating `chat-*` windows, thin IPC bridge).
+- `apps/desktop/ui` — React 19 + TypeScript + Vite desktop shell with `DESIGN.md` tokens (Telegram Blue `#3390EC`, light default + dark graphite theme).
 
-## Documentation & Plans
+## Documentation
 
 - Technical specification & requirements: [docs/requirements.md](docs/requirements.md)
-- Design system & visual invariants: [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)
-- Active execution plan: [plans/homies-v1/plan.md](plans/homies-v1/plan.md)
-- Agent orientation: [AGENTS.md](AGENTS.md)
+- Design tokens & UI architecture: [DESIGN.md](DESIGN.md) and [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md)
+- Agent engineering guide: [AGENTS.md](AGENTS.md)
 
 ## Development & Verification
 
-### Credentials & Login
-
-Homies requires your own Telegram API credentials (`TELEGRAM_API_ID` and `TELEGRAM_API_HASH`) obtained from `https://my.telegram.org`. Copy `.env.example` to `.env` (never commit `.env`) or inject them at build time. Third-party clients cannot trigger SMS account registration under modern mobile attestation; Homies supports QR code login and phone code + 2FA login for existing accounts.
-
-### Running Tests & Local Builds
-
 ```bash
-# Rust workspace lint and offline test suite (security, tdlib, hermes, core, desktop shell)
+# Format check, clippy lints, and offline Rust tests across all crates
+cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
-# Frontend typecheck, Vitest suite, and self-contained Vite production build
+# Frontend typecheck, Vitest suites, and self-contained Vite bundle
 pnpm --dir apps/desktop/ui install --frozen-lockfile
 pnpm --dir apps/desktop/ui run verify:ui
 
-# Build pinned TDLib 1.8.71 (LTO enabled) for live Telegram transport
-bash scripts/build-tdlib.sh --out-dir build/tdlib        # macOS / Linux
-pwsh -File scripts/build-tdlib.ps1 -OutDir build/tdlib   # Windows x64 (requires vcpkg)
+# Verify zero external URLs/CDNs in compiled HTML bundle
+bash scripts/audit-bundle.sh --html apps/desktop/ui/dist/index.html
+
+# Run repository invariant checks
+birkin check --run-verify
 ```
-
-## Releases & Unsigned Trust Model (v1)
-
-Tag pushes (`v*`) trigger `.github/workflows/release.yml`, which builds pinned TDLib `1.8.71` (`d18edaa2992e9caf2968d44b5fb8bec52ebd1e66`) with LTO, audits Mach-O/PE library dependencies via `scripts/audit-bundle.sh`, packages space-free Windows (`.msi`, portable `.zip`) and macOS (`.dmg`, `.app.tar.gz`) assets with LF `SHA256SUMS.txt`, and creates a draft GitHub Release.
-
-v1 builds are distributed **unsigned** (no paid Apple Developer ID or Windows Authenticode certificate). Always verify downloaded assets against `SHA256SUMS.txt` before bypassing macOS Gatekeeper (`xattr -dr com.apple.quarantine /Applications/Homies.app`) or Windows SmartScreen.

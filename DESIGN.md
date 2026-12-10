@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: Homies Native Desktop
-description: Edge-to-edge macOS-native Telegram client and dual-plane Hermes agent console with Telegram Blue accents and switchable light and dark themes.
+description: Edge-to-edge macOS-native multi-gateway Hermes Conduit desktop wrapper with Telegram Blue accents and switchable light and dark themes.
 colors:
   primary: "#3390EC"
   primary-solid: "#2374CC"

@@ -5,9 +5,7 @@ export interface CoreBridge {
   getSnapshot(): Promise<AppStateSnapshot>;
   dispatch(command: CoreCommand): Promise<void>;
   subscribe(listener: (event: CoreEvent) => void): () => void;
-  resolveMediaUrl?(localPath: string): Promise<string>;
-  readSecretMedia?(chatId: number, mediaId: string, mimeType: string): Promise<string>;
-  openChatWindow?(chatId: number, title: string): Promise<string>;
+  openChatWindow?(conversationId: string, title: string): Promise<string>;
   setWindowAlwaysOnTop?(alwaysOnTop: boolean): Promise<void>;
   focusMainWindow?(): Promise<void>;
 }
@@ -33,30 +31,9 @@ class TauriCoreBridge implements CoreBridge {
     await invoke<void>("homies_dispatch", { command });
   }
 
-  async resolveMediaUrl(localPath: string): Promise<string> {
-    if (localPath.startsWith("data:") || localPath.startsWith("blob:")) {
-      return localPath;
-    }
-    const { convertFileSrc } = await import("@tauri-apps/api/core");
-    return convertFileSrc(localPath);
-  }
-
-  async readSecretMedia(chatId: number, mediaId: string, mimeType: string): Promise<string> {
+  async openChatWindow(conversationId: string, title: string): Promise<string> {
     const { invoke } = await import("@tauri-apps/api/core");
-    const raw = await invoke<ArrayBuffer | Uint8Array | number[]>("homies_read_secret_media", {
-      chatId,
-      mediaId,
-    });
-    const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
-    const blob = new Blob([copy.buffer], { type: mimeType || "application/octet-stream" });
-    return URL.createObjectURL(blob);
-  }
-
-  async openChatWindow(chatId: number, title: string): Promise<string> {
-    const { invoke } = await import("@tauri-apps/api/core");
-    return invoke<string>("homies_open_chat_window", { chatId, title });
+    return invoke<string>("homies_open_chat_window", { conversationId, title });
   }
 
   async setWindowAlwaysOnTop(alwaysOnTop: boolean): Promise<void> {

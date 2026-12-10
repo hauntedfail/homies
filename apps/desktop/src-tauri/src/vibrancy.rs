@@ -12,9 +12,10 @@ use tracing::debug;
 pub fn apply_window_vibrancy<R: Runtime>(window: &WebviewWindow<R>) {
     #[cfg(target_os = "macos")]
     {
-        let glass_options =
-            window_vibrancy::LiquidGlassOptions::new(window_vibrancy::NSGlassEffectViewStyle::Regular)
-                .radius(16.0);
+        let glass_options = window_vibrancy::LiquidGlassOptions::new(
+            window_vibrancy::NSGlassEffectViewStyle::Regular,
+        )
+        .radius(16.0);
         if let Err(glass_err) = window_vibrancy::apply_liquid_glass(window, glass_options) {
             debug!(
                 error = %glass_err,

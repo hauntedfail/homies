@@ -98,8 +98,9 @@ impl RpcRequest {
 
     /// Serialize this request as a single NDJSON line terminated by `\n`.
     pub fn to_ndjson_line(&self) -> Result<String> {
-        let mut raw = serde_json::to_string(self)
-            .map_err(|err| HermesError::Protocol(format!("failed to serialize RPC request: {err}")))?;
+        let mut raw = serde_json::to_string(self).map_err(|err| {
+            HermesError::Protocol(format!("failed to serialize RPC request: {err}"))
+        })?;
         raw.push('\n');
         Ok(raw)
     }
@@ -157,8 +158,9 @@ impl RpcResponse {
 
     /// Serialize this response as a single NDJSON line terminated by `\n`.
     pub fn to_ndjson_line(&self) -> Result<String> {
-        let mut raw = serde_json::to_string(self)
-            .map_err(|err| HermesError::Protocol(format!("failed to serialize RPC response: {err}")))?;
+        let mut raw = serde_json::to_string(self).map_err(|err| {
+            HermesError::Protocol(format!("failed to serialize RPC response: {err}"))
+        })?;
         raw.push('\n');
         Ok(raw)
     }
@@ -209,9 +211,9 @@ pub fn parse_ndjson_line(line: &str) -> Result<IncomingFrame> {
     }
     let value: Value = serde_json::from_str(trimmed)
         .map_err(|err| HermesError::Protocol(format!("invalid JSON-RPC frame: {err}")))?;
-    let obj = value.as_object().ok_or_else(|| {
-        HermesError::Protocol("JSON-RPC frame must be a JSON object".to_string())
-    })?;
+    let obj = value
+        .as_object()
+        .ok_or_else(|| HermesError::Protocol("JSON-RPC frame must be a JSON object".to_string()))?;
     match obj.get("jsonrpc").and_then(Value::as_str) {
         Some(JSONRPC_VERSION) => {}
         Some(other) => {
@@ -240,9 +242,8 @@ pub fn parse_ndjson_line(line: &str) -> Result<IncomingFrame> {
         })?;
         Ok(IncomingFrame::Notification(notif))
     } else if has_id && (obj.contains_key("result") || obj.contains_key("error")) {
-        let resp: RpcResponse = serde_json::from_value(value).map_err(|err| {
-            HermesError::Protocol(format!("malformed JSON-RPC response: {err}"))
-        })?;
+        let resp: RpcResponse = serde_json::from_value(value)
+            .map_err(|err| HermesError::Protocol(format!("malformed JSON-RPC response: {err}")))?;
         Ok(IncomingFrame::Response(resp))
     } else {
         Err(HermesError::Protocol(

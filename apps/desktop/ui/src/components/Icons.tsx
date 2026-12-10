@@ -254,3 +254,58 @@ export function IconMoon({ size = 15, className }: IconProps) {
     </svg>
   );
 }
+
+export function IconUsers({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <circle cx="7.5" cy="7.5" r="2.6" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M3.2 15.8a4.5 4.5 0 0 1 8.6 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <circle cx="13.5" cy="8.2" r="2.1" stroke="currentColor" strokeWidth="1.45" />
+      <path d="M13.2 12.2a3.6 3.6 0 0 1 3.6 3.6" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconPlus({ size = 15, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconServer({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3.5" y="4" width="13" height="5" rx="1.4" stroke="currentColor" strokeWidth="1.5" />
+      <rect x="3.5" y="11" width="13" height="5" rx="1.4" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M6.5 6.5h2M6.5 13.5h2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconPanelRight({ size = 15, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <rect x="3" y="4" width="14" height="12" rx="2" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M12.5 4v12" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+export function IconStop({ size = 14, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden="true">
+      <rect x="5" y="5" width="10" height="10" rx="2" />
+    </svg>
+  );
+}
+
+export function IconBell({ size = 16, className }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" className={className} aria-hidden="true">
+      <path d="M5.5 8.8a4.5 4.5 0 0 1 9 0c0 3.2 1.4 4.5 1.9 5H3.6c.5-.5 1.9-1.8 1.9-5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M8.2 16a2 2 0 0 0 3.6 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}

@@ -16,7 +16,8 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
@@ -139,6 +140,39 @@ impl fmt::Debug for FileKeyStore {
     }
 }
 
+/// Serialises in-process file-keystore writes, so one writer cannot replace a destination that a
+/// sibling reader in the same process still holds open (the Windows sharing-violation case).
+fn write_guard() -> MutexGuard<'static, ()> {
+    static WRITE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    WRITE_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Replaces `path` with `tmp`, retrying a rejected replace with a short backoff.
+fn persist_with_retry(mut tmp: NamedTempFile, path: PathBuf) -> Result<(), SecurityError> {
+    const ATTEMPTS: u32 = 6;
+    let mut attempt = 0;
+    loop {
+        match tmp.persist(&path) {
+            Ok(_) => return Ok(()),
+            Err(err) => {
+                let retryable = matches!(
+                    err.error.kind(),
+                    io::ErrorKind::PermissionDenied | io::ErrorKind::AlreadyExists
+                );
+                if !retryable || attempt + 1 >= ATTEMPTS {
+                    return Err(SecurityError::Io(err.error));
+                }
+                attempt += 1;
+                std::thread::sleep(Duration::from_millis(5 * u64::from(attempt)));
+                tmp = err.file;
+            }
+        }
+    }
+}
+
 impl KeyStore for FileKeyStore {
     fn get_secret(&self, account: &str) -> Result<Option<Zeroizing<String>>, SecurityError> {
         let path = self.entry_path(account)?;
@@ -173,9 +207,11 @@ impl KeyStore for FileKeyStore {
             }
         })?;
         tmp.as_file().sync_all()?;
-        tmp.persist(path)
-            .map_err(|err| SecurityError::Io(err.error))?;
-        Ok(())
+        // Windows refuses to replace a destination that another handle still has open (a reader in
+        // this process, an antivirus scanner, or an indexer), so writes are serialised inside the
+        // process and a rejected replace is retried briefly instead of surfacing as PermissionDenied.
+        let _guard = write_guard();
+        persist_with_retry(tmp, path)
     }
 
     fn delete_secret(&self, account: &str) -> Result<(), SecurityError> {

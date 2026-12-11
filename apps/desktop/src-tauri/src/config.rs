@@ -5,6 +5,7 @@ use std::io;
 use std::path::PathBuf;
 
 use directories::ProjectDirs;
+use homies_security::{KeyStoreBackend, FILE_KEYSTORE_DIR_NAME};
 use thiserror::Error;
 
 pub const APP_QUALIFIER: &str = "fail";
@@ -45,6 +46,20 @@ impl ShellConfig {
 
     pub fn with_base_dir(base_dir: impl Into<PathBuf>) -> Self {
         Self::load_for_data_dir(base_dir)
+    }
+
+    /// Returns the encrypted SQLite index path for the selected keystore backend.
+    ///
+    /// The file backend uses its own index under `<data_dir>/keystore/index.sqlite3` so it never
+    /// attempts to decrypt an OS-keyed `<data_dir>/index.sqlite3`.
+    pub fn index_db_path_for_backend(&self, backend: KeyStoreBackend) -> PathBuf {
+        match backend {
+            KeyStoreBackend::Os => self.index_db_path.clone(),
+            KeyStoreBackend::File => {
+                let dir = self.data_dir.join(FILE_KEYSTORE_DIR_NAME);
+                dir.join("index.sqlite3")
+            }
+        }
     }
 
     pub fn ensure_directories(&self) -> Result<(), ConfigError> {

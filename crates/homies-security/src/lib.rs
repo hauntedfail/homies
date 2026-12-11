@@ -1,12 +1,17 @@
 //! Security primitives for Homies: OS keystore, Argon2id KDF, encrypted media vault, and proxy policy.
 
 pub mod error;
+pub mod file_keystore;
 pub mod kdf;
 pub mod keys;
 pub mod network;
 pub mod vault;
 
 pub use error::{SecurityError, SecurityResult};
+pub use file_keystore::{
+    resolve_keystore_backend, FileKeyStore, KeyStoreBackend, FILE_KEYSTORE_DIR_NAME,
+    KEYSTORE_BACKEND_ENV,
+};
 pub use kdf::{
     unwrap_master_key, wrap_master_key, Argon2Params, DerivedWrap, PasscodeKdf,
     DERIVED_WRAP_VERSION, KEYWRAP_AAD, MIN_PASSCODE_LEN, SALT_LEN, WRAP_NONCE_LEN,

@@ -8,6 +8,9 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
+    fs: {
+      allow: [".", "../../../assets/brand"],
+    },
   },
   build: {
     target: "es2022",

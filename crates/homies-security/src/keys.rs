@@ -1,4 +1,7 @@
-//! Secret key wrappers, keystore trait, OS keystore adapter, and in-memory test keystore.
+//! Secret key wrappers, keystore trait, OS/file keystore adapters, and in-memory test keystore.
+//!
+//! Persistent keystore backend selection (including the `HOMIES_KEYSTORE=os|file` override and
+//! macOS debug default) lives in [`crate::file_keystore`].
 
 use std::collections::HashMap;
 use std::fmt;
@@ -164,7 +167,7 @@ pub trait KeyStore: Send + Sync {
     fn delete_secret(&self, account: &str) -> Result<(), SecurityError>;
 }
 
-fn validate_account_label(account: &str) -> Result<&str, SecurityError> {
+pub(crate) fn validate_account_label(account: &str) -> Result<&str, SecurityError> {
     let trimmed = account.trim();
     if trimmed.is_empty() {
         return Err(SecurityError::KeyStore(

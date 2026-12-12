@@ -18,6 +18,7 @@ import "./styles/composer.css";
 import "./styles/panels.css";
 import "./styles/media.css";
 import "./styles/surfaces.css";
+import "./styles/failure_cards.css";
 import "./styles/calls_activity.css";
 import "./styles/identity.css";
 import "./styles/call_window.css";

@@ -2,11 +2,15 @@
 
 use std::sync::Arc;
 
-use homies_hermes::GatewayEvent;
-use serde_json::json;
+use homies_hermes::{GatewayEvent, ServerPromptRequest};
+use serde_json::Value;
 
-use crate::dto_views::ToolEventView;
+use crate::direct_waiting::{
+    matches_cancelled_request, server_request_matches_id,
+    server_request_to_waiting_item_for_gateway,
+};
 use crate::engine::HomiesEngine;
+use crate::engine_turn_reconcile::{upsert_tool_call, upsert_tool_result};
 use crate::instance_identity::{accepts_stream_from, find_direct_chat_mut, same_backend};
 use crate::state::{AppState, DirectChatRecord};
 use crate::turn_complete::{
@@ -20,6 +24,8 @@ use crate::turn_complete::{
 pub(crate) struct EventEffects {
     /// The snapshot changed and must be emitted again.
     pub changed: bool,
+    /// Open or unsubscribed sessions must resume, replay events, and check receipts.
+    pub reconcile_gateway: bool,
     /// The gateway's sessions must be synced: the authority on which chats still run.
     pub sync_gateway: bool,
     /// The open direct chat's history must be refreshed.
@@ -48,36 +54,30 @@ fn stream_chat_mut<'a>(
     st.direct_chats.get_mut(&accepted)
 }
 
-/// The chat a `run.status` belongs to. The event names only its run: the chat following that
-/// run, else the only running chat on this gateway that follows no run. `None` for a run a
-/// chat already sealed, so a repeated status never ends a later turn.
+/// The chat a `run.status` belongs to: strictly the listening chat following `run_id`.
+/// Never guesses an unrelated open chat, and returns `None` for a run already sealed.
 fn run_chat_mut<'a>(
     st: &'a mut AppState,
     gateway_id: &str,
     run_id: &str,
 ) -> Option<&'a mut DirectChatRecord> {
-    let named = Some(run_id).filter(|run| !run.is_empty());
-    let mut followers = Vec::new();
-    let mut unnamed = Vec::new();
+    let named = run_id.trim();
+    if named.is_empty() {
+        return None;
+    }
+    let mut target: Option<String> = None;
     for chat in st.direct_chats.values() {
         if !listens_on(st, chat, gateway_id) {
             continue;
         }
-        if named.is_some() && chat.last_completed_run.as_deref() == named {
+        if chat.last_completed_run.as_deref() == Some(named) {
             return None;
         }
-        if named.is_some() && chat.run_id.as_deref() == named {
-            followers.push(chat.conversation_id.clone());
-        } else if chat.running && chat.run_id.is_none() {
-            unnamed.push(chat.conversation_id.clone());
+        if chat.run_id.as_deref() == Some(named) {
+            target = Some(chat.conversation_id.clone());
         }
     }
-    let target = match (followers.pop(), unnamed.as_slice()) {
-        (Some(follower), _) => follower,
-        (None, [only]) => only.clone(),
-        _ => return None,
-    };
-    st.direct_chats.get_mut(&target)
+    target.and_then(|id| st.direct_chats.get_mut(&id))
 }
 
 /// Apply one gateway event to the state and report what the engine must do next.
@@ -150,23 +150,7 @@ pub(crate) fn apply_gateway_event(
         } => {
             if let Some(chat) = stream_chat_mut(st, gateway_id, &sid) {
                 if admit_live_event(chat, run_id.as_deref()) {
-                    if let Some(ex) = chat
-                        .tool_events
-                        .iter_mut()
-                        .find(|t| !call_id.is_empty() && t.call_id == call_id)
-                    {
-                        ex.name = name;
-                        ex.arguments = arguments;
-                    } else {
-                        chat.tool_events.push(ToolEventView {
-                            call_id,
-                            name,
-                            arguments,
-                            output: None,
-                            is_error: false,
-                            completed: false,
-                        });
-                    }
+                    upsert_tool_call(&mut chat.tool_events, &call_id, &name, arguments);
                     fx.changed = true;
                 }
             }
@@ -181,24 +165,7 @@ pub(crate) fn apply_gateway_event(
         } => {
             if let Some(chat) = stream_chat_mut(st, gateway_id, &sid) {
                 if admit_live_event(chat, run_id.as_deref()) {
-                    if let Some(ex) = chat
-                        .tool_events
-                        .iter_mut()
-                        .find(|t| !call_id.is_empty() && t.call_id == call_id)
-                    {
-                        ex.output = Some(output);
-                        ex.is_error = is_error;
-                        ex.completed = true;
-                    } else {
-                        chat.tool_events.push(ToolEventView {
-                            call_id,
-                            name,
-                            arguments: json!({}),
-                            output: Some(output),
-                            is_error,
-                            completed: true,
-                        });
-                    }
+                    upsert_tool_result(&mut chat.tool_events, &call_id, &name, output, is_error);
                     fx.changed = true;
                 }
             }
@@ -212,6 +179,9 @@ pub(crate) fn apply_gateway_event(
             receipt,
         } => {
             if let Some(chat) = stream_chat_mut(st, gateway_id, &sid) {
+                if let Some(seq) = receipt.event_seq {
+                    chat.last_event_seq = chat.last_event_seq.max(seq);
+                }
                 // Every status ends the turn; a failure also says why when it left no text.
                 let failed = error.is_some() || is_failed_status(&status);
                 apply_turn_complete(
@@ -234,10 +204,6 @@ pub(crate) fn apply_gateway_event(
             detail,
         } if is_terminal_status(&status) => {
             if let Some(chat) = run_chat_mut(st, gateway_id, &run_id) {
-                if chat.run_id.is_none() && !run_id.is_empty() {
-                    // Remember the run, so its late events and repeated status are ignored.
-                    chat.run_id = Some(run_id);
-                }
                 let error = is_failed_status(&status).then(|| failure_reason(detail));
                 if seal_open_turn(chat, error, now) {
                     fx.changed = true;
@@ -245,20 +211,42 @@ pub(crate) fn apply_gateway_event(
                 }
             }
         }
-        GatewayEvent::Ready(_) | GatewayEvent::ReplayGap { .. } => {
-            // Events of this connection may be missing, so no turn seen through it can be
-            // trusted as still open. The session sync restores `running` where it still is.
+        GatewayEvent::Ready(payload) => {
+            if let Some(gw) = st.gateways.get_mut(gateway_id) {
+                gw.replay_epoch = payload.replay_epoch;
+            }
             let listening: Vec<String> = st
                 .direct_chats
                 .values()
                 .filter(|chat| listens_on(st, chat, gateway_id))
                 .map(|chat| chat.conversation_id.clone())
                 .collect();
-            for conversation_id in listening {
-                if let Some(chat) = st.direct_chats.get_mut(&conversation_id) {
-                    fx.changed |= seal_open_turn(chat, None, now);
+            for cid in listening {
+                if let Some(chat) = st.direct_chats.get_mut(&cid) {
+                    chat.runtime_session_id = None;
+                    chat.needs_resubscribe = true;
                 }
             }
+            fx.changed = true;
+            fx.reconcile_gateway = true;
+            fx.sync_gateway = true;
+        }
+        GatewayEvent::ReplayGap { replay_epoch, .. } => {
+            if let (Some(epoch), Some(gw)) = (replay_epoch, st.gateways.get_mut(gateway_id)) {
+                gw.replay_epoch = Some(epoch);
+            }
+            let listening: Vec<String> = st
+                .direct_chats
+                .values()
+                .filter(|chat| listens_on(st, chat, gateway_id))
+                .map(|chat| chat.conversation_id.clone())
+                .collect();
+            for cid in listening {
+                if let Some(chat) = st.direct_chats.get_mut(&cid) {
+                    chat.needs_resubscribe = true;
+                }
+            }
+            fx.reconcile_gateway = true;
             fx.sync_gateway = true;
         }
         GatewayEvent::SessionTitle {
@@ -270,10 +258,14 @@ pub(crate) fn apply_gateway_event(
                 fx.changed = true;
             }
         }
-        GatewayEvent::SessionsChanged
-        | GatewayEvent::ServerRequest(_)
-        | GatewayEvent::RequestCancelled { .. } => {
+        GatewayEvent::SessionsChanged => {
             fx.sync_gateway = true;
+        }
+        GatewayEvent::ServerRequest(req) => {
+            fx.changed |= ingest_server_request(st, gateway_id, req);
+        }
+        GatewayEvent::RequestCancelled { request_id, .. } => {
+            fx.changed |= cancel_server_request(st, gateway_id, &request_id);
         }
         GatewayEvent::RawNotification { method, params } if method == "session.info" => {
             let payload = params.get("payload").unwrap_or(&params);
@@ -322,11 +314,15 @@ impl HomiesEngine {
         if fx.changed {
             self.emit_state().await;
         }
+        if fx.reconcile_gateway {
+            let _ = self.reconcile_gateway_sessions(gateway_id).await;
+            self.emit_state().await;
+        }
         if fx.sync_gateway {
             let _ = self.sync_one_gateway(gateway_id).await;
             self.emit_state().await;
         }
-        if fx.refresh_open || fx.sync_gateway {
+        if fx.refresh_open || fx.sync_gateway || fx.reconcile_gateway {
             // Off the event loop: a slow history fetch must not stall this gateway's stream.
             let engine = Arc::clone(self);
             tokio::spawn(async move {
@@ -334,6 +330,45 @@ impl HomiesEngine {
             });
         }
     }
+}
+
+fn ingest_server_request(st: &mut AppState, gateway_id: &str, req: ServerPromptRequest) -> bool {
+    let sid = req
+        .metadata
+        .get("session_id")
+        .or_else(|| req.metadata.get("session_ids").and_then(|v| v.get(0)))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let exec_gen = sid
+        .as_deref()
+        .and_then(|s| find_direct_chat_mut(st, gateway_id, s))
+        .map(|chat| chat.execution_generation);
+    if let Some(gw) = st.gateways.get_mut(gateway_id) {
+        gw.live_server_requests.retain(|r| r.id != req.id);
+        gw.live_server_requests.push(req.clone());
+    }
+    let mut item =
+        server_request_to_waiting_item_for_gateway(gateway_id, gateway_id, &req, exec_gen);
+    if let Some(cid) = item.conversation_id.take() {
+        item.conversation_id = Some(st.resolve_direct_id(&cid));
+    }
+    st.waiting_items.retain(|w| w.id != item.id);
+    st.waiting_items.push(item);
+    true
+}
+
+fn cancel_server_request(st: &mut AppState, gateway_id: &str, request_id: &str) -> bool {
+    let mut removed = false;
+    if let Some(gw) = st.gateways.get_mut(gateway_id) {
+        let before = gw.live_server_requests.len();
+        gw.live_server_requests
+            .retain(|r| !server_request_matches_id(r, request_id));
+        removed |= gw.live_server_requests.len() != before;
+    }
+    let before = st.waiting_items.len();
+    st.waiting_items
+        .retain(|w| !matches_cancelled_request(w, gateway_id, request_id));
+    removed | (st.waiting_items.len() != before)
 }
 
 #[cfg(test)]

@@ -113,6 +113,9 @@ pub enum CoreCommand {
         model: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reasoning_effort: Option<String>,
+        /// Client-supplied idempotency key (`request_id`) for `session.create`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        intent_id: Option<String>,
     },
     SendMessage {
         conversation_id: String,
@@ -125,6 +128,19 @@ pub enum CoreCommand {
         reasoning_effort: Option<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<AttachmentInput>,
+        /// Client-supplied idempotency key (`submission_id` or `u-{intent_id}`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        intent_id: Option<String>,
+    },
+    /// Retry an open outbound intent (`DirectSend`, `GroupSend`, or `SessionCreate`).
+    RetrySubmission {
+        conversation_id: String,
+        intent_id: String,
+    },
+    /// Cancel a queued prompt admission on a running 1:1 session.
+    CancelQueuedPrompt {
+        conversation_id: String,
+        admission_id: String,
     },
     /// Read a cached attachment back as a data URL (answered with `CoreEvent::AttachmentRead`).
     ReadAttachment {

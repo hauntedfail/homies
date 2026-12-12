@@ -345,6 +345,12 @@
   .timeline-header .working-elapsed {
     display: none;
   }
+
+  .timeline-messages-inner,
+  .thinking-bubbles-dock {
+    --chat-gutter-x: var(--rhythm-3);
+    --chat-max-width: 92%;
+  }
 }
 
 /* Pointer targets stay 32px wide so a 52px header does not crowd, but the

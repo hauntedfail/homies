@@ -2,7 +2,6 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use homies_hermes::{PromptAdmission, PromptAttachment, PromptSubmitRequest};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -11,14 +10,23 @@ use crate::dto_views::RoomTransportKind;
 use crate::engine::HomiesEngine;
 use crate::engine_config::norm_opt;
 use crate::error::{CoreError, CoreResult};
-use crate::history_parse::row_message_id;
 use crate::instance_identity::direct_conversation_key;
-use crate::message_merge::{
-    build_optimistic_message, mark_submission_failed, mark_submission_sent, next_seq,
-    upsert_message,
-};
 use crate::state::DirectChatRecord;
 use crate::store::ConversationPref;
+use crate::store_intents::{
+    OutboundIntent, OutboundIntentKind, OutboundIntentPayload, OutboundIntentStatus,
+};
+
+/// Inputs for dispatching a 1:1 or group message through [`HomiesEngine`].
+pub(crate) struct SendMessageInput<'a> {
+    pub conversation_id: &'a str,
+    pub text: &'a str,
+    pub thread_id: Option<&'a str>,
+    pub model: Option<&'a str>,
+    pub reasoning_effort: Option<&'a str>,
+    pub attachments: &'a [AttachmentInput],
+    pub intent_id: Option<&'a str>,
+}
 
 impl HomiesEngine {
     pub(crate) async fn open_conversation(&self, conversation_id: &str) -> CoreResult<()> {
@@ -50,13 +58,81 @@ impl HomiesEngine {
         title: Option<&str>,
         model: Option<&str>,
         reasoning_effort: Option<&str>,
+        intent_id: Option<&str>,
     ) -> CoreResult<()> {
+        let request_id = norm_opt(intent_id).unwrap_or_else(|| Uuid::new_v4().to_string());
+        let Some(_flight) = self.try_claim_intent(&request_id) else {
+            return Ok(());
+        };
+        if let Some(existing) = self.load_intent_record(&request_id).await? {
+            if !existing.payload.status.is_open() {
+                return Ok(());
+            }
+        }
+        let mut intent = OutboundIntent {
+            intent_id: request_id.clone(),
+            kind: OutboundIntentKind::SessionCreate,
+            conversation_id: format!("pending:create:{gateway_id}"),
+            payload: OutboundIntentPayload {
+                status: OutboundIntentStatus::Submitting,
+                gateway_id: Some(gateway_id.to_string()),
+                wire_id: request_id,
+                profile: norm_opt(profile),
+                model: norm_opt(model),
+                reasoning_effort: norm_opt(reasoning_effort),
+                text: norm_opt(title).unwrap_or_default(),
+                ..Default::default()
+            },
+            updated_at: now_secs(),
+        };
+        self.persist_intent(&intent).await?;
+        self.execute_create_direct_chat(&mut intent).await
+    }
+
+    pub(crate) async fn execute_create_direct_chat(
+        &self,
+        intent: &mut OutboundIntent,
+    ) -> CoreResult<()> {
+        let gateway_id = intent.payload.gateway_id.clone().unwrap_or_default();
+        let request_id = intent.payload.wire_id.clone();
+        let profile = intent.payload.profile.clone();
+        let title = norm_opt(Some(&intent.payload.text));
+        let model = intent.payload.model.clone();
+        let reasoning_effort = intent.payload.reasoning_effort.clone();
+
         // Create through the canonical alias so the new chat's events arrive on its I/O alias.
-        let io_gateway = self.canonical_gateway_id(gateway_id).await;
-        let ws = self.clone_ws(&io_gateway).await?;
-        let res = ws
-            .session_create(title, profile, model, reasoning_effort)
-            .await?;
+        let io_gateway = self.canonical_gateway_id(&gateway_id).await;
+        let ws = match self.clone_ws(&io_gateway).await {
+            Ok(ws) => ws,
+            Err(err) => {
+                intent.payload.status = OutboundIntentStatus::FailedPreAdmission;
+                intent.payload.failure_reason = Some(err.to_string());
+                intent.payload.failure_retryable = Some(true);
+                intent.updated_at = now_secs();
+                self.persist_intent(intent).await?;
+                return Err(err);
+            }
+        };
+        let res = match ws
+            .session_create(
+                Some(&request_id),
+                title.as_deref(),
+                profile.as_deref(),
+                model.as_deref(),
+                reasoning_effort.as_deref(),
+            )
+            .await
+        {
+            Ok(res) => res,
+            Err(err) => {
+                intent.payload.status = OutboundIntentStatus::FailedPreAdmission;
+                intent.payload.failure_reason = Some(err.to_string());
+                intent.payload.failure_retryable = Some(true);
+                intent.updated_at = now_secs();
+                self.persist_intent(intent).await?;
+                return Err(CoreError::Hermes(err));
+            }
+        };
         let runtime_sid = res
             .get("session_id")
             .and_then(Value::as_str)
@@ -70,7 +146,7 @@ impl HomiesEngine {
             .filter(|s| !s.is_empty())
             .unwrap_or(&runtime_sid)
             .to_string();
-        let chat_title = norm_opt(title).unwrap_or_else(|| format!("{gateway_id} Chat"));
+        let chat_title = title.unwrap_or_default();
         let conv_id = {
             let mut st = self.state.write().await;
             let conv_id = direct_conversation_key(&st.gateways, &io_gateway, &stored_sid);
@@ -78,163 +154,117 @@ impl HomiesEngine {
                 let mut chat =
                     DirectChatRecord::new(&conv_id, &io_gateway, &stored_sid, &chat_title);
                 chat.runtime_session_id = Some(runtime_sid);
-                chat.profile = norm_opt(profile);
-                chat.model = norm_opt(model);
-                chat.reasoning_effort = norm_opt(reasoning_effort);
+                chat.profile = profile;
+                chat.model = model;
+                chat.reasoning_effort = reasoning_effort;
                 chat.updated_at = now_secs();
                 chat
             });
             st.open_conversation_id = Some(conv_id.clone());
             conv_id
         };
+        intent.conversation_id = conv_id.clone();
+        intent.payload.status = OutboundIntentStatus::Completed;
+        intent.payload.failure_reason = None;
+        intent.payload.failure_retryable = None;
+        intent.updated_at = now_secs();
+        self.persist_intent(intent).await?;
+
         let _ = self.sync_one_gateway(&io_gateway).await;
         self.state.write().await.open_conversation_id = Some(conv_id);
         Ok(())
     }
 
-    pub(crate) async fn send_message(
-        &self,
-        conversation_id: &str,
-        text: &str,
-        thread_id: Option<&str>,
-        model: Option<&str>,
-        reasoning_effort: Option<&str>,
-        attachments: &[AttachmentInput],
-    ) -> CoreResult<()> {
-        let clean = text.trim();
-        if clean.is_empty() && attachments.is_empty() {
+    pub(crate) async fn send_message(&self, input: SendMessageInput<'_>) -> CoreResult<()> {
+        let clean = input.text.trim();
+        if clean.is_empty() && input.attachments.is_empty() {
             return Err(CoreError::InvalidCommand(
                 "message text must not be empty".to_string(),
             ));
         }
+        let intent_id = norm_opt(input.intent_id).unwrap_or_else(|| Uuid::new_v4().to_string());
+        let Some(_flight) = self.try_claim_intent(&intent_id) else {
+            return Ok(());
+        };
 
-        if conversation_id.starts_with("room:") {
-            if !attachments.is_empty() {
+        if input.conversation_id.starts_with("room:") {
+            if !input.attachments.is_empty() {
                 return Err(CoreError::InvalidCommand(
                     "attachments are not supported in group chats yet".to_string(),
                 ));
             }
             return self
-                .send_group_message(conversation_id, clean, thread_id)
+                .send_group_message(input.conversation_id, clean, input.thread_id, &intent_id)
                 .await;
         }
 
-        let requested_model = norm_opt(model);
-        let requested_effort = norm_opt(reasoning_effort);
-        let target = self.direct_target(conversation_id).await?;
-        let conv_id = target.conversation_id.as_str();
-        let profile = target.profile.as_deref();
-        let ws = self.clone_ws(&target.gateway_id).await?;
-        if !attachments.is_empty() && !ws.is_session_authority() {
-            return Err(CoreError::InvalidCommand(
-                "attachments need a gateway that is the session authority".to_string(),
-            ));
-        }
-        let target_sid = if let Some(rt) = target.runtime_session_id.clone() {
-            rt
-        } else {
-            let snap = ws.session_resume(&target.session_id, profile).await?;
-            let live = snap
-                .get("session_id")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(&target.session_id)
-                .to_string();
-            let gen_val = snap.get("execution_generation").and_then(Value::as_i64);
-            if let Some(chat) = self.state.write().await.direct_chats.get_mut(conv_id) {
-                chat.runtime_session_id = Some(live.clone());
-                chat.needs_resubscribe = false;
-                if let Some(gv) = gen_val {
-                    chat.execution_generation = gv;
+        let existing = self.load_intent_record(&intent_id).await?;
+        if let Some(ref record) = existing {
+            match record.payload.status {
+                OutboundIntentStatus::Queued
+                | OutboundIntentStatus::Admitted
+                | OutboundIntentStatus::Completed
+                | OutboundIntentStatus::Cancelled => return Ok(()),
+                OutboundIntentStatus::FailedPartial => {
+                    return Err(CoreError::InvalidCommand(
+                        "turn produced partial side effects; start a new prompt to retry".into(),
+                    ));
                 }
+                OutboundIntentStatus::Submitting
+                | OutboundIntentStatus::FailedPreAdmission
+                | OutboundIntentStatus::FailedUnprocessed => {}
             }
-            live
+        }
+
+        let target = self.direct_target(input.conversation_id).await?;
+        let conv_id = target.conversation_id.clone();
+        let submission_id = existing
+            .as_ref()
+            .map(|r| r.payload.wire_id.clone())
+            .filter(|id| !id.is_empty())
+            .unwrap_or_else(|| intent_id.clone());
+
+        let stored = match existing
+            .as_ref()
+            .filter(|r| !r.payload.attachments.is_empty())
+        {
+            Some(prev) => prev.payload.attachments.clone(),
+            None => self.store_outgoing_attachments(input.attachments).await?,
         };
 
-        // `prompt.submit` takes no model or reasoning keys; a changed choice goes through
-        // `config.set` on the session before the turn is submitted.
-        if let Some(m) = requested_model
-            .as_deref()
-            .filter(|m| Some(*m) != target.model.as_deref())
-        {
-            let _ = ws.config_set(Some(&target_sid), "model", m, profile).await;
-        }
-        if let Some(r) = requested_effort
-            .as_deref()
-            .filter(|r| Some(*r) != target.reasoning_effort.as_deref())
-        {
-            let _ = ws
-                .config_set(Some(&target_sid), "reasoning", r, profile)
-                .await;
-        }
-
-        let stored = self.store_outgoing_attachments(attachments).await?;
-        let prompt_files: Vec<PromptAttachment> = stored
-            .iter()
-            .map(|file| PromptAttachment {
-                path: file.path.clone(),
-                mime: file.mime.clone(),
-            })
-            .collect();
-        let submission_id = Uuid::new_v4().to_string();
-        {
-            let mut st = self.state.write().await;
-            if let Some(chat) = st.direct_chats.get_mut(conv_id) {
-                let ts = now_secs();
-                if let Some(m) = requested_model {
-                    chat.model = Some(m);
-                }
-                if let Some(r) = requested_effort {
-                    chat.reasoning_effort = Some(r);
-                }
-                chat.running = true;
-                chat.last_preview = Some(if clean.is_empty() {
-                    "Attachment".to_string()
-                } else {
-                    clean.to_string()
-                });
-                chat.updated_at = ts;
-                let seq = next_seq(&chat.messages);
-                let optimistic =
-                    build_optimistic_message(conv_id, clean, &submission_id, seq, ts, stored);
-                upsert_message(&mut chat.messages, optimistic);
-            }
-        }
-        self.set_conversation_draft(conv_id, "").await?;
+        let mut intent = OutboundIntent {
+            intent_id,
+            kind: OutboundIntentKind::DirectSend,
+            conversation_id: conv_id.clone(),
+            payload: OutboundIntentPayload {
+                status: OutboundIntentStatus::Submitting,
+                gateway_id: Some(target.gateway_id.clone()),
+                wire_id: submission_id,
+                admission_id: existing
+                    .as_ref()
+                    .and_then(|r| r.payload.admission_id.clone()),
+                text: clean.to_string(),
+                thread_id: None,
+                profile: target.profile.clone(),
+                model: norm_opt(input.model),
+                reasoning_effort: norm_opt(input.reasoning_effort),
+                attachments: stored,
+                failure_reason: None,
+                failure_retryable: None,
+                partial_side_effects: false,
+                retry_of_admission_id: existing
+                    .as_ref()
+                    .and_then(|r| r.payload.retry_of_admission_id.clone()),
+            },
+            updated_at: now_secs(),
+        };
+        // Persist the outbound intent before any gateway RPC so retries and restarts stay safe.
+        self.persist_intent(&intent).await?;
+        self.stage_optimistic_direct_row(&conv_id, &intent).await;
+        self.set_conversation_draft(&conv_id, "").await?;
         self.emit_state().await;
 
-        let outcome = ws
-            .prompt_submit(&PromptSubmitRequest {
-                session_id: &target_sid,
-                text: clean,
-                submission_id: Some(&submission_id),
-                profile,
-                attachments: &prompt_files,
-            })
-            .await;
-        if let Some(chat) = self.state.write().await.direct_chats.get_mut(conv_id) {
-            match &outcome {
-                Ok(value) => {
-                    let admission = PromptAdmission::from_value(value);
-                    if let Some(generation) = admission.execution_generation {
-                        chat.execution_generation = generation;
-                    }
-                    mark_submission_sent(
-                        &mut chat.messages,
-                        &submission_id,
-                        admission.admission_id.as_deref(),
-                        admission.user_row_id.map(|row| (row_message_id(row), row)),
-                    );
-                }
-                Err(_) => {
-                    // The message stays visible, marked failed, so the user can see and retry it.
-                    mark_submission_failed(&mut chat.messages, &submission_id);
-                    chat.running = false;
-                }
-            }
-        }
-        self.emit_state().await;
-        outcome.map(|_| ()).map_err(CoreError::Hermes)
+        self.submit_direct_intent(&target, &mut intent).await
     }
 
     pub(crate) async fn stop_conversation(&self, conversation_id: &str) -> CoreResult<()> {
@@ -266,7 +296,7 @@ impl HomiesEngine {
             .unwrap_or(&target.session_id);
         let ws = self.clone_ws(&target.gateway_id).await?;
         let _ = ws
-            .session_interrupt(sid, target.execution_generation, None)
+            .session_interrupt(sid, target.execution_generation, target.profile.as_deref())
             .await?;
         Ok(())
     }
@@ -327,9 +357,13 @@ impl HomiesEngine {
     }
 }
 
-fn now_secs() -> i64 {
+pub(crate) fn now_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
 }
+
+#[cfg(test)]
+#[path = "engine_messaging_test.rs"]
+mod tests;

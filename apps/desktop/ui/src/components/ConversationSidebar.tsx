@@ -10,7 +10,8 @@ import { isConversationCallCompatible, resolveConversationAvatar } from "../util
 import { dedupeGateways } from "../utils/gateways";
 import { IconPhone } from "./ActionIcons";
 import { Avatar } from "./Avatar";
-import { IconPin, IconPlus, IconPopOut, IconSearch, IconUsers } from "./Icons";
+import { ConversationRowMenu } from "./ConversationRowMenu";
+import { IconArchive, IconPin, IconPlus, IconPopOut, IconSearch, IconUsers } from "./Icons";
 import { TypingIndicator } from "./TypingIndicator";
 import { useChromeHeight } from "../hooks/useChromeHeight";
 
@@ -52,7 +53,10 @@ export function ConversationSidebar({
   onDispatch,
 }: ConversationSidebarProps) {
   const [query, setQuery] = useState("");
+  const [showHidden, setShowHidden] = useState(false);
   const [menuConvId, setMenuConvId] = useState<string | null>(null);
+  const [renamingConvId, setRenamingConvId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
   const needle = query.trim().toLowerCase();
   const displayGateways = dedupeGateways(gateways);
   const displayGatewayLabel = (gatewayId: string, fallback: string) =>
@@ -73,7 +77,7 @@ export function ConversationSidebar({
   }, [menuConvId]);
 
   const filtered = conversations.filter((c) => {
-    if (c.is_archived) return false;
+    if (c.is_archived && !showHidden) return false;
     if (scopeFilter === "direct" && c.kind !== "direct") return false;
     if (scopeFilter === "groups" && c.kind !== "group") return false;
     if (scopeFilter === "needs" && c.waiting_count === 0) return false;
@@ -144,8 +148,31 @@ export function ConversationSidebar({
             >
               <IconUsers size={15} />
             </button>
+            <button
+              type="button"
+              className={showHidden ? "icon-btn active" : "icon-btn"}
+              title={showHidden ? "Hide archived conversations" : "Show hidden & archived"}
+              aria-label={showHidden ? "Hide archived conversations" : "Show hidden conversations"}
+              aria-pressed={showHidden}
+              onClick={() => setShowHidden((v) => !v)}
+            >
+              <IconArchive size={15} />
+            </button>
           </div>
         </div>
+
+        {showHidden && (
+          <div className="timeline-subbar">
+            <span className="meta-text">Showing hidden & archived</span>
+            <button
+              type="button"
+              className="btn-subtle-action"
+              onClick={() => setShowHidden(false)}
+            >
+              Hide
+            </button>
+          </div>
+        )}
 
         {activeFilterGw && (
           <div className="timeline-subbar">
@@ -205,7 +232,8 @@ export function ConversationSidebar({
                   <div className="chat-row-top">
                     <div className="chat-row-title-wrap">
                       {conv.is_pinned && <IconPin size={11} className="meta-text" />}
-                      <span className="chat-row-title">{conv.title}</span>
+                      <span className="chat-row-title">{conv.title || "New chat"}</span>
+                      {conv.is_archived && <span className="status-tag">ARCHIVED</span>}
                     </div>
                     <span className="chat-row-time">{time}</span>
                   </div>
@@ -289,58 +317,57 @@ export function ConversationSidebar({
               </div>
 
               {menuConvId === conv.id && (
-                <div
-                  className="row-context-menu"
-                  role="menu"
-                  aria-label={`Actions for ${conv.title}`}
-                  data-glass-island={`row-menu-${conv.id}`}
-                  data-glass-layer="3"
-                  data-glass-variant="overlay"
-                  onMouseDown={(e) => e.stopPropagation()}
+                <ConversationRowMenu
+                  conv={conv}
+                  callCompatible={callCompatible}
+                  onStartCall={onStartCall}
+                  onPopOutChat={onPopOutChat}
+                  onCloseMenu={() => setMenuConvId(null)}
+                  onStartRename={(target) => {
+                    setRenamingConvId(target.id);
+                    setRenameDraft(target.title || "");
+                  }}
+                  onDispatch={onDispatch}
+                />
+              )}
+
+              {renamingConvId === conv.id && conv.room_id && (
+                <form
+                  className="sidebar-rename-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const next = renameDraft.trim();
+                    setRenamingConvId(null);
+                    if (next && next !== conv.title) {
+                      void onDispatch({
+                        command: "rename_group",
+                        room_id: conv.room_id!,
+                        name: next,
+                      });
+                    }
+                  }}
                 >
-                  {onStartCall && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="row-context-item"
-                      disabled={!callCompatible}
-                      onClick={() => {
-                        setMenuConvId(null);
-                        onStartCall(conv);
-                      }}
-                    >
-                      Call
-                    </button>
-                  )}
-                  {onPopOutChat && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="row-context-item"
-                      onClick={() => {
-                        setMenuConvId(null);
-                        onPopOutChat(conv.id, conv.title);
-                      }}
-                    >
-                      Pop out window
-                    </button>
-                  )}
+                  <input
+                    aria-label={`Rename ${conv.title || "conversation"}`}
+                    className="input"
+                    value={renameDraft}
+                    autoFocus
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") setRenamingConvId(null);
+                    }}
+                  />
+                  <button type="submit" className="btn-subtle-action">
+                    Save
+                  </button>
                   <button
                     type="button"
-                    role="menuitem"
-                    className="row-context-item"
-                    onClick={() => {
-                      setMenuConvId(null);
-                      void onDispatch({
-                        command: "toggle_pin_conversation",
-                        conversation_id: conv.id,
-                        is_pinned: !conv.is_pinned,
-                      });
-                    }}
+                    className="btn-subtle-action"
+                    onClick={() => setRenamingConvId(null)}
                   >
-                    {conv.is_pinned ? "Unpin" : "Pin"}
+                    Cancel
                   </button>
-                </div>
+                </form>
               )}
             </div>
           );

@@ -476,6 +476,7 @@ async fn engine_orchestrates_cross_gateway_group_and_sends_message() {
             text: "@beta check status".into(),
             thread_id: None,
             model: None,
+            intent_id: None,
             reasoning_effort: None,
             attachments: Vec::new(),
         })
@@ -487,6 +488,7 @@ async fn engine_orchestrates_cross_gateway_group_and_sends_message() {
         text: "analyze diff".into(),
         thread_id: None,
         model: Some("group/makima".into()),
+        intent_id: None,
         reasoning_effort: Some("high".into()),
         attachments: Vec::new(),
     })

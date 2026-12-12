@@ -8,38 +8,20 @@ import type {
   UnifiedMessage,
   WaitingItemView,
 } from "../types/core";
+import {
+  computeBurstPosition,
+  createTimelineRowActions,
+  findPrecedingUserMessage,
+  resolveTimelineGatewayLabel,
+} from "../utils/timelineHelpers";
 import { ApprovalSheet } from "./ApprovalSheet";
 import { ChatComposer } from "./ChatComposer";
 import { InChatSearchBar } from "./InChatSearchBar";
-import type { BurstPosition } from "./MessageBubble";
-import {
-  StreamingReasoning,
-  StreamingText,
-  StreamingTool,
-} from "./StreamingSurfaces";
+import { StreamingTurnCluster } from "./StreamingTurnCluster";
 import { ThinkingBubbles } from "./ThinkingBubbles";
 import { TimelineHeader } from "./TimelineHeader";
 import { useChromeHeight } from "../hooks/useChromeHeight";
 import { TimelineMessageRow } from "./TimelineMessageRow";
-
-const BURST_WINDOW_SECS = 120;
-
-function computeBurstPosition(messages: UnifiedMessage[], idx: number): BurstPosition {
-  const cur = messages[idx];
-  if (!cur || cur.role === "system") return "single";
-  const sameSender = (a: UnifiedMessage, b?: UnifiedMessage) =>
-    Boolean(b) &&
-    b!.role !== "system" &&
-    b!.is_outgoing === a.is_outgoing &&
-    b!.sender_name === a.sender_name &&
-    Math.abs(b!.timestamp - a.timestamp) <= BURST_WINDOW_SECS;
-  const hasPrev = idx > 0 && sameSender(cur, messages[idx - 1]);
-  const hasNext = idx + 1 < messages.length && sameSender(cur, messages[idx + 1]);
-  if (hasPrev && hasNext) return "middle";
-  if (!hasPrev && hasNext) return "first";
-  if (hasPrev && !hasNext) return "last";
-  return "single";
-}
 
 interface ChatTimelineProps {
   conversation: UnifiedConversationSummary | null;
@@ -72,6 +54,8 @@ interface ChatTimelineProps {
   onFocusMainWindow?: () => void;
   onPopOutChat?: (conversationId: string, title: string) => void;
   onDispatch: (command: CoreCommand) => Promise<void>;
+  /** Strict dispatch that rejects on failure (used for composer send, retry, and cancel). */
+  onDispatchStrict?: (command: CoreCommand) => Promise<void>;
   /** Rejects on failure, so a waiting card can show why it did not go. */
   onRespondWaiting?: (command: CoreCommand) => Promise<void>;
 }
@@ -107,8 +91,10 @@ export function ChatTimeline({
   onFocusMainWindow,
   onPopOutChat,
   onDispatch,
+  onDispatchStrict,
   onRespondWaiting,
 }: ChatTimelineProps) {
+  const dispatchStrict = onDispatchStrict ?? onDispatch;
   const [searchQuery, setSearchQuery] = useState("");
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [localReasoningState, setLocalReasoningState] = useState<Record<string, boolean>>({});
@@ -221,6 +207,8 @@ export function ChatTimeline({
 
   const streamReasoningKey = `stream:${conversation?.id ?? "none"}`;
   const { chromeRef, chromeHeight } = useChromeHeight<HTMLDivElement>();
+  const gwLabel = resolveTimelineGatewayLabel(conversation, gateways);
+  const rowActions = createTimelineRowActions(conversation, dispatchStrict);
 
   return (
     <section
@@ -320,30 +308,36 @@ export function ChatTimeline({
             </button>
           )}
 
-          {visibleMessages.map((msg, idx) => (
-            <TimelineMessageRow
-              key={msg.id}
-              message={msg}
-              conversation={conversation}
-              gateways={gateways}
-              burstPosition={computeBurstPosition(visibleMessages, idx)}
-              reasoningOpen={isReasoningOpen(msg.id, false)}
-              onToggleReasoning={(id) => handleToggleReasoning(id, false)}
-              onReply={onSetReplyTarget}
-            />
-          ))}
+          {visibleMessages.map((msg, idx) => {
+            const opener = msg.failure || msg.event_kind === "turn.failed"
+              ? findPrecedingUserMessage(visibleMessages, idx)
+              : null;
+            return (
+              <TimelineMessageRow
+                key={msg.id}
+                message={msg}
+                conversation={conversation}
+                gateways={gateways}
+                burstPosition={computeBurstPosition(visibleMessages, idx)}
+                reasoningOpen={isReasoningOpen(msg.id, false)}
+                gatewayLabel={gwLabel}
+                retryIntentId={opener?.submission_id ?? opener?.client_id ?? null}
+                retryPromptText={opener?.text ?? null}
+                onToggleReasoning={(id) => handleToggleReasoning(id, false)}
+                onReply={onSetReplyTarget}
+                onRetrySubmission={rowActions.onRetrySubmission}
+                onRetryAsNewTurn={rowActions.onRetryAsNewTurn}
+                onCancelQueued={rowActions.onCancelQueued}
+                onRunCompact={rowActions.onRunCompact}
+              />
+            );
+          })}
 
-          <StreamingReasoning
+          <StreamingTurnCluster
             thinking={streamingThinking}
-            open={isReasoningOpen(streamReasoningKey, true)}
-            onToggle={() => handleToggleReasoning(streamReasoningKey, true)}
-            timestamp={Math.floor(Date.now() / 1000)}
-          />
-          <StreamingTool
+            thinkingOpen={isReasoningOpen(streamReasoningKey, true)}
+            onToggleThinking={() => handleToggleReasoning(streamReasoningKey, true)}
             tools={toolEvents}
-            timestamp={Math.floor(Date.now() / 1000)}
-          />
-          <StreamingText
             text={streamingText}
             timestamp={Math.floor(Date.now() / 1000)}
           />
@@ -390,9 +384,9 @@ export function ChatTimeline({
             reasoning_effort: reasoningEffort,
           });
         }}
-        onSend={async (text, threadId, model, reasoningEffort, attachments) => {
+        onSend={async (text, threadId, model, reasoningEffort, attachments, intentId) => {
           if (!conversation) return;
-          await onDispatch({
+          await dispatchStrict({
             command: "send_message",
             conversation_id: conversation.id,
             text,
@@ -404,6 +398,7 @@ export function ChatTimeline({
               mime: item.mime,
               data_base64: item.dataBase64,
             })),
+            intent_id: intentId,
           });
         }}
         onStop={async () => {
@@ -412,6 +407,9 @@ export function ChatTimeline({
             command: "stop_conversation",
             conversation_id: conversation.id,
           });
+        }}
+        onReconnectGateway={async (gatewayId) => {
+          await onDispatch({ command: "connect_gateway", gateway_id: gatewayId });
         }}
         onDraftChange={(draft) => {
           if (!conversation) return;

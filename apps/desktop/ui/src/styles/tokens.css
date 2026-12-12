@@ -117,9 +117,7 @@
   --radius-lg: 14px;
   --radius-bubble: 18px;
 
-  /* Chat rhythm — 4pt base grid, one reading column, grouping by proximity.
-     Turn gap separates one agent turn from the next; cluster gap keeps
-     reasoning / tool / text parts of a single turn legible as one unit. */
+  /* Chat rhythm — 4pt base grid, one reading column, unified surface padding. */
   --rhythm-1: 4px;
   --rhythm-2: 8px;
   --rhythm-3: 12px;
@@ -132,6 +130,12 @@
   --chat-burst-gap: 4px;
   --chat-bubble-pad-y: 12px;
   --chat-bubble-pad-x: 16px;
+  --chat-gutter-x: clamp(16px, 3.4vw, 44px);
+  --surface-pad-x: 12px;
+  --surface-pad-y: 8px;
+  --indicator-gap: var(--rhythm-2);
+  --indicator-font: 12px;
+  --indicator-line-height: 1.35;
   --chat-max-width: min(72%, 560px);
 
   /* Floating header scrim: neutral luminance tint + graduated blur + bottom hairline. */

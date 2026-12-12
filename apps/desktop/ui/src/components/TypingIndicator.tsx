@@ -8,7 +8,7 @@ interface TypingIndicatorProps {
 }
 
 const DOT_COUNT = 3;
-const CANVAS_W = 31;
+const CANVAS_W = 32;
 const CANVAS_H = 16;
 const PERIOD_MS = 2400;
 
@@ -146,7 +146,7 @@ export function TypingIndicator({ active, label, variant = "header" }: TypingInd
       // A static blue-green motif, with the breath left to CSS.
       ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
       for (let dot = 0; dot < DOT_COUNT; dot += 1) {
-        const x = 5 + dot * 10;
+        const x = 6 + dot * 10;
         ctx.globalAlpha = 0.9;
         ctx.drawImage(sprites[2], x - 3, CANVAS_H / 2 - 3, 6, 6);
         ctx.globalAlpha = 0.35;
@@ -178,7 +178,7 @@ export function TypingIndicator({ active, label, variant = "header" }: TypingInd
         // Critically damped: grains settle onto the dot, they never spring back.
         const presence = gather * (1 - release);
 
-        const centerX = 5 + particle.dot * 10;
+        const centerX = 6 + particle.dot * 10;
         const centerY = CANVAS_H / 2;
         const drift = now * 0.00035 * layer.speed;
 
@@ -225,7 +225,7 @@ export function TypingIndicator({ active, label, variant = "header" }: TypingInd
           smoothstep(0.12, 0.28, local) * (1 - smoothstep(0.62, 0.78, local));
         // A floor keeps the trio legible even while its grains are in flight.
         ctx.globalAlpha = 0.14 + settled * 0.45;
-        ctx.drawImage(sprites[1], 5 + dot * 10 - 3.4, CANVAS_H / 2 - 3.4, 6.8, 6.8);
+        ctx.drawImage(sprites[1], 6 + dot * 10 - 3.4, CANVAS_H / 2 - 3.4, 6.8, 6.8);
       }
 
       ctx.globalAlpha = 1;

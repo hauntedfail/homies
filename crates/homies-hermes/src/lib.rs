@@ -16,6 +16,7 @@ pub mod protocol;
 pub mod registry;
 pub mod runtime_rpc;
 pub mod session_rpc;
+pub mod session_types;
 pub mod ticket;
 
 pub use auth::{AuthSessionInfo, GatewayCredentials, GatewayHttpClient, WsAuth};
@@ -41,8 +42,8 @@ pub use groups_types::{
     RoomEvent, RoomMember, RoomMemberActivity, RoomMemberInput,
 };
 pub use prompt_rpc::{
-    build_prompt_submit_params, PromptAdmission, PromptAttachment, PromptSubmitRequest,
-    TurnReceipt, DESKTOP_SURFACE,
+    build_prompt_submit_params, PromptAdmission, PromptAttachment, PromptOutcome, PromptReceipt,
+    PromptSubmitRequest, TurnReceipt, DESKTOP_SURFACE,
 };
 pub use protocol::{
     parse_ndjson_frames, parse_ndjson_line, IncomingFrame, RpcErrorObject, RpcId, RpcNotification,
@@ -53,7 +54,10 @@ pub use registry::{
     parse_conduit_connect_uri, AgentEndpoint, FleetRegistry, GatewayAuthMode, ParsedConduitUri,
 };
 pub use runtime_rpc::RuntimeDescription;
-pub use session_rpc::{GatewayModelOptions, GatewayModelProvider, ModelCapability, SessionListRow};
+pub use session_rpc::{
+    build_session_create_params, build_session_interrupt_params, GatewayModelOptions,
+    GatewayModelProvider, ModelCapability, SessionCreatePlan, SessionListRow,
+};
 pub use ticket::{
     build_cookie_http_client, build_http_client, ensure_rustls_provider, mint_gateway_ticket,
     probe_gateway_health, HealthProbeStatus, TicketResponse, CONDUIT_CLIENT_HEADER,

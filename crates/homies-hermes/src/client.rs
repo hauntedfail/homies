@@ -24,6 +24,7 @@ use crate::protocol::{
     GATEWAY_SUBPROTOCOL, GATEWAY_TICKET_SUBPROTOCOL_PREFIX,
 };
 use crate::registry::AgentEndpoint;
+use crate::runtime_rpc::RuntimeDescription;
 use crate::ticket::{build_http_client, ensure_rustls_provider, mint_gateway_ticket};
 
 const DEFAULT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
@@ -254,6 +255,7 @@ impl GatewayClient {
                 next_req_id: AtomicU64::new(1),
                 request_timeout: self.config.request_timeout,
                 connected,
+                runtime_description: std::sync::RwLock::new(None),
             }),
         })
     }
@@ -275,6 +277,7 @@ struct ConnectionInner {
     next_req_id: AtomicU64,
     request_timeout: Duration,
     connected: Arc<AtomicBool>,
+    runtime_description: std::sync::RwLock<Option<RuntimeDescription>>,
 }
 
 impl GatewayConnection {
@@ -284,6 +287,24 @@ impl GatewayConnection {
 
     pub fn ready_payload(&self) -> &GatewayReadyPayload {
         &self.inner.ready
+    }
+
+    /// Return the cached `runtime.describe` payload for this connection, if fetched.
+    pub fn runtime_description(&self) -> Option<RuntimeDescription> {
+        self.inner
+            .runtime_description
+            .read()
+            .expect("runtime_description read lock")
+            .clone()
+    }
+
+    /// Cache a `runtime.describe` payload on this connection.
+    pub fn set_runtime_description(&self, desc: RuntimeDescription) {
+        *self
+            .inner
+            .runtime_description
+            .write()
+            .expect("runtime_description write lock") = Some(desc);
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<GatewayEvent> {

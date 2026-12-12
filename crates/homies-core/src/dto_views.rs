@@ -102,6 +102,21 @@ pub struct AttachmentView {
     pub url: Option<String>,
 }
 
+/// Structured failure metadata for a persisted `display_kind = "failed_turn"` row.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TurnFailureView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure_retryable: Option<bool>,
+    #[serde(default)]
+    pub partial: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_count: Option<u32>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct UnifiedMessage {
     pub id: String,
@@ -133,6 +148,9 @@ pub struct UnifiedMessage {
     pub admission_id: Option<String>,
     #[serde(default)]
     pub attachments: Vec<AttachmentView>,
+    /// Structured failure metadata when a persisted row represents a failed turn rather than prose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<TurnFailureView>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

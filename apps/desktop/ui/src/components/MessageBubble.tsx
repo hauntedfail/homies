@@ -17,6 +17,8 @@ interface MessageBubbleProps {
   showAvatar?: boolean;
   isIntermediate?: boolean;
   onReply: (message: UnifiedMessage) => void;
+  onRetrySubmission?: (intentId: string) => Promise<void>;
+  onCancelQueued?: (admissionId: string) => Promise<void>;
 }
 
 export function MessageBubble({
@@ -28,9 +30,13 @@ export function MessageBubble({
   showAvatar = false,
   isIntermediate = false,
   onReply,
+  onRetrySubmission,
+  onCancelQueued,
 }: MessageBubbleProps) {
   const [copied, setCopied] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
+  const actionInFlightRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -61,6 +67,21 @@ export function MessageBubble({
   const tightBurst = burstPosition === "middle" || burstPosition === "last";
   const groupClass = `${isOut ? "msg-group outgoing" : "msg-group"}${tightBurst ? " burst-tight" : ""}`;
   const bubbleClass = `${isOut ? "msg-bubble outgoing" : "msg-bubble"} burst-${burstPosition}${isIntermediate ? " intermediate" : ""}`;
+
+  const runBubbleAction = (fn: () => Promise<void>) => {
+    if (actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
+    setActionBusy(true);
+    void fn().finally(() => {
+      actionInFlightRef.current = false;
+      setActionBusy(false);
+    });
+  };
+
+  const retryIntentId = message.submission_id ?? message.client_id ?? message.id;
+  const isFailedOut = isOut && message.delivery_status === "failed";
+  const isQueuedOut = isOut && message.delivery_status === "queued";
+  const isCancelledOut = isOut && message.delivery_status === "cancelled";
 
   const bubble = (
     <article
@@ -125,35 +146,66 @@ export function MessageBubble({
       <RichMarkdown text={message.text} />
 
       <div className="msg-footer">
+        {isFailedOut && onRetrySubmission && (
+          <button
+            type="button"
+            className="btn-subtle-action msg-delivery-action"
+            disabled={actionBusy}
+            onClick={() => runBubbleAction(() => onRetrySubmission(retryIntentId))}
+          >
+            {actionBusy ? "Retrying…" : "Retry"}
+          </button>
+        )}
+        {isQueuedOut && message.admission_id && onCancelQueued && (
+          <button
+            type="button"
+            className="btn-subtle-action msg-delivery-action"
+            disabled={actionBusy}
+            onClick={() => runBubbleAction(() => onCancelQueued(message.admission_id!))}
+          >
+            {actionBusy ? "Cancelling…" : "Cancel queued"}
+          </button>
+        )}
         <span className="msg-meta">
+          {isFailedOut && <span className="status-tag danger">Not sent</span>}
+          {isQueuedOut && <span className="status-tag accent">Queued</span>}
+          {isCancelledOut && <span className="status-tag">Cancelled</span>}
           <span>{formatMessageTime(message.timestamp)}</span>
           {isOut && (
             <span
               className={
-                message.delivery_status === "failed"
+                isFailedOut
                   ? "msg-check-icon failed"
-                  : message.delivery_status === "pending"
+                  : message.delivery_status === "pending" || isQueuedOut
                     ? "msg-check-icon pending"
                     : "msg-check-icon"
               }
               aria-label={
-                message.delivery_status === "failed"
+                isFailedOut
                   ? "Failed to send"
-                  : message.delivery_status === "pending"
-                    ? "Sending"
-                    : "Delivered"
+                  : isQueuedOut
+                    ? "Queued"
+                    : isCancelledOut
+                      ? "Cancelled"
+                      : message.delivery_status === "pending"
+                        ? "Sending"
+                        : "Delivered"
               }
               title={
-                message.delivery_status === "failed"
+                isFailedOut
                   ? "Failed to send"
-                  : message.delivery_status === "pending"
-                    ? "Sending"
-                    : "Delivered"
+                  : isQueuedOut
+                    ? "Queued"
+                    : isCancelledOut
+                      ? "Cancelled"
+                      : message.delivery_status === "pending"
+                        ? "Sending"
+                        : "Delivered"
               }
             >
-              {message.delivery_status === "failed" ? (
+              {isFailedOut ? (
                 "!"
-              ) : message.delivery_status === "pending" ? (
+              ) : message.delivery_status === "pending" || isQueuedOut ? (
                 "…"
               ) : (
                 <IconChecks size={13} />

@@ -3,7 +3,7 @@
 
 mod startup;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use homies_hermes::{FleetRegistry, GatewayClient, GatewayConnection, GatewayHttpClient};
@@ -11,9 +11,10 @@ use homies_security::{DerivedWrap, KeyStore, MasterKey};
 use tokio::sync::{broadcast, Mutex as AsyncMutex, RwLock};
 use tokio::task::JoinHandle;
 
-use crate::dto::{AppStateSnapshot, CoreCommand, CoreEvent};
+use crate::dto::{CoreCommand, CoreEvent};
 use crate::engine_config::PersonaEdit;
 use crate::engine_history::DirectRefreshGate;
+use crate::engine_messaging::SendMessageInput;
 use crate::error::{CoreError, CoreResult};
 use crate::state::AppState;
 use crate::store::LocalIndexStore;
@@ -34,12 +35,6 @@ pub(crate) struct ConnectedGateway {
     pub display_name: String,
 }
 
-impl Drop for ConnectedGateway {
-    fn drop(&mut self) {
-        self.ws_task.abort();
-    }
-}
-
 /// UI-agnostic multi-gateway domain engine for the Homies Conduit wrapper.
 pub struct HomiesEngine {
     pub(crate) gateway_client: GatewayClient,
@@ -54,49 +49,14 @@ pub struct HomiesEngine {
     pub(crate) direct_refresh: DirectRefreshGate,
     /// Duplicate-safe answers to waiting cards (approve/clarify/retry).
     pub(crate) waiting_answers: Mutex<WaitingAnswers>,
-    sync_task: Mutex<Option<JoinHandle<()>>>,
-}
-
-impl Drop for HomiesEngine {
-    fn drop(&mut self) {
-        if let Ok(mut guard) = self.sync_task.lock() {
-            if let Some(handle) = guard.take() {
-                handle.abort();
-            }
-        }
-    }
+    /// Client `intent_id`s currently executing to prevent duplicate concurrent RPC dispatch.
+    pub(crate) in_flight_intents: Mutex<HashSet<String>>,
+    pub(crate) sync_task: Mutex<Option<JoinHandle<()>>>,
+    /// Active bounded reconnect loops keyed by gateway id.
+    pub(crate) reconnect_tasks: Mutex<HashMap<String, JoinHandle<()>>>,
 }
 
 impl HomiesEngine {
-    pub fn subscribe(&self) -> broadcast::Receiver<CoreEvent> {
-        self.events_tx.subscribe()
-    }
-
-    pub async fn snapshot(&self) -> AppStateSnapshot {
-        let fleet = self.fleet.lock().expect("fleet lock").clone();
-        self.state.read().await.snapshot(&fleet)
-    }
-
-    pub(crate) fn emit(&self, event: CoreEvent) {
-        let _ = self.events_tx.send(event);
-    }
-
-    fn publish_event(&self, event: CoreEvent) -> CoreEvent {
-        self.emit(event.clone());
-        event
-    }
-
-    pub(crate) async fn emit_state(&self) {
-        let snap = self.snapshot().await;
-        self.emit(CoreEvent::StateUpdated {
-            snapshot: Box::new(snap),
-        });
-    }
-
-    pub fn gateway_count(&self) -> usize {
-        self.fleet.lock().expect("fleet lock").list().len()
-    }
-
     /// Dispatches a typed `CoreCommand` into the domain engine.
     pub async fn dispatch(self: &Arc<Self>, command: CoreCommand) -> CoreResult<CoreEvent> {
         if self.state.read().await.locked
@@ -192,6 +152,7 @@ impl HomiesEngine {
                 title,
                 model,
                 reasoning_effort,
+                intent_id,
             } => {
                 self.create_direct_chat(
                     &gateway_id,
@@ -199,6 +160,7 @@ impl HomiesEngine {
                     title.as_deref(),
                     model.as_deref(),
                     reasoning_effort.as_deref(),
+                    intent_id.as_deref(),
                 )
                 .await?;
             }
@@ -209,16 +171,31 @@ impl HomiesEngine {
                 model,
                 reasoning_effort,
                 attachments,
+                intent_id,
             } => {
-                self.send_message(
-                    &conversation_id,
-                    &text,
-                    thread_id.as_deref(),
-                    model.as_deref(),
-                    reasoning_effort.as_deref(),
-                    &attachments,
-                )
+                self.send_message(SendMessageInput {
+                    conversation_id: &conversation_id,
+                    text: &text,
+                    thread_id: thread_id.as_deref(),
+                    model: model.as_deref(),
+                    reasoning_effort: reasoning_effort.as_deref(),
+                    attachments: &attachments,
+                    intent_id: intent_id.as_deref(),
+                })
                 .await?;
+            }
+            CoreCommand::RetrySubmission {
+                conversation_id,
+                intent_id,
+            } => {
+                self.retry_submission(&conversation_id, &intent_id).await?;
+            }
+            CoreCommand::CancelQueuedPrompt {
+                conversation_id,
+                admission_id,
+            } => {
+                self.cancel_queued_prompt(&conversation_id, &admission_id)
+                    .await?;
             }
             CoreCommand::ReadAttachment { path } => {
                 let event = self.read_attachment(&path).await?;
@@ -414,8 +391,16 @@ impl HomiesEngine {
                 reason,
             } => {
                 let prompt = format!("Use conduit_call_user with asked_by_user=true. Say this reason in one short spoken sentence: {}", reason.trim());
-                self.send_message(&conversation_id, &prompt, None, None, None, &[])
-                    .await?;
+                self.send_message(SendMessageInput {
+                    conversation_id: &conversation_id,
+                    text: &prompt,
+                    thread_id: None,
+                    model: None,
+                    reasoning_effort: None,
+                    attachments: &[],
+                    intent_id: None,
+                })
+                .await?;
             }
             CoreCommand::TestConduitCall { gateway_id } => {
                 self.clone_http(&gateway_id).await?.post_call_test().await?;

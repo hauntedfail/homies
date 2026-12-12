@@ -1,6 +1,6 @@
 //! Engine initialization and background gateway synchronization.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -9,19 +9,41 @@ use homies_security::{KeyStore, MasterKey};
 use tokio::sync::{broadcast, Mutex as AsyncMutex, RwLock};
 use tokio::time::{interval, MissedTickBehavior};
 
-use super::HomiesEngine;
-use crate::dto::CoreEvent;
+use super::{ConnectedGateway, HomiesEngine};
+use crate::dto::{AppStateSnapshot, CoreEvent};
 use crate::error::CoreResult;
 use crate::state::{AppState, GatewayRuntimeState};
 use crate::store::LocalIndexStore;
+use crate::store_intents::OutboundIntent;
 use crate::waiting_answers::WaitingAnswers;
 
 const EVENT_CHANNEL_CAPACITY: usize = 512;
 /// How often the open direct chat is reconciled with its server transcript.
 const DIRECT_REFRESH_INTERVAL: Duration = Duration::from_secs(3);
 
+impl Drop for ConnectedGateway {
+    fn drop(&mut self) {
+        self.ws_task.abort();
+    }
+}
+
+impl Drop for HomiesEngine {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.sync_task.lock() {
+            if let Some(handle) = guard.take() {
+                handle.abort();
+            }
+        }
+        if let Ok(mut guard) = self.reconnect_tasks.lock() {
+            for (_, handle) in guard.drain() {
+                handle.abort();
+            }
+        }
+    }
+}
+
 impl HomiesEngine {
-    /// Initializes a new `HomiesEngine`, hydrating persisted gateways, prefs, and drafts.
+    /// Initializes a new `HomiesEngine`, hydrating persisted gateways, prefs, drafts, and open intents.
     pub fn new(
         keystore: Arc<dyn KeyStore>,
         store: LocalIndexStore,
@@ -33,6 +55,11 @@ impl HomiesEngine {
         let mut initial_state = AppState::new(store.salvaged_from_corruption());
         initial_state.prefs = store.load_conversation_prefs()?;
         initial_state.drafts_text = store.load_all_drafts()?;
+        for intent in store.load_open_intents()? {
+            initial_state
+                .open_intents
+                .insert(intent.intent_id.clone(), intent);
+        }
 
         let mut fleet = FleetRegistry::new();
         let known_identities = store.load_gateway_identities()?;
@@ -73,13 +100,63 @@ impl HomiesEngine {
             master_key,
             direct_refresh: Default::default(),
             waiting_answers: Mutex::new(WaitingAnswers::default()),
+            in_flight_intents: Mutex::new(HashSet::new()),
             sync_task: Mutex::new(None),
+            reconnect_tasks: Mutex::new(HashMap::new()),
         };
 
         if let Some(ev) = salvaged_event {
             engine.emit(ev);
         }
         Ok(engine)
+    }
+
+    /// Subscribe to engine broadcast events.
+    pub fn subscribe(&self) -> broadcast::Receiver<CoreEvent> {
+        self.events_tx.subscribe()
+    }
+
+    /// Return a consistent UI snapshot of the current engine state.
+    pub async fn snapshot(&self) -> AppStateSnapshot {
+        let fleet = self.fleet.lock().expect("fleet lock").clone();
+        self.state.read().await.snapshot(&fleet)
+    }
+
+    /// Configure whether session discovery includes hidden sessions from `session.list`.
+    pub async fn set_include_hidden_sessions(&self, include_hidden: bool) {
+        self.state.write().await.include_hidden_sessions = include_hidden;
+    }
+
+    /// Return all currently hydrated open outbound intents.
+    pub async fn open_intents(&self) -> Vec<OutboundIntent> {
+        self.state
+            .read()
+            .await
+            .open_intents
+            .values()
+            .cloned()
+            .collect()
+    }
+
+    pub(crate) fn emit(&self, event: CoreEvent) {
+        let _ = self.events_tx.send(event);
+    }
+
+    pub(crate) fn publish_event(&self, event: CoreEvent) -> CoreEvent {
+        self.emit(event.clone());
+        event
+    }
+
+    pub(crate) async fn emit_state(&self) {
+        let snap = self.snapshot().await;
+        self.emit(CoreEvent::StateUpdated {
+            snapshot: Box::new(snap),
+        });
+    }
+
+    /// Return the number of registered gateways in the fleet.
+    pub fn gateway_count(&self) -> usize {
+        self.fleet.lock().expect("fleet lock").list().len()
     }
 
     /// Starts the background loop: 2s active-room poll, 10s fleet sync, and a 3s refresh of

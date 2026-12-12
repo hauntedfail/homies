@@ -7,6 +7,7 @@ import { resolveMessageSenderAvatar } from "../utils/avatars";
 import { MessageBubble, type BurstPosition } from "./MessageBubble";
 import { ReasoningBubble } from "./ReasoningBubble";
 import { ToolEventBubble } from "./ToolEventBubble";
+import { TurnFailureCard } from "./TurnFailureCard";
 
 interface TimelineMessageRowProps {
   message: UnifiedMessage;
@@ -14,13 +15,25 @@ interface TimelineMessageRowProps {
   gateways: GatewayView[];
   burstPosition: BurstPosition;
   reasoningOpen: boolean;
+  gatewayLabel?: string;
+  retryIntentId?: string | null;
+  retryPromptText?: string | null;
   onToggleReasoning: (messageId: string) => void;
   onReply: (message: UnifiedMessage) => void;
+  onRetrySubmission?: (intentId: string) => Promise<void>;
+  onRetryAsNewTurn?: (text: string) => Promise<void>;
+  onCancelQueued?: (admissionId: string) => Promise<void>;
+  onRunCompact?: () => Promise<void>;
 }
 
-function classifyEventKind(msg: UnifiedMessage): "service" | "reasoning" | "tool" | "intermediate" | "message" {
+function classifyEventKind(
+  msg: UnifiedMessage,
+): "failed_turn" | "service" | "reasoning" | "tool" | "intermediate" | "message" {
   const kind = (msg.event_kind || "").toLowerCase();
   const role = (msg.role || "").toLowerCase();
+  if (msg.failure || kind === "turn.failed" || kind === "failed_turn") {
+    return "failed_turn";
+  }
   if (
     role === "system" ||
     kind.startsWith("system.") ||
@@ -47,11 +60,49 @@ export function TimelineMessageRow({
   gateways,
   burstPosition,
   reasoningOpen,
+  gatewayLabel,
+  retryIntentId,
+  retryPromptText,
   onToggleReasoning,
   onReply,
+  onRetrySubmission,
+  onRetryAsNewTurn,
+  onCancelQueued,
+  onRunCompact,
 }: TimelineMessageRowProps) {
   const surfaceKind = classifyEventKind(message);
   const isGroup = conversation?.kind === "group";
+
+  if (surfaceKind === "failed_turn") {
+    const failure = message.failure ?? {
+      failure_reason: message.text || null,
+      partial: message.tool_events.length > 0,
+      tool_count: message.tool_events.length || null,
+    };
+    return (
+      <div className="msg-turn-cluster">
+        {message.tool_events.map((tool, idx) => (
+          <ToolEventBubble
+            key={tool.call_id || `${message.id}-ft-${idx}`}
+            tool={tool}
+            islandId={`tool-${message.id}-${tool.call_id || idx}`}
+            timestamp={message.timestamp}
+          />
+        ))}
+        <TurnFailureCard
+          id={message.id}
+          failure={failure}
+          gatewayLabel={gatewayLabel}
+          timestamp={message.timestamp}
+          retryIntentId={retryIntentId}
+          retryPromptText={retryPromptText}
+          onRetryIntent={onRetrySubmission}
+          onRetryAsNewTurn={onRetryAsNewTurn}
+          onRunCompact={onRunCompact}
+        />
+      </div>
+    );
+  }
 
   if (surfaceKind === "service") {
     return (
@@ -143,6 +194,8 @@ export function TimelineMessageRow({
           showAvatar={isGroup && message.role !== "user" && message.sender_name !== "You"}
           isIntermediate={surfaceKind === "intermediate"}
           onReply={onReply}
+          onRetrySubmission={onRetrySubmission}
+          onCancelQueued={onCancelQueued}
         />
       )}
     </div>

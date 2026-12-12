@@ -1,11 +1,127 @@
-//! Gateway view projection helpers for `AppState`.
+//! Gateway and conversation summary view projection helpers for `AppState`.
 
 use homies_hermes::AgentEndpoint;
 
 use crate::dto_views::{
     ConversationKind, GatewayView, UnifiedConversationSummary, WaitingItemView,
 };
-use crate::state::GatewayRuntimeState;
+use crate::room_aggregator::UnifiedRoomState;
+use crate::state::{AppState, DirectChatRecord, GatewayRuntimeState};
+
+/// Build a `UnifiedConversationSummary` for one 1:1 direct chat.
+pub(crate) fn build_direct_summary(
+    chat: &DirectChatRecord,
+    gw_label: String,
+    state: &AppState,
+) -> UnifiedConversationSummary {
+    let pref = state.prefs.get(&chat.conversation_id);
+    let wait_count = state
+        .waiting_items
+        .iter()
+        .filter(|w| w.conversation_id.as_deref() == Some(&chat.conversation_id))
+        .count() as u32;
+    let preview = chat
+        .last_preview
+        .clone()
+        .or_else(|| chat.messages.last().map(|m| m.text.clone()));
+
+    UnifiedConversationSummary {
+        id: chat.conversation_id.clone(),
+        kind: ConversationKind::Direct,
+        title: chat.title.clone(),
+        gateway_id: chat.gateway_id.clone(),
+        gateway_labels: vec![gw_label],
+        participating_gateway_ids: vec![chat.gateway_id.clone()],
+        profile: chat.profile.clone(),
+        model: chat.model.clone(),
+        provider: chat.provider.clone(),
+        reasoning_effort: chat.reasoning_effort.clone(),
+        session_id: Some(chat.session_id.clone()),
+        room_id: None,
+        authority_gateway_id: None,
+        transport: None,
+        subject_mismatch_notice: None,
+        is_own_fleet: true,
+        member_count: 1,
+        members: Vec::new(),
+        working: chat.running || !chat.streaming_text.is_empty(),
+        blocked: wait_count > 0,
+        live_status_label: if chat.running {
+            Some("RUNNING".to_string())
+        } else {
+            None
+        },
+        last_message_preview: preview,
+        last_message_date: Some(chat.updated_at),
+        unread_count: 0,
+        waiting_count: wait_count,
+        is_pinned: pref.is_some_and(|p| p.is_pinned),
+        is_archived: pref.is_some_and(|p| p.is_archived),
+        draft_text: state.drafts_text.get(&chat.conversation_id).cloned(),
+        latest_seq: chat.messages.len() as i64,
+    }
+}
+
+/// Build a `UnifiedConversationSummary` for one Multiplayer group room.
+pub(crate) fn build_room_summary(
+    room: &UnifiedRoomState,
+    state: &AppState,
+) -> UnifiedConversationSummary {
+    let conv_id = format!("room:{}", room.room_id);
+    let pref = state.prefs.get(&conv_id);
+    let wait_count = state
+        .waiting_items
+        .iter()
+        .filter(|w| w.room_id.as_deref() == Some(&room.room_id))
+        .count() as u32;
+    let msgs = state.room_messages.get(&conv_id);
+    let last_msg = msgs.and_then(|list| list.last());
+    let preview = last_msg.map(|m| {
+        if let Some(handle) = &m.sender_handle {
+            format!("@{handle}: {}", m.text)
+        } else {
+            m.text.clone()
+        }
+    });
+
+    UnifiedConversationSummary {
+        id: conv_id.clone(),
+        kind: ConversationKind::Group,
+        title: room.name.clone(),
+        gateway_id: room.primary_gateway_id.clone(),
+        gateway_labels: room.gateway_labels.clone(),
+        participating_gateway_ids: room.participating_gateway_ids.clone(),
+        profile: None,
+        model: None,
+        provider: None,
+        reasoning_effort: None,
+        session_id: None,
+        room_id: Some(room.room_id.clone()),
+        authority_gateway_id: room.authority_gateway_id.clone(),
+        transport: Some(room.transport),
+        subject_mismatch_notice: room.subject_mismatch_notice.clone(),
+        is_own_fleet: room.is_own_fleet,
+        member_count: room.members.len(),
+        members: room.members.clone(),
+        working: room.working,
+        blocked: room.blocked || wait_count > 0,
+        live_status_label: if room.working {
+            Some("WORKING".to_string())
+        } else if wait_count > 0 {
+            Some("WAITING".to_string())
+        } else {
+            None
+        },
+        last_message_preview: preview,
+        last_message_date: Some(last_msg.map(|m| m.timestamp).unwrap_or(room.updated_at)),
+        unread_count: 0,
+        waiting_count: wait_count,
+        is_pinned: pref.is_some_and(|p| p.is_pinned),
+        is_archived: pref.is_some_and(|p| p.is_archived),
+        draft_text: state.drafts_text.get(&conv_id).cloned(),
+        latest_seq: room.latest_seq,
+    }
+}
 
 pub(crate) fn build_gateway_view(
     ep: &AgentEndpoint,

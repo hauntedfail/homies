@@ -23,11 +23,9 @@
   width: 100%;
   max-width: none;
   margin: 0;
-  /* Top inset reserves the floating chrome's measured height so the first
-     message rests below the header while later content scrolls under it. */
-  /* 20px clears the floating hover toolbar (top: -15px) on the first row. */
+  /* Top inset reserves the floating chrome's measured height; 20px clears hover tools. */
   padding: calc(var(--timeline-chrome-height, 52px) + var(--rhythm-5))
-    clamp(16px, 3.4vw, 46px) var(--rhythm-6);
+    var(--chat-gutter-x) var(--rhythm-6);
   display: flex;
   flex-direction: column;
   gap: var(--chat-turn-gap);
@@ -424,10 +422,10 @@
 }
 
 .thinking-box {
-  padding: 10px var(--rhythm-3);
+  padding: var(--surface-pad-y) var(--surface-pad-x);
   background: var(--inset);
   border-radius: var(--radius-sm);
-  font-size: 12.5px;
+  font-size: var(--indicator-font);
   line-height: 1.5;
   color: var(--text-secondary);
   white-space: pre-wrap;
@@ -436,11 +434,10 @@
 }
 
 @media (max-width: 680px) {
+  :root { --chat-gutter-x: var(--rhythm-3); }
   .timeline-messages-inner {
-    padding: calc(var(--timeline-chrome-height, 52px) + var(--rhythm-2)) var(--rhythm-3)
+    padding: calc(var(--timeline-chrome-height, 52px) + var(--rhythm-2)) var(--chat-gutter-x)
       var(--rhythm-5);
   }
-  .msg-group {
-    max-width: 92%;
-  }
+  .msg-group { max-width: 92%; }
 }

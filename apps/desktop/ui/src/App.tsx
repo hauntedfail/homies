@@ -211,6 +211,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
         onAcceptCall={() => void acceptIncomingCall()}
         onDeclineCall={() => void declineIncomingCall()}
         onDispatch={dispatch}
+        onDispatchStrict={submitStrict}
       />
     );
   }
@@ -288,6 +289,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
           onDismissError={store.dismissError}
           onPopOutChat={handlePopOut}
           onDispatch={dispatch}
+          onDispatchStrict={submitStrict}
           onRespondWaiting={submitStrict}
         />
 
@@ -359,7 +361,7 @@ export function App({ bridge, floatingConversationId }: AppProps) {
         open={newChatOpen}
         gateways={snapshot.gateways}
         onClose={() => setNewChatOpen(false)}
-        onDispatch={dispatch}
+        onDispatch={submitStrict}
       />
 
       <CommandPalette

@@ -180,6 +180,20 @@ pub(crate) fn mark_submission_failed(messages: &mut [UnifiedMessage], submission
     }
 }
 
+/// Reset a failed provisional user row back to `pending` when retrying the same `submission_id`.
+pub(crate) fn mark_submission_pending(
+    messages: &mut [UnifiedMessage],
+    submission_id: &str,
+) -> bool {
+    if let Some(at) = position_of_submission(messages, submission_id) {
+        if messages[at].delivery_status.as_deref() == Some(STATUS_FAILED) {
+            messages[at].delivery_status = Some(STATUS_PENDING.to_string());
+            return true;
+        }
+    }
+    false
+}
+
 fn position_of_submission(messages: &[UnifiedMessage], submission_id: &str) -> Option<usize> {
     messages
         .iter()

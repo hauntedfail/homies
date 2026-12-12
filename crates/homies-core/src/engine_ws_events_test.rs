@@ -1,9 +1,13 @@
 //! Unit tests for applying gateway events to the state: every terminal path ends the turn,
 //! late and repeated events change nothing.
 
-use homies_hermes::{GatewayEvent, GatewayReadyPayload, TurnReceipt};
+use homies_hermes::{
+    GatewayEvent, GatewayReadyPayload, ServerPromptKind, ServerPromptRequest, TurnReceipt,
+};
+use serde_json::json;
 
 use super::*;
+use crate::dto_views::WaitingItemKind;
 use crate::state::GatewayRuntimeState;
 
 const CHAT: &str = "dm:inst:s1";
@@ -220,24 +224,33 @@ fn terminal_run_status_seals_the_chat_following_that_run() {
 }
 
 #[test]
-fn run_status_without_a_known_run_seals_only_an_unambiguous_running_chat() {
+fn run_status_without_a_known_run_never_seals_unrelated_open_chat() {
     let mut st = state();
     apply(&mut st, start("s1", None));
     apply(&mut st, start("s2", None));
     assert_eq!(
         apply(&mut st, run_status("run-9", "failed", Some("boom"))),
         EventEffects::default(),
-        "two candidates"
+        "unnamed running chats must not be guessed"
     );
     apply(&mut st, complete("s2", "ok", "complete", None));
 
+    // Even with only one unnamed open chat remaining, an unrelated run_id never seals it.
+    assert_eq!(
+        apply(&mut st, run_status("run-9", "failed", Some("boom"))),
+        EventEffects::default()
+    );
+    assert!(chat(&st, CHAT).running);
+
+    // Once the chat explicitly follows `run-9`, its terminal status seals that chat.
+    assert!(apply(&mut st, start("s1", Some("run-9"))).changed);
     assert!(apply(&mut st, run_status("run-9", "failed", Some("boom"))).changed);
     assert!(is_idle(chat(&st, CHAT)));
     assert_eq!(texts(chat(&st, CHAT)), ["Turn failed: boom"]);
     assert_eq!(chat(&st, CHAT).last_completed_run.as_deref(), Some("run-9"));
 
     // A status seen through an unrelated gateway never touches this backend's chats.
-    apply(&mut st, start("s1", None));
+    apply(&mut st, start("s1", Some("run-10")));
     let fx = apply_gateway_event(
         &mut st,
         "elsewhere",
@@ -249,34 +262,89 @@ fn run_status_without_a_known_run_seals_only_an_unambiguous_running_chat() {
 }
 
 #[test]
-fn reconnect_signals_seal_open_turns_and_ask_for_a_sync() {
+fn reconnect_signals_preserve_open_turns_and_request_reconcile() {
     let gap = GatewayEvent::ReplayGap {
-        replay_epoch: None,
+        replay_epoch: Some("ep-2".into()),
         latest_seq: Some(9),
     };
-    for signal in [GatewayEvent::Ready(GatewayReadyPayload::default()), gap] {
+    let ready = GatewayEvent::Ready(GatewayReadyPayload {
+        replay_epoch: Some("ep-1".into()),
+        ..Default::default()
+    });
+    for (is_ready, signal) in [(true, ready), (false, gap)] {
         let mut st = state();
+        st.direct_chats.get_mut(CHAT).unwrap().runtime_session_id = Some("rt-1".into());
         apply(&mut st, start("s1", None));
         apply(&mut st, thinking("s1", "hmm"));
         apply(&mut st, delta("s1", None, "half an ans"));
         apply(&mut st, start("s2", None));
 
-        let fx = apply(&mut st, signal.clone());
-        assert!(fx.changed && fx.sync_gateway);
-        assert!(is_idle(chat(&st, CHAT)) && is_idle(chat(&st, OTHER_CHAT)));
-        assert_eq!(texts(chat(&st, CHAT)), ["half an ans"]);
-        assert!(chat(&st, OTHER_CHAT).messages.is_empty());
-
-        // Deltas of the interrupted turn stay out until the sync says it is still running.
-        assert_eq!(
-            apply(&mut st, delta("s1", None, "wer")),
-            EventEffects::default()
-        );
-        assert!(apply(&mut st, signal).sync_gateway);
-        assert_eq!(texts(chat(&st, CHAT)), ["half an ans"]);
-
-        // The completion then replaces the sealed partial reply.
-        apply(&mut st, complete("s1", "half an answer", "complete", None));
-        assert_eq!(texts(chat(&st, CHAT)), ["half an answer"]);
+        let fx = apply(&mut st, signal);
+        assert!(fx.reconcile_gateway && fx.sync_gateway);
+        assert!(chat(&st, CHAT).running, "open turn must stay running");
+        assert!(chat(&st, OTHER_CHAT).running);
+        assert_eq!(chat(&st, CHAT).streaming_text, "half an ans");
+        assert!(chat(&st, CHAT).needs_resubscribe);
+        if is_ready {
+            assert!(chat(&st, CHAT).runtime_session_id.is_none());
+            assert_eq!(st.gateways["local"].replay_epoch.as_deref(), Some("ep-1"));
+        } else {
+            assert_eq!(st.gateways["local"].replay_epoch.as_deref(), Some("ep-2"));
+        }
     }
+}
+
+#[test]
+fn server_request_ingests_all_prompt_kinds_into_waiting_items() {
+    let mut st = state();
+    for (idx, kind, expected) in [
+        (1, ServerPromptKind::Approval, WaitingItemKind::Approval),
+        (2, ServerPromptKind::Clarify, WaitingItemKind::Clarify),
+        (3, ServerPromptKind::Sudo, WaitingItemKind::Sudo),
+        (4, ServerPromptKind::Secret, WaitingItemKind::Secret),
+    ] {
+        let fx = apply(
+            &mut st,
+            GatewayEvent::ServerRequest(ServerPromptRequest {
+                id: format!("srq-{idx}"),
+                kind,
+                prompt: format!("Prompt {idx}"),
+                options: Vec::new(),
+                metadata: json!({"session_id": "s1", "prompt_id": format!("p-{idx}")}),
+            }),
+        );
+        assert!(fx.changed);
+        assert!(st
+            .waiting_items
+            .iter()
+            .any(|w| w.id == format!("ws:local:srq-{idx}") && w.kind == expected));
+    }
+    assert_eq!(st.gateways["local"].live_server_requests.len(), 4);
+}
+
+#[test]
+fn request_cancelled_removes_matching_waiting_card() {
+    let mut st = state();
+    apply(
+        &mut st,
+        GatewayEvent::ServerRequest(ServerPromptRequest {
+            id: "srq-1".into(),
+            kind: ServerPromptKind::Approval,
+            prompt: "Approve?".into(),
+            options: Vec::new(),
+            metadata: json!({"session_id": "s1", "prompt_id": "p-cancel"}),
+        }),
+    );
+    assert_eq!(st.waiting_items.len(), 1);
+
+    let fx = apply(
+        &mut st,
+        GatewayEvent::RequestCancelled {
+            request_id: "p-cancel".into(),
+            reason: Some("answered elsewhere".into()),
+        },
+    );
+    assert!(fx.changed);
+    assert!(st.waiting_items.is_empty());
+    assert!(st.gateways["local"].live_server_requests.is_empty());
 }

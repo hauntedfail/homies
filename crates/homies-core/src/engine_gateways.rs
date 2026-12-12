@@ -3,15 +3,15 @@
 use std::sync::Arc;
 
 use homies_hermes::{
-    parse_conduit_connect_uri, AgentEndpoint, GatewayAuthMode, GatewayCredentials,
+    parse_conduit_connect_uri, AgentEndpoint, GatewayAuthMode, GatewayCredentials, GatewayEvent,
     GatewayHttpClient,
 };
+use tokio::sync::broadcast;
 
 use crate::engine::{
     gateway_cf_secret_account, gateway_secret_account, ConnectedGateway, HomiesEngine,
 };
 use crate::error::{CoreError, CoreResult};
-use crate::group_orchestrator::ensure_linked_pair;
 use crate::state::GatewayRuntimeState;
 
 impl HomiesEngine {
@@ -182,6 +182,11 @@ impl HomiesEngine {
     }
 
     pub(crate) async fn connect_gateway(self: &Arc<Self>, gateway_id: &str) -> CoreResult<()> {
+        self.cancel_reconnect_loop(gateway_id);
+        self.connect_gateway_once(gateway_id).await
+    }
+
+    pub(crate) async fn connect_gateway_once(self: &Arc<Self>, gateway_id: &str) -> CoreResult<()> {
         let endpoint = self
             .fleet
             .lock()
@@ -247,15 +252,46 @@ impl HomiesEngine {
         // Best-effort owner identity; gateways that predate `runtime.describe` answer an error.
         let described = ws.runtime_describe().await.ok();
         let session_authority = ws.is_session_authority();
-
+        let replay_epoch = ws.ready_payload().replay_epoch.clone();
         let mut rx = ws.subscribe();
+
+        {
+            let mut st = self.state.write().await;
+            let entry = st.gateways.entry(gateway_id.to_string()).or_default();
+            entry.server_version = info.server_version;
+            entry.authenticated_user = info.user_id.or(info.display_name);
+            entry.session_authority = session_authority;
+            entry.loopback = is_loopback_url(&endpoint.base_http_url);
+            entry.replay_epoch = replay_epoch;
+            if let Some(desc) = &described {
+                entry.apply_runtime_description(desc);
+            }
+        }
+        // Reconcile open admissions and replay missed events before accepting new input.
+        let _ = self
+            .reconcile_gateway_sessions_with_ws(gateway_id, &ws)
+            .await;
+
         let eng = Arc::clone(self);
         let gid = gateway_id.to_string();
         let ws_task = tokio::spawn(async move {
-            while let Ok(ev) = rx.recv().await {
-                eng.handle_ws_event(&gid, ev).await;
+            loop {
+                match rx.recv().await {
+                    Ok(ev) => eng.handle_ws_event(&gid, ev).await,
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        eng.handle_ws_event(
+                            &gid,
+                            GatewayEvent::ReplayGap {
+                                replay_epoch: None,
+                                latest_seq: None,
+                            },
+                        )
+                        .await;
+                    }
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
             }
-            eng.mark_gateway_disconnected(&gid).await;
+            eng.on_gateway_ws_dropped(&gid).await;
         });
 
         {
@@ -277,22 +313,17 @@ impl HomiesEngine {
             let entry = st.gateways.entry(gateway_id.to_string()).or_default();
             entry.connected = true;
             entry.connecting = false;
-            entry.server_version = info.server_version;
-            entry.authenticated_user = info.user_id.or(info.display_name);
             entry.last_error = None;
-            entry.session_authority = session_authority;
-            entry.loopback = is_loopback_url(&endpoint.base_http_url);
-            if let Some(desc) = &described {
-                entry.apply_runtime_description(desc);
-            }
         }
         self.remember_gateway_identity(gateway_id).await;
 
         let _ = self.sync_one_gateway(gateway_id).await;
+        self.emit_state().await;
         Ok(())
     }
 
     pub(crate) async fn disconnect_gateway(&self, gateway_id: &str) -> CoreResult<()> {
+        self.cancel_reconnect_loop(gateway_id);
         let removed = self.connections.lock().await.remove(gateway_id);
         if let Some(conn) = removed {
             conn.ws_task.abort();
@@ -315,55 +346,14 @@ impl HomiesEngine {
         if let Some(entry) = st.gateways.get_mut(gateway_id) {
             entry.connected = false;
             entry.connecting = false;
+            entry.live_server_requests.clear();
         }
-    }
-
-    pub(crate) async fn setup_gateway_multiplayer(
-        &self,
-        gateway_id: &str,
-        profile: Option<&str>,
-        interrupt: bool,
-    ) -> CoreResult<()> {
-        let http = self.clone_http(gateway_id).await?;
-        let setup = http.post_rooms_setup(profile, interrupt).await?;
-        let mut st = self.state.write().await;
-        if let Some(gw) = st.gateways.get_mut(gateway_id) {
-            gw.rooms_setup_ready = setup.ready;
+        for chat in st.direct_chats.values_mut() {
+            if chat.gateway_id == gateway_id {
+                chat.runtime_session_id = None;
+                chat.needs_resubscribe = true;
+            }
         }
-        Ok(())
-    }
-
-    pub(crate) async fn link_gateways(
-        &self,
-        host_gateway_id: &str,
-        target_gateway_id: &str,
-        mark_own: bool,
-    ) -> CoreResult<()> {
-        let (http_a, label_a) = self.clone_http_and_label(host_gateway_id).await?;
-        let (http_b, label_b) = self.clone_http_and_label(target_gateway_id).await?;
-        let _ = ensure_linked_pair(&http_a, &label_a, &http_b, &label_b, mark_own).await?;
-        let _ = self.sync_one_gateway(host_gateway_id).await;
-        let _ = self.sync_one_gateway(target_gateway_id).await;
-        Ok(())
-    }
-
-    pub(crate) async fn set_gateway_link_own(
-        &self,
-        gateway_id: &str,
-        link_id: &str,
-        own: bool,
-    ) -> CoreResult<()> {
-        let http = self.clone_http(gateway_id).await?;
-        let _ = http.set_link_own(link_id, own).await?;
-        let _ = self.sync_one_gateway(gateway_id).await;
-        Ok(())
-    }
-
-    pub(crate) async fn unlink_gateway(&self, gateway_id: &str, link_id: &str) -> CoreResult<()> {
-        let http = self.clone_http(gateway_id).await?;
-        let _ = http.delete_link(link_id).await?;
-        let _ = self.sync_one_gateway(gateway_id).await;
-        Ok(())
     }
 
     pub(crate) async fn clone_http(&self, gateway_id: &str) -> CoreResult<GatewayHttpClient> {

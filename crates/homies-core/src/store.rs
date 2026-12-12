@@ -35,6 +35,13 @@ CREATE TABLE IF NOT EXISTS app_meta (
     payload_hmx1 BLOB NOT NULL,
     updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS outbound_intents (
+    intent_id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    conversation_id TEXT NOT NULL,
+    payload_hmx1 BLOB NOT NULL,
+    updated_at INTEGER NOT NULL
+);
 ";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,7 +53,7 @@ pub struct ConversationPref {
 
 /// Encrypted SQLite index store backed by bundled `rusqlite`.
 pub struct LocalIndexStore {
-    conn: Connection,
+    pub(crate) conn: Connection,
     key: MasterKey,
     path: PathBuf,
     salvaged_from_corruption: bool,
@@ -344,12 +351,12 @@ impl LocalIndexStore {
             .transpose()
     }
 
-    fn seal_json<T: Serialize>(&self, aad: &[u8], value: &T) -> CoreResult<Vec<u8>> {
+    pub(crate) fn seal_json<T: Serialize>(&self, aad: &[u8], value: &T) -> CoreResult<Vec<u8>> {
         let bytes = serde_json::to_vec(value)?;
         Ok(seal_column(&self.key, aad, &bytes)?)
     }
 
-    fn open_json<T: DeserializeOwned>(&self, aad: &[u8], blob: &[u8]) -> CoreResult<T> {
+    pub(crate) fn open_json<T: DeserializeOwned>(&self, aad: &[u8], blob: &[u8]) -> CoreResult<T> {
         let plaintext = open_column(&self.key, aad, blob)?;
         Ok(serde_json::from_slice(&plaintext)?)
     }
@@ -408,7 +415,7 @@ fn agent_aad(agent_id: &str) -> Vec<u8> {
     format!("homies:index:v1:agent_endpoints:{agent_id}").into_bytes()
 }
 
-fn now_unix_secs() -> i64 {
+pub(crate) fn now_unix_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)

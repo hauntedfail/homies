@@ -1,6 +1,9 @@
 import type { GatewayView } from "../types/core";
 
-function isLoopbackGateway(gateway: GatewayView): boolean {
+export function isLoopbackGateway(gateway: GatewayView): boolean {
+  if (typeof gateway.loopback === "boolean") {
+    return gateway.loopback;
+  }
   return /(^|\/\/)(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(gateway.base_http_url);
 }
 

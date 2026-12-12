@@ -1,0 +1,172 @@
+/* Turn Failure Cards, Delivery Actions, Composer Offline/Error Bars & Sidebar Rename */
+
+.turn-failure-card {
+  padding: var(--surface-pad-y) var(--surface-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rhythm-2);
+}
+
+.turn-failure-card.unprocessed {
+  border-color: rgba(248, 113, 113, 0.34);
+  background: var(--danger-wash);
+}
+
+.turn-failure-card.partial {
+  border-color: rgba(245, 158, 11, 0.34);
+  background: var(--warn-wash);
+}
+
+.turn-failure-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rhythm-2);
+  flex-wrap: wrap;
+}
+
+.turn-failure-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.turn-failure-icon {
+  flex-shrink: 0;
+  color: var(--danger-text);
+}
+
+.turn-failure-card.partial .turn-failure-icon {
+  color: var(--warn-text);
+}
+
+.turn-failure-headline {
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--text-primary);
+}
+
+.turn-failure-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.turn-failure-detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.turn-failure-confirm {
+  padding: var(--surface-pad-y) var(--surface-pad-x);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-control);
+  background: var(--inset);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rhythm-2);
+}
+
+.turn-failure-confirm-copy {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-primary);
+}
+
+.turn-failure-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--rhythm-2);
+  flex-wrap: wrap;
+}
+
+.turn-failure-error {
+  font-size: 11.5px;
+  color: var(--danger-text);
+}
+
+.msg-delivery-action {
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--accent-text);
+}
+
+.composer-error-bar,
+.composer-offline-bar {
+  padding: var(--surface-pad-y) var(--surface-pad-x);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.composer-error-bar {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rhythm-2);
+  background: var(--danger-wash);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  color: var(--text-primary);
+}
+
+.composer-error-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.composer-offline-bar {
+  background: var(--warn-wash);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: var(--text-primary);
+}
+
+.composer-offline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rhythm-2);
+  flex-wrap: wrap;
+}
+
+.composer-offline-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.composer-offline-item {
+  display: flex;
+  align-items: center;
+  gap: var(--rhythm-2);
+}
+
+.composer-offline-item-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.composer-attach-reason {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding-left: 2px;
+}
+
+.sidebar-rename-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 6px;
+}

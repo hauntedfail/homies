@@ -9,6 +9,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::dto_views::{AttachmentView, UnifiedMessage};
+use crate::history_failure::{is_failed_turn_row, parse_turn_failure};
 
 /// Id prefix of a row the server identified by its durable transcript row id.
 pub(crate) const ROW_ID_PREFIX: &str = "row:";
@@ -31,12 +32,38 @@ pub(crate) fn row_message_id(row_id: i64) -> String {
 pub(crate) fn parse_history_rows(conv_id: &str, rows: &[Value]) -> Vec<UnifiedMessage> {
     let mut seen: HashMap<String, u32> = HashMap::new();
     let mut out = Vec::with_capacity(rows.len());
+    let (mut tool_rows, mut tool_calls) = (0u32, 0u32);
     for row in rows {
-        let Some(mut msg) = parse_history_row(conv_id, row) else {
+        let prior = if is_failed_turn_row(row) {
+            let count = tool_rows.max(tool_calls);
+            tool_rows = 0;
+            tool_calls = 0;
+            count
+        } else {
+            let role = row.get("role").and_then(Value::as_str).unwrap_or("");
+            let kind = row
+                .get("event_kind")
+                .or_else(|| row.get("type"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if role == "user" {
+                tool_rows = 0;
+                tool_calls = 0;
+            } else if role == "tool" || kind.starts_with("tool.") {
+                tool_rows = tool_rows.saturating_add(1);
+            } else if let Some(arr) = row
+                .get("tool_events")
+                .or_else(|| row.get("tool_calls"))
+                .and_then(Value::as_array)
+            {
+                tool_calls = tool_calls.saturating_add(arr.len() as u32);
+            }
+            0
+        };
+        let Some(mut msg) = parse_history_row_with_tools(conv_id, row, prior) else {
             continue;
         };
         if msg.id.starts_with(CONTENT_ID_PREFIX) {
-            // Identical unidentified rows in one batch stay distinct, in server order.
             let count = seen.entry(msg.id.clone()).or_insert(0);
             if *count > 0 {
                 msg.id = format!("{}:{}", msg.id, *count);
@@ -49,20 +76,35 @@ pub(crate) fn parse_history_rows(conv_id: &str, rows: &[Value]) -> Vec<UnifiedMe
 }
 
 /// Parse one server row. `seq` is the server's ordering key, or `0` when it sent none.
+/// Test-only convenience wrapper: parse one row without the tool-prior context.
+#[cfg(test)]
 pub(crate) fn parse_history_row(conv_id: &str, row: &Value) -> Option<UnifiedMessage> {
+    parse_history_row_with_tools(conv_id, row, 0)
+}
+
+fn parse_history_row_with_tools(
+    conv_id: &str,
+    row: &Value,
+    prior_tools: u32,
+) -> Option<UnifiedMessage> {
     if row.get("display_kind").and_then(Value::as_str) == Some("hidden") {
         return None;
     }
-    let role = row
+    let failed_turn = is_failed_turn_row(row);
+    let mut role = row
         .get("role")
         .and_then(Value::as_str)
         .unwrap_or("assistant")
         .to_string();
     let text = row_text(row);
     let attachments = parse_attachments(row.get("attachments"));
-    if text.is_empty() && attachments.is_empty() {
+    if text.is_empty() && attachments.is_empty() && !failed_turn {
         return None;
     }
+    let failure = failed_turn.then(|| {
+        role = "system".to_string();
+        parse_turn_failure(row, &text, prior_tools)
+    });
 
     let row_id = int_field(row, &["row_id"]).or_else(|| row.get("id").and_then(Value::as_i64));
     let explicit_seq = int_field(row, &SEQ_KEYS);
@@ -79,6 +121,11 @@ pub(crate) fn parse_history_row(conv_id: &str, row: &Value) -> Option<UnifiedMes
         .unwrap_or_else(|| content_id(conv_id, &role, timestamp, &text));
 
     let is_outgoing = role == "user";
+    let event_kind = if failed_turn {
+        "turn.failed".to_string()
+    } else {
+        format!("message.{role}")
+    };
     Some(UnifiedMessage {
         id,
         conversation_id: conv_id.to_string(),
@@ -89,11 +136,13 @@ pub(crate) fn parse_history_row(conv_id: &str, row: &Value) -> Option<UnifiedMes
         reasoning: str_field(row, "reasoning"),
         timestamp,
         delivery_status: Some("delivered".to_string()),
-        event_kind: format!("message.{role}"),
+        event_kind,
         submission_id: str_field(row, "submission_id").or_else(|| str_field(row, "input_id")),
         client_id: str_field(row, "client_id"),
+        admission_id: str_field(row, "admission_id"),
         attachments,
         role,
+        failure,
         ..UnifiedMessage::default()
     })
 }
@@ -308,5 +357,47 @@ mod tests {
         assert_eq!(msg.attachments[1].mime, "application/zip");
         assert_eq!(msg.attachments[2].path, "/cache/c.jpeg");
         assert_eq!(msg.attachments[2].mime, "image/jpeg");
+    }
+
+    #[test]
+    fn failed_turn_row_is_not_assistant_prose() {
+        let unprocessed = json!({
+            "row_id": 50, "role": "assistant", "display_kind": "failed_turn",
+            "text": "Your request was not processed. Send it again to retry.",
+            "failure_reason": "rate_limit: 429 Too Many Requests",
+            "failure_retryable": true, "admission_id": "adm-50"
+        });
+        let msg = parse_history_row("dm:inst:s1", &unprocessed).unwrap();
+        assert_eq!(
+            (msg.role.as_str(), msg.event_kind.as_str()),
+            ("system", "turn.failed")
+        );
+        assert_eq!(msg.admission_id.as_deref(), Some("adm-50"));
+        let f = msg.failure.as_ref().unwrap();
+        assert!(!f.partial && f.failure_retryable == Some(true) && f.tool_count.is_none());
+        assert_eq!(
+            f.failure_reason.as_deref(),
+            Some("rate_limit: 429 Too Many Requests")
+        );
+
+        let batch = vec![
+            json!({"row_id": 51, "role": "user", "text": "run checks"}),
+            json!({"row_id": 52, "role": "tool", "text": "ok 1"}),
+            json!({"row_id": 53, "role": "tool", "text": "ok 2"}),
+            json!({"row_id": 54, "role": "assistant", "display_kind": "failed_turn",
+                   "text": "Your request was partially processed.", "failure_reason": "upstream timeout"}),
+        ];
+        let parsed = parse_history_rows("dm:inst:s1", &batch);
+        let pf = parsed.last().unwrap().failure.as_ref().unwrap();
+        assert!(pf.partial && pf.tool_count == Some(2));
+        assert_eq!(pf.failure_reason.as_deref(), Some("upstream timeout"));
+
+        let standalone = json!({"row_id": 55, "role": "assistant", "display_kind": "failed_turn",
+            "text": "Your request was partially processed. Check tool output before sending again."});
+        let spf = parse_history_row("dm:inst:s1", &standalone)
+            .unwrap()
+            .failure
+            .unwrap();
+        assert!(spf.partial && spf.failure_reason.is_none());
     }
 }

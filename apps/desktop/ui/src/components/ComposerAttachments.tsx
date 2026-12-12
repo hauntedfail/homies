@@ -11,6 +11,7 @@ function formatBytes(bytes: number): string {
 interface ComposerAttachmentsProps {
   attachments: ComposerAttachment[];
   error: string | null;
+  disabled?: boolean;
   fileInputRef: RefObject<HTMLInputElement | null>;
   onChange: (event: ChangeEvent<HTMLInputElement>) => void;
   onRemove: (id: string) => void;
@@ -19,6 +20,7 @@ interface ComposerAttachmentsProps {
 export function ComposerAttachments({
   attachments,
   error,
+  disabled = false,
   fileInputRef,
   onChange,
   onRemove,
@@ -29,6 +31,7 @@ export function ComposerAttachments({
         ref={fileInputRef}
         type="file"
         multiple
+        disabled={disabled}
         className="sr-only"
         aria-label="Attach files"
         onChange={onChange}
@@ -72,16 +75,19 @@ export function ComposerAttachments({
 export function ComposerAttachButton({
   onClick,
   disabled = false,
+  disabledReason,
 }: {
   onClick: () => void;
   disabled?: boolean;
+  disabledReason?: string | null;
 }) {
+  const label = disabled && disabledReason ? disabledReason : "Attach image or file";
   return (
     <button
       type="button"
       className="icon-btn composer-attach-btn"
-      title="Attach image or file"
-      aria-label="Attach image or file"
+      title={label}
+      aria-label={label}
       disabled={disabled}
       onClick={onClick}
     >

@@ -24,6 +24,7 @@ mod engine_waiting;
 mod engine_ws_events;
 pub mod error;
 pub mod group_orchestrator;
+mod history_failure;
 mod history_parse;
 mod instance_identity;
 mod message_merge;

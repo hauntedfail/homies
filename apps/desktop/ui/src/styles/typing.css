@@ -3,13 +3,13 @@
 .typing-indicator {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--indicator-gap);
   min-width: 0;
   max-width: 100%;
-  font-size: 11.5px;
+  font-size: var(--indicator-font);
   font-weight: 520;
   color: var(--text-secondary);
-  line-height: 1.2;
+  line-height: var(--indicator-line-height);
   vertical-align: middle;
 }
 
@@ -18,11 +18,12 @@
 }
 
 .typing-indicator-row {
+  gap: 6px;
   font-size: 11.5px;
 }
 
 .typing-sand {
-  width: 31px;
+  width: 32px;
   height: 16px;
   flex: 0 0 auto;
   display: block;

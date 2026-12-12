@@ -149,6 +149,61 @@ export function applyPersonaUpdate(
   });
 }
 
+export function applyMockSendMessage(
+  snapshot: AppStateSnapshot,
+  messagesByConv: Record<string, UnifiedMessage[]>,
+  cmd: Extract<CoreCommand, { command: "send_message" }>,
+  seq: number,
+): void {
+  const list = messagesByConv[cmd.conversation_id] ?? [];
+  const msg: UnifiedMessage = {
+    id: `mock-msg-${seq}`,
+    conversation_id: cmd.conversation_id,
+    seq: list.length + 1,
+    role: "user",
+    sender_name: "You",
+    is_outgoing: true,
+    text: cmd.text,
+    tool_events: [],
+    timestamp: Math.floor(Date.now() / 1000),
+    delivery_status: "delivered",
+    submission_id: cmd.intent_id ?? null,
+    event_kind: "message.user",
+  };
+  messagesByConv[cmd.conversation_id] = [...list, msg];
+  snapshot.conversations = snapshot.conversations.map((c) =>
+    c.id === cmd.conversation_id
+      ? {
+          ...c,
+          last_message_preview: cmd.text,
+          draft_text: null,
+          latest_seq: msg.seq,
+          model: cmd.model ?? c.model ?? null,
+          reasoning_effort: cmd.reasoning_effort ?? c.reasoning_effort ?? null,
+        }
+      : c,
+  );
+}
+
+export function applyMockSessionConfig(
+  snapshot: AppStateSnapshot,
+  cmd: Extract<CoreCommand, { command: "set_session_config" }>,
+): void {
+  snapshot.conversations = snapshot.conversations.map((c) => {
+    if (c.id !== cmd.conversation_id) return c;
+    const nextEffort =
+      cmd.reasoning_effort !== undefined
+        ? cmd.reasoning_effort || null
+        : c.reasoning_effort ?? null;
+    return {
+      ...c,
+      model: cmd.model ?? c.model ?? null,
+      provider: cmd.provider ?? c.provider ?? null,
+      reasoning_effort: nextEffort,
+    };
+  });
+}
+
 export function createMockDirectSummary(
   cmd: Extract<CoreCommand, { command: "create_direct_chat" }>,
   gateways: GatewayView[],

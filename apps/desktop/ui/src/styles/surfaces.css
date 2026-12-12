@@ -218,7 +218,7 @@
 /* Separate Semantic Event Surfaces: ReasoningBubble & ToolEventBubble */
 .event-surface {
   width: fit-content;
-  min-width: min(100%, 320px);
+  min-width: min(100%, 240px);
   max-width: var(--chat-max-width);
   border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
@@ -233,14 +233,14 @@
   min-height: 36px;
   border: none;
   background: transparent;
-  padding: 8px 12px;
+  padding: var(--surface-pad-y) var(--surface-pad-x);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--rhythm-2);
   text-align: left;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--indicator-font);
 }
 
 .event-surface-toggle:hover {
@@ -279,16 +279,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.event-surface-time {
-  margin-left: auto;
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .event-surface-snippet {
   flex: 1 1 0;
   min-width: 0;
@@ -302,7 +292,7 @@
 }
 
 .reasoning-body {
-  padding: 8px 12px 10px;
+  padding: var(--surface-pad-y) var(--surface-pad-x);
   border-top: 1px solid var(--separator);
   background: var(--inset);
   font-family: var(--font-mono);
@@ -325,18 +315,18 @@
 }
 
 .tool-bubble-details {
-  padding: 8px 11px 10px;
+  padding: var(--surface-pad-y) var(--surface-pad-x);
   border-top: 1px solid var(--separator);
   background: var(--inset);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--rhythm-2);
 }
 
 .tool-detail-section {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--rhythm-1);
 }
 
 .tool-detail-label {
@@ -349,7 +339,7 @@
 
 .tool-detail-pre {
   margin: 0;
-  padding: 6px 8px;
+  padding: var(--surface-pad-y) var(--surface-pad-x);
   border-radius: var(--radius-xs);
   background: var(--fill-1);
   border: 1px solid var(--border-subtle);
@@ -364,20 +354,24 @@
 .working-indicator {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
+  gap: var(--indicator-gap);
+  font-size: var(--indicator-font);
+  line-height: var(--indicator-line-height);
   font-weight: 550;
   color: var(--text-secondary);
   min-width: 0;
 }
 
 .working-indicator.compact {
+  gap: 6px;
   font-size: 11.5px;
 }
 
 .working-glyph {
   font-family: var(--font-mono);
   color: var(--accent-text);
+  width: 12px;
+  text-align: center;
   flex-shrink: 0;
 }
 
@@ -430,15 +424,15 @@
   --tb-iris-d: rgba(196, 181, 253, 0.4);
   flex-shrink: 0;
   align-self: flex-start;
-  margin: 2px 0 8px 10px;
-  padding: 0;
+  margin: 0;
+  padding: var(--rhythm-1) var(--chat-gutter-x) var(--rhythm-2);
   border: 0;
   background: none;
   box-shadow: none;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  max-width: calc(100% - 28px);
+  gap: var(--indicator-gap);
+  max-width: 100%;
 }
 
 :root[data-theme="light"] .thinking-bubbles-dock {
@@ -452,6 +446,32 @@
   --tb-iris-b: rgba(34, 184, 207, 0.8);
   --tb-iris-c: rgba(59, 130, 246, 0.5);
   --tb-iris-d: rgba(139, 92, 246, 0.36);
+}
+
+:root[data-theme="black"] .thinking-bubbles-dock {
+  --tb-core: rgba(232, 248, 246, 0.82);
+  --tb-tint: rgba(102, 224, 218, 0.26);
+  --tb-veil: rgba(148, 214, 228, 0.08);
+  --tb-hairline: rgba(196, 238, 236, 0.46);
+  --tb-depth: rgba(30, 186, 196, 0.24);
+  --tb-shadow: rgba(0, 0, 0, 0.45);
+  --tb-iris-a: rgba(94, 234, 212, 0.92);
+  --tb-iris-b: rgba(216, 246, 248, 0.92);
+  --tb-iris-c: rgba(120, 186, 250, 0.6);
+  --tb-iris-d: rgba(190, 176, 250, 0.45);
+}
+
+:root:is([data-theme="glass"], [data-render-mode="native"]) .thinking-bubbles-dock {
+  --tb-core: rgba(232, 248, 246, 0.86);
+  --tb-tint: rgba(112, 224, 220, 0.28);
+  --tb-veil: rgba(164, 222, 236, 0.1);
+  --tb-hairline: rgba(208, 242, 242, 0.52);
+  --tb-depth: rgba(38, 192, 202, 0.26);
+  --tb-shadow: rgba(0, 0, 0, 0.32);
+  --tb-iris-a: rgba(94, 234, 212, 0.92);
+  --tb-iris-b: rgba(220, 246, 248, 0.94);
+  --tb-iris-c: rgba(125, 190, 250, 0.58);
+  --tb-iris-d: rgba(196, 181, 250, 0.44);
 }
 
 .thinking-bubble-track {
@@ -566,7 +586,8 @@
 }
 
 .thinking-bubbles-label {
-  font-size: 12px;
+  font-size: var(--indicator-font);
+  line-height: var(--indicator-line-height);
   font-weight: 520;
   font-style: italic;
   letter-spacing: 0.008em;

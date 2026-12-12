@@ -38,6 +38,7 @@ interface FloatingChatWindowProps {
   onAcceptCall: () => void;
   onDeclineCall: () => void;
   onDispatch: (command: CoreCommand) => Promise<void>;
+  onDispatchStrict?: (command: CoreCommand) => Promise<void>;
 }
 
 export function FloatingChatWindow({
@@ -67,6 +68,7 @@ export function FloatingChatWindow({
   onAcceptCall,
   onDeclineCall,
   onDispatch,
+  onDispatchStrict,
 }: FloatingChatWindowProps) {
   return (
     <div className="floating-chat-shell" data-testid="floating-chat-window">
@@ -100,6 +102,7 @@ export function FloatingChatWindow({
         onToggleAlwaysOnTop={onToggleAlwaysOnTop}
         onFocusMainWindow={onFocusMainWindow}
         onDispatch={onDispatch}
+        onDispatchStrict={onDispatchStrict}
       />
       <CallHud
         call={activeCall}

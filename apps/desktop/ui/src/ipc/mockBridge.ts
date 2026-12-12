@@ -12,6 +12,8 @@ import type { CoreBridge } from "./bridge";
 import { createInitialMockData } from "./mockData";
 import { MockIdentityStore } from "./mockIdentity";
 import {
+  applyMockSendMessage,
+  applyMockSessionConfig,
   applyPersonaUpdate,
   createDefaultCallRing,
   createImportedYumekoGateway,
@@ -28,6 +30,7 @@ export class MockCoreBridge implements CoreBridge {
   private pendingRingsByGateway: Record<string, CallRing[]> = {};
   public readonly dispatchedCommands: CoreCommand[] = [];
   public readonly identityStore = new MockIdentityStore();
+  private seenIntentIds = new Set<string>();
   private seq = 100;
 
   constructor(initial?: AppStateSnapshot) {
@@ -214,6 +217,12 @@ export class MockCoreBridge implements CoreBridge {
         this.emitState();
         return;
       case "create_direct_chat": {
+        if (command.intent_id) {
+          if (this.seenIntentIds.has(`create:${command.intent_id}`)) {
+            return;
+          }
+          this.seenIntentIds.add(`create:${command.intent_id}`);
+        }
         const conv = createMockDirectSummary(command, this.snapshot.gateways, ++this.seq);
         this.snapshot.conversations.unshift(conv);
         this.messagesByConv[conv.id] = [];
@@ -222,53 +231,36 @@ export class MockCoreBridge implements CoreBridge {
         return;
       }
       case "send_message": {
+        if (command.intent_id) {
+          if (this.seenIntentIds.has(`send:${command.intent_id}`)) return;
+          this.seenIntentIds.add(`send:${command.intent_id}`);
+        }
+        applyMockSendMessage(this.snapshot, this.messagesByConv, command, ++this.seq);
+        this.emitState();
+        return;
+      }
+      case "retry_submission": {
         const list = this.messagesByConv[command.conversation_id] ?? [];
-        const msg: UnifiedMessage = {
-          id: `mock-msg-${++this.seq}`,
-          conversation_id: command.conversation_id,
-          seq: list.length + 1,
-          role: "user",
-          sender_name: "You",
-          is_outgoing: true,
-          text: command.text,
-          tool_events: [],
-          timestamp: Math.floor(Date.now() / 1000),
-          delivery_status: "delivered",
-          event_kind: "message.user",
-        };
-        this.messagesByConv[command.conversation_id] = [...list, msg];
-        this.snapshot.conversations = this.snapshot.conversations.map((c) =>
-          c.id === command.conversation_id
-            ? {
-                ...c,
-                last_message_preview: command.text,
-                draft_text: null,
-                latest_seq: msg.seq,
-                model: command.model ?? c.model ?? null,
-                reasoning_effort: command.reasoning_effort ?? c.reasoning_effort ?? null,
-              }
-            : c,
+        this.messagesByConv[command.conversation_id] = list.map((m) =>
+          m.submission_id === command.intent_id || m.id === command.intent_id
+            ? { ...m, delivery_status: "delivered" }
+            : m,
         );
         this.emitState();
         return;
       }
-      case "set_session_config": {
-        this.snapshot.conversations = this.snapshot.conversations.map((c) => {
-          if (c.id !== command.conversation_id) return c;
-          const nextEffort =
-            command.reasoning_effort !== undefined
-              ? command.reasoning_effort || null
-              : c.reasoning_effort ?? null;
-          return {
-            ...c,
-            model: command.model ?? c.model ?? null,
-            provider: command.provider ?? c.provider ?? null,
-            reasoning_effort: nextEffort,
-          };
-        });
+      case "cancel_queued_prompt": {
+        const list = this.messagesByConv[command.conversation_id] ?? [];
+        this.messagesByConv[command.conversation_id] = list.map((m) =>
+          m.admission_id === command.admission_id ? { ...m, delivery_status: "cancelled" } : m,
+        );
         this.emitState();
         return;
       }
+      case "set_session_config":
+        applyMockSessionConfig(this.snapshot, command);
+        this.emitState();
+        return;
       case "set_conversation_draft":
         this.snapshot.conversations = this.snapshot.conversations.map((c) =>
           c.id === command.conversation_id ? { ...c, draft_text: command.text || null } : c,

@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useModalDismiss } from "../hooks/useModalDismiss";
 import type { CoreCommand, GatewayView } from "../types/core";
 import { resolveProfileAvatar } from "../utils/avatars";
 import { dedupeGateways } from "../utils/gateways";
+import { createClientId } from "../utils/ids";
 import { Avatar } from "./Avatar";
 import { IconCheck, IconClose } from "./Icons";
 
@@ -18,7 +19,18 @@ export function NewChatModal({ open, gateways, onClose, onDispatch }: NewChatMod
   const [gatewayId, setGatewayId] = useState("");
   const [profile, setProfile] = useState("");
   const [title, setTitle] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  const requestIdRef = useRef<string | null>(null);
   const dismiss = useModalDismiss(open, onClose);
+
+  useEffect(() => {
+    submittingRef.current = false;
+    requestIdRef.current = null;
+    setSubmitting(false);
+    setError(null);
+  }, [open]);
 
   if (!open) return null;
 
@@ -37,15 +49,29 @@ export function NewChatModal({ open, gateways, onClose, onDispatch }: NewChatMod
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!activeGwId) return;
-    await onDispatch({
-      command: "create_direct_chat",
-      gateway_id: activeGwId,
-      profile: activeProfile || undefined,
-      title: title.trim() || undefined,
-    });
-    setTitle("");
-    onClose();
+    if (!activeGwId || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setError(null);
+    const requestId = requestIdRef.current ?? createClientId();
+    requestIdRef.current = requestId;
+    try {
+      await onDispatch({
+        command: "create_direct_chat",
+        gateway_id: activeGwId,
+        profile: activeProfile || undefined,
+        title: title.trim() || undefined,
+        intent_id: requestId,
+      });
+      requestIdRef.current = null;
+      setTitle("");
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -165,8 +191,14 @@ export function NewChatModal({ open, gateways, onClose, onDispatch }: NewChatMod
             onChange={(e) => setTitle(e.target.value)}
           />
 
-          <button type="submit" className="btn btn-accent" disabled={!activeGwId}>
-            Start chat
+          {error && (
+            <div className="banner-alert" role="alert">
+              {error}
+            </div>
+          )}
+
+          <button type="submit" className="btn btn-accent" disabled={!activeGwId || submitting}>
+            {submitting ? "Starting…" : "Start chat"}
           </button>
         </form>
       </div>

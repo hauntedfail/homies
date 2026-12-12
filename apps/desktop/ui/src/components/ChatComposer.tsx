@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useComposerSubmit } from "../hooks/useComposerSubmit";
 import { useComposerAttachments } from "../state/useComposerAttachments";
 import { useImeGuard } from "../state/useImeGuard";
 import type {
@@ -7,8 +8,11 @@ import type {
   UnifiedConversationSummary,
   UnifiedMessage,
 } from "../types/core";
+import { isLoopbackGateway } from "../utils/gateways";
 import { ComposerAttachments, ComposerAttachButton } from "./ComposerAttachments";
 import { ComposerControls } from "./ComposerControls";
+import { ComposerStatusBars } from "./ComposerStatusBars";
+import { ComposerSuggestionPopover } from "./ComposerSuggestionPopover";
 import { IconArrowUp, IconClose, IconStop } from "./Icons";
 
 interface ChatComposerProps {
@@ -28,8 +32,10 @@ interface ChatComposerProps {
     model?: string,
     reasoningEffort?: string,
     attachments?: ComposerAttachment[],
+    intentId?: string,
   ) => Promise<void>;
   onStop: () => Promise<void>;
+  onReconnectGateway?: (gatewayId: string) => Promise<void>;
   onDraftChange: (text: string) => void;
 }
 
@@ -49,13 +55,13 @@ export function ChatComposer({
   onConfigureSession,
   onSend,
   onStop,
+  onReconnectGateway,
   onDraftChange,
 }: ChatComposerProps) {
   const [text, setText] = useState(conversation?.draft_text ?? "");
   const [selectedModel, setSelectedModel] = useState(conversation?.model ?? "");
   const [selectedProvider, setSelectedProvider] = useState(conversation?.provider ?? "");
   const [selectedEffort, setSelectedEffort] = useState(conversation?.reasoning_effort ?? "");
-  const [sending, setSending] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [popoverDismissed, setPopoverDismissed] = useState(false);
   const ime = useImeGuard();
@@ -74,6 +80,37 @@ export function ChatComposer({
   const activeGateway = conversation
     ? (gateways.find((g) => g.gateway_id === conversation.gateway_id) ?? null)
     : null;
+  const attachmentsAllowed = !activeGateway || isLoopbackGateway(activeGateway);
+  const attachmentsDisabledReason = !attachmentsAllowed
+    ? `Attachments unavailable: ${activeGateway.display_name} is a remote gateway and cannot read local disk paths.`
+    : null;
+
+  const {
+    submitting,
+    sendError,
+    clearSendError,
+    offlineQueue,
+    resetPendingIntent,
+    submitMessage,
+    queueOfflinePrompt,
+    cancelOfflinePrompt,
+  } = useComposerSubmit({
+    conversation,
+    activeGateway,
+    text,
+    selectedModel,
+    selectedEffort,
+    replyTarget,
+    attachments,
+    attachmentsAllowed,
+    onSend,
+    onClearSuccess: () => {
+      setText("");
+      clearAttachments();
+      setPopoverDismissed(false);
+      onClearReply();
+    },
+  });
 
   useEffect(() => {
     if (prevConvId.current !== (conversation?.id ?? null)) {
@@ -139,6 +176,7 @@ export function ChatComposer({
     if (!mentionMatch) return;
     const prefixEnd = text.length - mentionMatch[1].length;
     const updated = `${text.slice(0, prefixEnd)}${handle} `;
+    resetPendingIntent();
     setText(updated);
     onDraftChange(updated);
     setActiveSuggestion(0);
@@ -148,32 +186,12 @@ export function ChatComposer({
 
   const applySlash = (cmd: string) => {
     const updated = `${cmd} `;
+    resetPendingIntent();
     setText(updated);
     onDraftChange(updated);
     setActiveSuggestion(0);
     setPopoverDismissed(false);
     textareaRef.current?.focus();
-  };
-
-  const submitMessage = async () => {
-    const clean = text.trim();
-    if ((!clean && attachments.length === 0) || !conversation || sending) return;
-    setSending(true);
-    try {
-      await onSend(
-        clean,
-        replyTarget?.thread_id ?? undefined,
-        selectedModel || undefined,
-        selectedEffort || undefined,
-        attachments.length > 0 ? attachments : undefined,
-      );
-      setText("");
-      clearAttachments();
-      setPopoverDismissed(false);
-      onClearReply();
-    } finally {
-      setSending(false);
-    }
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -238,61 +256,33 @@ export function ChatComposer({
       <ComposerAttachments
         attachments={attachments}
         error={attachmentError}
+        disabled={!conversation || submitting || !attachmentsAllowed}
         fileInputRef={fileInputRef}
         onChange={handleFileChange}
         onRemove={removeAttachment}
       />
-      {mentionCandidates.length > 0 && (
-        <div
-          className="slash-popover"
-          role="listbox"
-          aria-label="Mention bot suggestions"
-          data-glass-island="composer-popover"
-          data-glass-layer="3"
-          data-glass-variant="overlay"
-        >
-          {mentionCandidates.map((cand, idx) => (
-            <button
-              key={cand.handle}
-              type="button"
-              className={idx === activeSuggestion ? "palette-item selected" : "palette-item"}
-              onMouseEnter={() => setActiveSuggestion(idx)}
-              onClick={() => applyMention(cand.handle)}
-            >
-              <span className="palette-item-label">
-                <strong>@{cand.handle}</strong> · {cand.label}
-              </span>
-              {cand.gateway && <span className="badge">{cand.gateway}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {slashCandidates.length > 0 && (
-        <div
-          className="slash-popover"
-          role="listbox"
-          aria-label="Slash command suggestions"
-          data-glass-island="composer-popover"
-          data-glass-layer="3"
-          data-glass-variant="overlay"
-        >
-          {slashCandidates.map((item, idx) => (
-            <button
-              key={item.cmd}
-              type="button"
-              className={idx === activeSuggestion ? "palette-item selected" : "palette-item"}
-              onMouseEnter={() => setActiveSuggestion(idx)}
-              onClick={() => applySlash(item.cmd)}
-            >
-              <span className="palette-item-label">
-                <strong>{item.cmd}</strong>
-              </span>
-              <span className="pane-subtitle palette-item-hint">{item.desc}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      <ComposerStatusBars
+        sendError={sendError}
+        onClearSendError={clearSendError}
+        hasAttachments={attachments.length > 0}
+        attachmentsAllowed={attachmentsAllowed}
+        onClearAttachments={clearAttachments}
+        activeGateway={activeGateway}
+        offlineQueue={offlineQueue}
+        submitting={submitting}
+        canQueueText={Boolean(text.trim())}
+        onQueueOffline={queueOfflinePrompt}
+        onCancelOffline={cancelOfflinePrompt}
+        onReconnectGateway={onReconnectGateway}
+      />
+      <ComposerSuggestionPopover
+        mentionCandidates={mentionCandidates}
+        slashCandidates={slashCandidates}
+        activeSuggestion={activeSuggestion}
+        onHoverIndex={setActiveSuggestion}
+        onPickMention={applyMention}
+        onPickSlash={applySlash}
+      />
 
       {replyTarget && (
         <div className="msg-reply-bar">
@@ -317,7 +307,8 @@ export function ChatComposer({
       <div className="composer-input-row">
         <ComposerAttachButton
           onClick={() => fileInputRef.current?.click()}
-          disabled={!conversation || sending}
+          disabled={!conversation || submitting || !attachmentsAllowed}
+          disabledReason={attachmentsDisabledReason}
         />
         <div className="composer-pill">
           <textarea
@@ -329,6 +320,7 @@ export function ChatComposer({
             placeholder={placeholder}
             value={text}
             onChange={(e) => {
+              resetPendingIntent();
               setText(e.target.value);
               setPopoverDismissed(false);
               onDraftChange(e.target.value);
@@ -359,7 +351,7 @@ export function ChatComposer({
                   : "icon-btn composer-send-btn"
               }
               disabled={
-                !conversation || (!text.trim() && attachments.length === 0) || sending
+                !conversation || (!text.trim() && attachments.length === 0) || submitting
               }
               aria-label="Send message"
               onClick={() => void submitMessage()}
@@ -370,6 +362,12 @@ export function ChatComposer({
         )}
       </div>
 
+      {attachmentsDisabledReason && conversation && (
+        <div className="composer-attach-reason" role="note">
+          {attachmentsDisabledReason}
+        </div>
+      )}
+
       {isDirect && (
         <div className="composer-footer">
           <ComposerControls
@@ -378,7 +376,7 @@ export function ChatComposer({
             model={selectedModel}
             provider={selectedProvider}
             effort={selectedEffort}
-            disabled={!conversation || sending}
+            disabled={!conversation || submitting}
             onSelectModel={(nextModel, nextProvider) => {
               setSelectedModel(nextModel);
               setSelectedProvider(nextProvider);
@@ -412,7 +410,7 @@ export function ChatComposer({
                   : "icon-btn composer-send-btn"
               }
               disabled={
-                !conversation || (!text.trim() && attachments.length === 0) || sending
+                !conversation || (!text.trim() && attachments.length === 0) || submitting
               }
               aria-label="Send message"
               onClick={() => void submitMessage()}

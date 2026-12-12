@@ -85,7 +85,7 @@ export function TimelineHeader({
         <div className="stack" style={{ gap: 2, minWidth: 0, flex: 1 }}>
           <div className="row" style={{ gap: 8, minWidth: 0 }}>
             <h1 className="pane-title">
-              {conversation ? conversation.title : "Homies Conduit Console"}
+              {conversation ? (conversation.title || "New chat") : "Homies Conduit Console"}
             </h1>
             {conversation?.transport === "host_rpc" && (
               <span className="status-tag ok">HOST RPC</span>

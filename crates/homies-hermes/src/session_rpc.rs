@@ -21,6 +21,20 @@ pub struct SessionCreatePlan {
     pub deferred_reasoning: Option<String>,
 }
 
+impl SessionCreatePlan {
+    pub(crate) fn with_session_authority(mut self, session_authority: bool) -> Self {
+        if session_authority {
+            return self;
+        }
+        if let Some(obj) = self.params.as_object_mut() {
+            if let Some(req_id) = obj.remove("request_id") {
+                obj.insert("idempotency_key".to_string(), req_id);
+            }
+        }
+        self
+    }
+}
+
 /// Build contract-conforming `session.create` parameters filtered against optional runtime metadata.
 pub fn build_session_create_params(
     runtime: Option<&RuntimeDescription>,
@@ -175,7 +189,8 @@ impl GatewayConnection {
             .map_err(|err| HermesError::Protocol(format!("invalid session.list result: {err}")))
     }
 
-    /// Create a 1:1 session with idempotent `request_id`, sending only advertised parameters
+    /// Create a 1:1 session using `request_id` on session-authority gateways or
+    /// `idempotency_key` on non-authority gateways, sending only allowed parameters
     /// and applying reasoning via `config.set` when `reasoning` is not advertised.
     pub async fn session_create(
         &self,
@@ -193,7 +208,8 @@ impl GatewayConnection {
             profile,
             model,
             reasoning_effort,
-        );
+        )
+        .with_session_authority(self.is_session_authority());
         let result = self.call_rpc("session.create", Some(plan.params)).await?;
         if let Some(effort) = plan.deferred_reasoning {
             let sid = result

@@ -6,7 +6,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use homies_hermes::GatewayHttpClient;
+use homies_hermes::{GatewayConnection, GatewayHttpClient};
 use serde_json::Value;
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -89,6 +89,7 @@ impl HomiesEngine {
     ) -> CoreResult<()> {
         let target = self.direct_target(conv_id).await?;
         let http = self.clone_http(&target.gateway_id).await?;
+        let ws = self.clone_ws(&target.gateway_id).await.ok();
         if append_older {
             let offset = self
                 .state
@@ -97,15 +98,19 @@ impl HomiesEngine {
                 .direct_chats
                 .get(&target.conversation_id)
                 .map_or(0, |chat| chat.history_offset);
-            let _ = self.merge_history_page(&target, &http, offset).await;
+            let _ = self
+                .merge_history_page(&target, &http, ws.as_ref(), offset)
+                .await;
             return Ok(());
         }
 
-        let ws = self.clone_ws(&target.gateway_id).await?;
-        let snapshot = ws
-            .session_resume(&target.session_id, target.profile.as_deref())
-            .await
-            .ok();
+        let snapshot = match ws.as_ref() {
+            Some(ws) => ws
+                .session_resume(&target.session_id, target.profile.as_deref())
+                .await
+                .ok(),
+            None => None,
+        };
         let mut merged = false;
         {
             let mut st = self.state.write().await;
@@ -117,37 +122,68 @@ impl HomiesEngine {
             }
         }
         if !merged {
-            let _ = self.merge_history_page(&target, &http, 0).await;
+            let _ = self
+                .merge_history_page(&target, &http, ws.as_ref(), 0)
+                .await;
         }
         Ok(())
     }
 
-    /// Fetch one transcript page (newest first, `offset` rows back from the tail) and merge it.
-    /// Returns whether the chat's messages changed.
+    /// Fetch one transcript page (HTTP `/sessions/history-page`, falling back to WS
+    /// `session.transcript`) and merge it into the chat. Returns whether messages changed.
     async fn merge_history_page(
         &self,
         target: &DirectTarget,
         http: &GatewayHttpClient,
+        ws: Option<&GatewayConnection>,
         offset: u32,
     ) -> CoreResult<bool> {
-        let page = http
+        let (rows, has_more, next_cursor) = match http
             .post_history_page(
                 &target.session_id,
                 HISTORY_PAGE_SIZE,
                 offset,
                 Some("latest"),
             )
-            .await?;
-        let rows = page
-            .get("messages")
-            .or_else(|| page.get("items"))
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let has_more = page
-            .get("has_more")
-            .and_then(Value::as_bool)
-            .unwrap_or(rows.len() as u32 >= HISTORY_PAGE_SIZE);
+            .await
+        {
+            Ok(page) => {
+                let rows = page
+                    .get("messages")
+                    .or_else(|| page.get("items"))
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let has_more = page
+                    .get("has_more")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(rows.len() as u32 >= HISTORY_PAGE_SIZE);
+                (rows, has_more, None)
+            }
+            Err(http_err) => {
+                let Some(ws_conn) = ws else {
+                    return Err(CoreError::Hermes(http_err));
+                };
+                let cursor = if offset > 0 {
+                    self.state
+                        .read()
+                        .await
+                        .direct_chats
+                        .get(&target.conversation_id)
+                        .and_then(|chat| chat.transcript_cursor.clone())
+                } else {
+                    None
+                };
+                let page = ws_conn
+                    .session_transcript(
+                        &target.session_id,
+                        cursor.as_deref(),
+                        Some(HISTORY_PAGE_SIZE),
+                    )
+                    .await?;
+                (page.items, page.has_more, Some(page.next_cursor))
+            }
+        };
         let parsed = parse_history_rows(&target.conversation_id, &rows);
 
         let mut st = self.state.write().await;
@@ -159,6 +195,9 @@ impl HomiesEngine {
         merge_history(&mut chat.messages, parsed, hold);
         let reach = offset + rows.len() as u32;
         let had_more = chat.has_more;
+        if let Some(cursor) = next_cursor {
+            chat.transcript_cursor = cursor;
+        }
         if reach > chat.history_offset || chat.history_offset == 0 {
             // Only a page that extends the loaded window says whether older rows remain.
             chat.history_offset = reach;
@@ -208,18 +247,25 @@ impl HomiesEngine {
             self.emit_state().await;
             return Ok(());
         }
-        let (http, sync_lock) = {
+        let (http, ws, sync_lock) = {
             let conns = self.connections.lock().await;
             let Some(conn) = conns.get(&target.gateway_id) else {
                 return Ok(());
             };
-            (conn.http.clone(), Arc::clone(&conn.sync_lock))
+            (
+                conn.http.clone(),
+                conn.ws.clone(),
+                Arc::clone(&conn.sync_lock),
+            )
         };
         // Skip this round while the gateway's own sync runs; the next trigger catches up.
         let Ok(_sync) = sync_lock.try_lock() else {
             return Ok(());
         };
-        if self.merge_history_page(&target, &http, 0).await? {
+        if self
+            .merge_history_page(&target, &http, Some(&ws), 0)
+            .await?
+        {
             self.emit_state().await;
         }
         Ok(())
@@ -228,7 +274,7 @@ impl HomiesEngine {
 
 /// Apply a `session.resume` snapshot: runtime session id, execution generation, and the
 /// transcript with its real row ids. Returns whether the snapshot carried any rows.
-fn apply_resume_snapshot(chat: &mut DirectChatRecord, snap: &Value) -> bool {
+pub(crate) fn apply_resume_snapshot(chat: &mut DirectChatRecord, snap: &Value) -> bool {
     if let Some(live) = snap
         .get("session_id")
         .and_then(Value::as_str)
@@ -238,6 +284,20 @@ fn apply_resume_snapshot(chat: &mut DirectChatRecord, snap: &Value) -> bool {
     }
     if let Some(generation) = snap.get("execution_generation").and_then(Value::as_i64) {
         chat.execution_generation = generation;
+    }
+    if let Some(epoch) = snap
+        .get("replay_epoch")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    {
+        chat.replay_epoch = Some(epoch.to_string());
+    }
+    if let Some(seq) = snap
+        .get("last_seq")
+        .or_else(|| snap.get("latest_seq"))
+        .and_then(Value::as_i64)
+    {
+        chat.last_event_seq = chat.last_event_seq.max(seq);
     }
     let Some(rows) = snap
         .get("messages")
@@ -259,52 +319,5 @@ fn apply_resume_snapshot(chat: &mut DirectChatRecord, snap: &Value) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-    use crate::message_merge::build_optimistic_message;
-
-    #[test]
-    fn resume_snapshot_merges_rows_and_keeps_pending_send() {
-        let mut chat = DirectChatRecord::new("dm:inst:s1", "local", "s1", "Chat");
-        chat.messages.push(build_optimistic_message(
-            "dm:inst:s1",
-            "still sending",
-            "sub-1",
-            1,
-            100,
-            Vec::new(),
-        ));
-        let snap = json!({
-            "session_id": "live-1",
-            "execution_generation": 3,
-            "message_count": 2,
-            "messages": [
-                {"role": "user", "text": "hi", "row_id": 10, "timestamp": 50.0},
-                {"role": "assistant", "text": "hello", "row_id": 11, "timestamp": 51.0}
-            ]
-        });
-        assert!(apply_resume_snapshot(&mut chat, &snap));
-        assert_eq!(chat.runtime_session_id.as_deref(), Some("live-1"));
-        assert_eq!(chat.execution_generation, 3);
-        assert!(!chat.has_more);
-        let ids: Vec<&str> = chat.messages.iter().map(|m| m.id.as_str()).collect();
-        assert_eq!(ids, ["row:10", "row:11", "client:sub-1"]);
-        assert_eq!(chat.messages[2].delivery_status.as_deref(), Some("pending"));
-
-        // Reopening merges the same rows again without duplicating anything.
-        assert!(apply_resume_snapshot(&mut chat, &snap));
-        assert_eq!(chat.messages.len(), 3);
-    }
-
-    #[test]
-    fn resume_snapshot_without_rows_reports_nothing_merged() {
-        let mut chat = DirectChatRecord::new("dm:inst:s1", "local", "s1", "Chat");
-        assert!(!apply_resume_snapshot(
-            &mut chat,
-            &json!({"session_id": "live-1", "messages": []})
-        ));
-        assert_eq!(chat.runtime_session_id.as_deref(), Some("live-1"));
-    }
-}
+#[path = "engine_history_test.rs"]
+mod tests;

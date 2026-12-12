@@ -3,12 +3,12 @@
 use std::collections::HashSet;
 use std::sync::Mutex;
 
-use homies_hermes::{PromptAdmission, PromptAttachment, PromptSubmitRequest};
+use homies_hermes::{
+    GatewayConnection, HermesError, PromptAdmission, PromptAttachment, PromptSubmitRequest,
+};
 use serde_json::Value;
 
-use crate::dto_views::RoomTransportKind;
 use crate::engine::HomiesEngine;
-use crate::engine_config::norm_opt;
 use crate::engine_history::DirectTarget;
 use crate::engine_messaging::now_secs;
 use crate::error::{CoreError, CoreResult};
@@ -18,9 +18,7 @@ use crate::message_merge::{
     build_optimistic_message, mark_submission_failed, mark_submission_pending,
     mark_submission_sent, next_seq, upsert_message,
 };
-use crate::store_intents::{
-    OutboundIntent, OutboundIntentKind, OutboundIntentPayload, OutboundIntentStatus,
-};
+use crate::store_intents::{OutboundIntent, OutboundIntentStatus};
 
 /// Synchronous RAII claim preventing concurrent RPC dispatches for the same `intent_id`.
 pub(crate) struct IntentFlightGuard<'a> {
@@ -190,33 +188,12 @@ impl HomiesEngine {
             return Err(CoreError::InvalidCommand(msg));
         }
 
-        let target_sid = if let Some(rt) = target.runtime_session_id.clone() {
-            rt
-        } else {
-            let snap = match ws.session_resume(&target.session_id, profile).await {
-                Ok(snap) => snap,
-                Err(err) => {
-                    let detail = err.to_string();
-                    self.record_pre_admission_failure(conv_id, &submission_id, intent, &detail)
-                        .await?;
-                    return Err(CoreError::Hermes(err));
-                }
-            };
-            let live = snap
-                .get("session_id")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-                .unwrap_or(&target.session_id)
-                .to_string();
-            let gen_val = snap.get("execution_generation").and_then(Value::as_i64);
-            if let Some(chat) = self.state.write().await.direct_chats.get_mut(conv_id) {
-                chat.runtime_session_id = Some(live.clone());
-                chat.needs_resubscribe = false;
-                if let Some(gv) = gen_val {
-                    chat.execution_generation = gv;
-                }
+        let mut target_sid = match target.runtime_session_id.clone() {
+            Some(rt) if !target.needs_resubscribe => rt,
+            _ => {
+                self.resume_chat_for_submit(&ws, target, conv_id, &submission_id, intent)
+                    .await?
             }
-            live
         };
 
         // `prompt.submit` takes no model or reasoning keys; changed choices go through `config.set`.
@@ -248,17 +225,20 @@ impl HomiesEngine {
                 mime: file.mime.clone(),
             })
             .collect();
-        let outcome = ws
-            .prompt_submit(&PromptSubmitRequest {
-                session_id: &target_sid,
-                text: &intent.payload.text,
-                submission_id: Some(&submission_id),
-                profile,
-                attachments: &prompt_files,
-                queued: false,
-                model_override: None,
-            })
+        let mut outcome = self
+            .send_prompt_rpc(&ws, &target_sid, intent, profile, &prompt_files)
             .await;
+        if outcome.as_ref().is_err_and(is_permission_denied_rpc_error) {
+            if let Ok(new_sid) = self
+                .resume_chat_for_submit(&ws, target, conv_id, &submission_id, intent)
+                .await
+            {
+                target_sid = new_sid;
+                outcome = self
+                    .send_prompt_rpc(&ws, &target_sid, intent, profile, &prompt_files)
+                    .await;
+            }
+        }
         match outcome {
             Ok(value) => {
                 let admission = PromptAdmission::from_value(&value);
@@ -277,6 +257,12 @@ impl HomiesEngine {
                 {
                     if let Some(generation) = admission.execution_generation {
                         chat.execution_generation = generation;
+                    }
+                    if admission.admission_id.is_some()
+                        && (admission.status.as_deref() != Some("queued")
+                            || chat.active_admission_id.is_none())
+                    {
+                        chat.active_admission_id = admission.admission_id.clone();
                     }
                     mark_submission_sent(
                         &mut chat.messages,
@@ -307,6 +293,7 @@ impl HomiesEngine {
                 self.emit_state().await;
                 Ok(())
             }
+            Err(HermesError::Timeout) => self.handle_submit_timeout(target, &ws, intent).await,
             Err(err) => {
                 self.record_pre_admission_failure(
                     conv_id,
@@ -318,6 +305,63 @@ impl HomiesEngine {
                 Err(CoreError::Hermes(err))
             }
         }
+    }
+
+    async fn send_prompt_rpc(
+        &self,
+        ws: &GatewayConnection,
+        target_sid: &str,
+        intent: &OutboundIntent,
+        profile: Option<&str>,
+        prompt_files: &[PromptAttachment],
+    ) -> homies_hermes::Result<Value> {
+        ws.prompt_submit(&PromptSubmitRequest {
+            session_id: target_sid,
+            text: &intent.payload.text,
+            submission_id: Some(&intent.payload.wire_id),
+            profile,
+            attachments: prompt_files,
+            queued: false,
+            model_override: None,
+        })
+        .await
+    }
+
+    async fn resume_chat_for_submit(
+        &self,
+        ws: &GatewayConnection,
+        target: &DirectTarget,
+        conv_id: &str,
+        submission_id: &str,
+        intent: &mut OutboundIntent,
+    ) -> CoreResult<String> {
+        let snap = match ws
+            .session_resume(&target.session_id, target.profile.as_deref())
+            .await
+        {
+            Ok(snap) => snap,
+            Err(err) => {
+                let detail = err.to_string();
+                self.record_pre_admission_failure(conv_id, submission_id, intent, &detail)
+                    .await?;
+                return Err(CoreError::Hermes(err));
+            }
+        };
+        let live = snap
+            .get("session_id")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&target.session_id)
+            .to_string();
+        let gen_val = snap.get("execution_generation").and_then(Value::as_i64);
+        if let Some(chat) = self.state.write().await.direct_chats.get_mut(conv_id) {
+            chat.runtime_session_id = Some(live.clone());
+            chat.needs_resubscribe = false;
+            if let Some(gv) = gen_val {
+                chat.execution_generation = gv;
+            }
+        }
+        Ok(live)
     }
 
     pub(crate) async fn record_pre_admission_failure(
@@ -339,98 +383,11 @@ impl HomiesEngine {
         self.emit_state().await;
         Ok(())
     }
+}
 
-    pub(crate) async fn send_group_message(
-        &self,
-        conversation_id: &str,
-        clean: &str,
-        thread_id: Option<&str>,
-        intent_id: &str,
-    ) -> CoreResult<()> {
-        let existing = self.load_intent_record(intent_id).await?;
-        if let Some(ref record) = existing {
-            if !record.payload.status.is_open() {
-                return Ok(());
-            }
-        }
-        let room = {
-            let st = self.state.read().await;
-            let rid = conversation_id
-                .strip_prefix("room:")
-                .unwrap_or(conversation_id);
-            st.rooms
-                .iter()
-                .find(|r| r.room_id == rid)
-                .cloned()
-                .ok_or_else(|| CoreError::NotFound(format!("group '{rid}' not found")))?
-        };
-        let event_id = existing
-            .as_ref()
-            .map(|r| r.payload.wire_id.clone())
-            .filter(|id| !id.is_empty())
-            .unwrap_or_else(|| derive_group_event_id(intent_id));
-        let tid = existing
-            .as_ref()
-            .and_then(|r| r.payload.thread_id.clone())
-            .or_else(|| norm_opt(thread_id))
-            .unwrap_or_else(|| format!("thr-{intent_id}"));
-
-        let mut intent = OutboundIntent {
-            intent_id: intent_id.to_string(),
-            kind: OutboundIntentKind::GroupSend,
-            conversation_id: conversation_id.to_string(),
-            payload: OutboundIntentPayload {
-                status: OutboundIntentStatus::Submitting,
-                gateway_id: Some(room.primary_gateway_id.clone()),
-                wire_id: event_id.clone(),
-                text: clean.to_string(),
-                thread_id: Some(tid.clone()),
-                ..Default::default()
-            },
-            updated_at: now_secs(),
-        };
-        // Persist before any group RPC so retries reuse the same `u-{intent_id}` event id.
-        self.persist_intent(&intent).await?;
-
-        let send_res: CoreResult<()> = match room.transport {
-            RoomTransportKind::HostRpc => {
-                let ws = self.clone_ws(&room.primary_gateway_id).await?;
-                ws.groups_send(&room.room_id, Some(&event_id), clean, &tid, None)
-                    .await
-                    .map(|_| ())
-                    .map_err(CoreError::Hermes)
-            }
-            RoomTransportKind::MemberCopy => {
-                let http = self.clone_http(&room.primary_gateway_id).await?;
-                http.post_room_copy_message(&room.room_id, &event_id, clean)
-                    .await
-                    .map(|_| ())
-                    .map_err(CoreError::Hermes)
-            }
-            _ => {
-                let msg = room
-                    .subject_mismatch_notice
-                    .unwrap_or_else(|| "Group is still starting; cannot send yet".to_string());
-                Err(CoreError::InvalidCommand(msg))
-            }
-        };
-
-        if let Err(err) = send_res {
-            intent.payload.status = OutboundIntentStatus::FailedPreAdmission;
-            intent.payload.failure_reason = Some(err.to_string());
-            intent.payload.failure_retryable = Some(true);
-            intent.updated_at = now_secs();
-            self.persist_intent(&intent).await?;
-            return Err(err);
-        }
-
-        intent.payload.status = OutboundIntentStatus::Completed;
-        intent.payload.failure_reason = None;
-        intent.payload.failure_retryable = None;
-        intent.updated_at = now_secs();
-        self.persist_intent(&intent).await?;
-        self.set_conversation_draft(conversation_id, "").await?;
-        let _ = self.sync_room_messages(conversation_id).await;
-        Ok(())
-    }
+fn is_permission_denied_rpc_error(err: &HermesError) -> bool {
+    matches!(err, HermesError::RpcError { message, .. } if {
+        let lower = message.to_ascii_lowercase();
+        lower.contains("permission_denied") || lower.contains("not subscribed")
+    })
 }

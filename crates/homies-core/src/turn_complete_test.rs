@@ -370,3 +370,26 @@ fn idle_session_row_ends_a_turn_unless_the_turn_just_began() {
     assert!(seal_on_idle_row(&mut stale, 1_001));
     assert!(is_idle(&stale));
 }
+
+#[test]
+fn idle_session_row_never_seals_while_admission_is_open() {
+    let mut chat = chat_with_pending_send();
+    chat.active_admission_id = Some("adm-open".to_string());
+    chat.updated_at = 1_000;
+
+    assert!(!seal_on_idle_row(&mut chat, 9_999));
+    assert!(chat.running);
+    assert_eq!(chat.streaming_text, "streamed");
+    assert_eq!(chat.active_admission_id.as_deref(), Some("adm-open"));
+
+    let receipt = TurnReceipt {
+        admission_id: Some("adm-open".to_string()),
+        submission_id: Some("sub-1".to_string()),
+        user_row_id: Some(40),
+        assistant_row_id: Some(42),
+        ..Default::default()
+    };
+    complete(&mut chat, "final reply", &receipt);
+    assert!(is_idle(&chat));
+    assert!(chat.active_admission_id.is_none());
+}

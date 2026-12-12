@@ -146,7 +146,7 @@ impl HomiesEngine {
             .filter(|s| !s.is_empty())
             .unwrap_or(&runtime_sid)
             .to_string();
-        let chat_title = title.unwrap_or_else(|| format!("{gateway_id} Chat"));
+        let chat_title = title.unwrap_or_default();
         let conv_id = {
             let mut st = self.state.write().await;
             let conv_id = direct_conversation_key(&st.gateways, &io_gateway, &stored_sid);

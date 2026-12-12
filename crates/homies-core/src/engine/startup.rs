@@ -34,6 +34,11 @@ impl Drop for HomiesEngine {
                 handle.abort();
             }
         }
+        if let Ok(mut guard) = self.reconnect_tasks.lock() {
+            for (_, handle) in guard.drain() {
+                handle.abort();
+            }
+        }
     }
 }
 
@@ -97,6 +102,7 @@ impl HomiesEngine {
             waiting_answers: Mutex::new(WaitingAnswers::default()),
             in_flight_intents: Mutex::new(HashSet::new()),
             sync_task: Mutex::new(None),
+            reconnect_tasks: Mutex::new(HashMap::new()),
         };
 
         if let Some(ev) = salvaged_event {
@@ -114,6 +120,11 @@ impl HomiesEngine {
     pub async fn snapshot(&self) -> AppStateSnapshot {
         let fleet = self.fleet.lock().expect("fleet lock").clone();
         self.state.read().await.snapshot(&fleet)
+    }
+
+    /// Configure whether session discovery includes hidden sessions from `session.list`.
+    pub async fn set_include_hidden_sessions(&self, include_hidden: bool) {
+        self.state.write().await.include_hidden_sessions = include_hidden;
     }
 
     /// Return all currently hydrated open outbound intents.

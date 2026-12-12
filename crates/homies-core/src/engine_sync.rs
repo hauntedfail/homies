@@ -1,14 +1,16 @@
 //! Parallel fleet synchronization and active-room polling for `HomiesEngine`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use homies_hermes::{GroupsStateResult, RoomEvent};
+use homies_hermes::{GroupsStateResult, RoomEvent, SessionListRow};
 use serde_json::Value;
 
 use crate::dto_views::{RoomTransportKind, UnifiedMessage};
 use crate::engine::HomiesEngine;
 use crate::error::CoreResult;
+use crate::instance_identity::same_backend;
+use crate::session_discovery::{discover_gateway_sessions, durable_session_id};
 
 impl HomiesEngine {
     /// Persist a live identity so the endpoint's alias keeps merging after a restart, even when
@@ -51,7 +53,7 @@ impl HomiesEngine {
     /// Synchronize profiles, 1:1 sessions, hosted rooms, Conduit links/drafts/copies/invites,
     /// and waiting items for a single connected gateway.
     pub async fn sync_one_gateway(&self, gateway_id: &str) -> CoreResult<()> {
-        let (http, ws, gw_label, sync_lock) = {
+        let (http, ws, sync_lock) = {
             let guard = self.connections.lock().await;
             let Some(conn) = guard.get(gateway_id) else {
                 return Ok(());
@@ -59,13 +61,13 @@ impl HomiesEngine {
             (
                 conn.http.clone(),
                 conn.ws.clone(),
-                conn.display_name.clone(),
                 Arc::clone(&conn.sync_lock),
             )
         };
 
         // Publish this gateway's refreshes in order, including edits racing the fleet poll.
         let _sync = sync_lock.lock().await;
+        let include_hidden = self.state.read().await.include_hidden_sessions;
         let profiles = ws.profiles_list().await.unwrap_or_default();
         let mut profile_avatars = BTreeMap::new();
         for profile in profiles.iter().filter(|p| p.has_avatar) {
@@ -79,10 +81,14 @@ impl HomiesEngine {
             }
         }
         let model_opts = ws.model_options(None, false).await.ok();
-        let sessions = ws
-            .sessions_list("live", 100, false, None)
-            .await
-            .unwrap_or_default();
+        let discovered = discover_gateway_sessions(&ws, &profiles, include_hidden).await;
+        let sessions: Vec<SessionListRow> = discovered.iter().map(|d| d.row.clone()).collect();
+        let idle_sids: HashSet<String> = discovered
+            .iter()
+            .filter(|d| !d.row.running)
+            .map(|d| durable_session_id(&d.row))
+            .filter(|id| !id.is_empty())
+            .collect();
         let subagents = ws.subagent_list().await.unwrap_or_default();
 
         let (rooms_supported, authority_gateway_id, seatable_profiles, hosted_rooms) =
@@ -197,7 +203,7 @@ impl HomiesEngine {
         };
 
         let fleet = self.fleet.lock().expect("fleet lock").clone();
-        let migrations = {
+        let (migrations, idle_with_admission) = {
             let mut st = self.state.write().await;
             let gw_entry = st.gateways.entry(gateway_id.to_string()).or_default();
             gw_entry.endpoint_id = gateway_id.to_string();
@@ -223,7 +229,7 @@ impl HomiesEngine {
             }
             gw_entry.seatable_profiles = seatable_profiles;
             gw_entry.links = links;
-            gw_entry.sessions = sessions.clone();
+            gw_entry.sessions = sessions;
             gw_entry.hosted_rooms = hosted_rooms;
             gw_entry.room_states = room_states;
             gw_entry.drafts = drafts;
@@ -235,11 +241,24 @@ impl HomiesEngine {
             gw_entry.subagents = subagents;
 
             let migrations =
-                st.ingest_sessions(gateway_id, &gw_label, sessions, previews_map.as_ref());
+                st.ingest_discovered_sessions(gateway_id, discovered, previews_map.as_ref());
             st.recompute_unified_rooms(&fleet);
-            migrations
+            let reconcile_cids: Vec<String> = st
+                .direct_chats
+                .values()
+                .filter(|chat| {
+                    same_backend(&st.gateways, &chat.gateway_id, gateway_id)
+                        && chat.active_admission_id.is_some()
+                        && idle_sids.contains(&chat.session_id)
+                })
+                .map(|chat| chat.conversation_id.clone())
+                .collect();
+            (migrations, reconcile_cids)
         };
         self.persist_key_migrations(&migrations).await?;
+        for cid in idle_with_admission {
+            let _ = self.reconcile_chat_with_ws(&cid, &ws).await;
+        }
         if described.is_some() {
             self.remember_gateway_identity(gateway_id).await;
         }

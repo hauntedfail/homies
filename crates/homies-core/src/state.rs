@@ -4,17 +4,17 @@ use std::collections::{BTreeMap, HashMap};
 
 use homies_hermes::{
     ConduitLink, FleetRegistry, GatewayModelProvider, GroupsStateResult, ProfileInfo, Room,
-    RoomApprovalItem, RoomCopy, RoomDraft, RoomInvite, RuntimeDescription, SessionListRow,
-    SubagentInfo,
+    RoomApprovalItem, RoomCopy, RoomDraft, RoomInvite, RuntimeDescription, ServerPromptRequest,
+    SessionListRow, SubagentInfo,
 };
 
-use crate::direct_waiting::collect_direct_waiting;
+use crate::direct_waiting::collect_ws_and_http_waiting;
 use crate::dto_views::{
-    AppStateSnapshot, ConversationKind, FleetHealth, GatewayView, GroupCreationProgress,
-    ToolEventView, UnifiedConversationSummary, UnifiedMessage, WaitingItemView,
+    AppStateSnapshot, FleetHealth, GatewayView, GroupCreationProgress, ToolEventView,
+    UnifiedMessage, WaitingItemView,
 };
 use crate::room_aggregator::{aggregate_rooms, GatewayRawSnapshot, UnifiedRoomState};
-pub(crate) use crate::state_views::build_gateway_view;
+pub(crate) use crate::state_views::{build_direct_summary, build_gateway_view, build_room_summary};
 use crate::store::ConversationPref;
 use crate::store_intents::OutboundIntent;
 
@@ -46,6 +46,14 @@ pub struct DirectChatRecord {
     pub run_id: Option<String>,
     /// The last run this chat already sealed; late deltas for it are ignored.
     pub last_completed_run: Option<String>,
+    /// Active gateway admission id while a turn is open or awaiting terminal confirmation.
+    pub active_admission_id: Option<String>,
+    /// Last replay sequence number observed on this session's event stream.
+    pub last_event_seq: i64,
+    /// Replay epoch identifier from the gateway's `gateway.ready` or `session.resume` payload.
+    pub replay_epoch: Option<String>,
+    /// Cursor returned by `session.transcript` for paging older rows when HTTP history is unavailable.
+    pub transcript_cursor: Option<String>,
 }
 
 impl DirectChatRecord {
@@ -73,6 +81,10 @@ impl DirectChatRecord {
             needs_resubscribe: false,
             run_id: None,
             last_completed_run: None,
+            active_admission_id: None,
+            last_event_seq: 0,
+            replay_epoch: None,
+            transcript_cursor: None,
         }
     }
 
@@ -127,6 +139,10 @@ pub struct GatewayRuntimeState {
     pub waiting_raw: Option<homies_hermes::WaitingResponse>,
     pub subagents: Vec<SubagentInfo>,
     pub last_error: Option<String>,
+    /// Replay epoch advertised in the gateway's latest `gateway.ready` payload.
+    pub replay_epoch: Option<String>,
+    /// Live interactive server requests (`srq-<n>`) currently pending over WS.
+    pub live_server_requests: Vec<ServerPromptRequest>,
 }
 
 impl GatewayRuntimeState {
@@ -158,6 +174,8 @@ pub struct AppState {
     pub open_conversation_id: Option<String>,
     pub waiting_items: Vec<WaitingItemView>,
     pub group_creation: GroupCreationProgress,
+    /// Whether `session.list` discovery includes hidden/archived gateway sessions.
+    pub include_hidden_sessions: bool,
 }
 
 impl AppState {
@@ -177,6 +195,7 @@ impl AppState {
             open_conversation_id: None,
             waiting_items: Vec::new(),
             group_creation: GroupCreationProgress::default(),
+            include_hidden_sessions: false,
         }
     }
 
@@ -209,9 +228,12 @@ impl AppState {
 
         for ep in fleet.list() {
             if let Some(gw) = self.gateways.get(&ep.id) {
-                if let Some(wr) = &gw.waiting_raw {
-                    collect_direct_waiting(ep, wr, &mut room_waiting);
-                }
+                collect_ws_and_http_waiting(
+                    ep,
+                    &gw.live_server_requests,
+                    gw.waiting_raw.as_ref(),
+                    &mut room_waiting,
+                );
             }
         }
         for item in &mut room_waiting {
@@ -230,109 +252,11 @@ impl AppState {
                 .find(&chat.gateway_id)
                 .map(|e| e.display_name.clone())
                 .unwrap_or_else(|| chat.gateway_id.clone());
-            let pref = self.prefs.get(&chat.conversation_id);
-            let wait_count = self
-                .waiting_items
-                .iter()
-                .filter(|w| w.conversation_id.as_deref() == Some(&chat.conversation_id))
-                .count() as u32;
-            let preview = chat
-                .last_preview
-                .clone()
-                .or_else(|| chat.messages.last().map(|m| m.text.clone()));
-
-            conversations.push(UnifiedConversationSummary {
-                id: chat.conversation_id.clone(),
-                kind: ConversationKind::Direct,
-                title: chat.title.clone(),
-                gateway_id: chat.gateway_id.clone(),
-                gateway_labels: vec![gw_label],
-                participating_gateway_ids: vec![chat.gateway_id.clone()],
-                profile: chat.profile.clone(),
-                model: chat.model.clone(),
-                provider: chat.provider.clone(),
-                reasoning_effort: chat.reasoning_effort.clone(),
-                session_id: Some(chat.session_id.clone()),
-                room_id: None,
-                authority_gateway_id: None,
-                transport: None,
-                subject_mismatch_notice: None,
-                is_own_fleet: true,
-                member_count: 1,
-                members: Vec::new(),
-                working: chat.running || !chat.streaming_text.is_empty(),
-                blocked: wait_count > 0,
-                live_status_label: if chat.running {
-                    Some("RUNNING".to_string())
-                } else {
-                    None
-                },
-                last_message_preview: preview,
-                last_message_date: Some(chat.updated_at),
-                unread_count: 0,
-                waiting_count: wait_count,
-                is_pinned: pref.is_some_and(|p| p.is_pinned),
-                is_archived: pref.is_some_and(|p| p.is_archived),
-                draft_text: self.drafts_text.get(&chat.conversation_id).cloned(),
-                latest_seq: chat.messages.len() as i64,
-            });
+            conversations.push(build_direct_summary(chat, gw_label, self));
         }
 
         for room in &self.rooms {
-            let conv_id = format!("room:{}", room.room_id);
-            let pref = self.prefs.get(&conv_id);
-            let wait_count = self
-                .waiting_items
-                .iter()
-                .filter(|w| w.room_id.as_deref() == Some(&room.room_id))
-                .count() as u32;
-            let msgs = self.room_messages.get(&conv_id);
-            let last_msg = msgs.and_then(|list| list.last());
-            let preview = last_msg.map(|m| {
-                if let Some(handle) = &m.sender_handle {
-                    format!("@{handle}: {}", m.text)
-                } else {
-                    m.text.clone()
-                }
-            });
-
-            conversations.push(UnifiedConversationSummary {
-                id: conv_id.clone(),
-                kind: ConversationKind::Group,
-                title: room.name.clone(),
-                gateway_id: room.primary_gateway_id.clone(),
-                gateway_labels: room.gateway_labels.clone(),
-                participating_gateway_ids: room.participating_gateway_ids.clone(),
-                profile: None,
-                model: None,
-                provider: None,
-                reasoning_effort: None,
-                session_id: None,
-                room_id: Some(room.room_id.clone()),
-                authority_gateway_id: room.authority_gateway_id.clone(),
-                transport: Some(room.transport),
-                subject_mismatch_notice: room.subject_mismatch_notice.clone(),
-                is_own_fleet: room.is_own_fleet,
-                member_count: room.members.len(),
-                members: room.members.clone(),
-                working: room.working,
-                blocked: room.blocked || wait_count > 0,
-                live_status_label: if room.working {
-                    Some("WORKING".to_string())
-                } else if wait_count > 0 {
-                    Some("WAITING".to_string())
-                } else {
-                    None
-                },
-                last_message_preview: preview,
-                last_message_date: Some(last_msg.map(|m| m.timestamp).unwrap_or(room.updated_at)),
-                unread_count: 0,
-                waiting_count: wait_count,
-                is_pinned: pref.is_some_and(|p| p.is_pinned),
-                is_archived: pref.is_some_and(|p| p.is_archived),
-                draft_text: self.drafts_text.get(&conv_id).cloned(),
-                latest_seq: room.latest_seq,
-            });
+            conversations.push(build_room_summary(room, self));
         }
 
         conversations.sort_by(|a, b| {

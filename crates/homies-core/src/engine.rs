@@ -52,6 +52,8 @@ pub struct HomiesEngine {
     /// Client `intent_id`s currently executing to prevent duplicate concurrent RPC dispatch.
     pub(crate) in_flight_intents: Mutex<HashSet<String>>,
     pub(crate) sync_task: Mutex<Option<JoinHandle<()>>>,
+    /// Active bounded reconnect loops keyed by gateway id.
+    pub(crate) reconnect_tasks: Mutex<HashMap<String, JoinHandle<()>>>,
 }
 
 impl HomiesEngine {

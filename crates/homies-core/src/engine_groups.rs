@@ -1,18 +1,23 @@
-//! Multiplayer group actions, waiting-card resolution, and subagent inspection.
+//! Multiplayer group actions, link setup, and subagent inspection.
 
 use std::collections::HashMap;
 
 use homies_hermes::{DraftMemberInput, GatewayConnection, GatewayHttpClient};
-use serde_json::{json, Value};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::dto_commands::{CoreEvent, GroupMemberSpec};
-use crate::dto_views::{GroupCreationProgress, WaitingItemKind};
+use crate::dto_views::{GroupCreationProgress, RoomTransportKind};
 use crate::engine::HomiesEngine;
+use crate::engine_config::norm_opt;
+use crate::engine_messaging::now_secs;
+use crate::engine_messaging_intents::derive_group_event_id;
 use crate::error::{CoreError, CoreResult};
-use crate::group_orchestrator::orchestrate_create_group;
+use crate::group_orchestrator::{ensure_linked_pair, orchestrate_create_group};
 use crate::room_aggregator::UnifiedRoomState;
-use crate::waiting_answers::{answer_error, answer_message, answer_status};
+use crate::store_intents::{
+    OutboundIntent, OutboundIntentKind, OutboundIntentPayload, OutboundIntentStatus,
+};
 
 impl HomiesEngine {
     pub(crate) async fn create_group(
@@ -164,200 +169,145 @@ impl HomiesEngine {
         self.sync_one_gateway(&gw_id).await
     }
 
-    pub(crate) async fn respond_waiting(
+    pub(crate) async fn send_group_message(
         &self,
-        item_id: &str,
-        choice: &str,
-        answer_text: Option<&str>,
+        conversation_id: &str,
+        clean: &str,
+        thread_id: Option<&str>,
+        intent_id: &str,
     ) -> CoreResult<()> {
-        if self
-            .waiting_answers
-            .lock()
-            .expect("waiting answers lock")
-            .was_done(item_id)
-        {
-            // A late snapshot can re-list a card that was already answered.
-            // Drop it again instead of leaving a button that quietly no-ops.
-            let mut st = self.state.write().await;
-            let before = st.waiting_items.len();
-            st.waiting_items.retain(|w| w.id != item_id);
-            let removed = st.waiting_items.len() != before;
-            drop(st);
-            if removed {
-                self.emit_state().await;
-            }
-            return Ok(());
-        }
-        let item = {
-            let st = self.state.read().await;
-            st.waiting_items
-                .iter()
-                .find(|w| w.id == item_id)
-                .cloned()
-                .ok_or_else(|| CoreError::NotFound(format!("waiting item '{item_id}' not found")))?
-        };
-
-        {
-            let mut answers = self.waiting_answers.lock().expect("waiting answers lock");
-            if !answers.begin(item_id) {
+        let existing = self.load_intent_record(intent_id).await?;
+        if let Some(ref record) = existing {
+            if !record.payload.status.is_open() {
                 return Ok(());
             }
         }
+        let room = {
+            let st = self.state.read().await;
+            let rid = conversation_id
+                .strip_prefix("room:")
+                .unwrap_or(conversation_id);
+            st.rooms
+                .iter()
+                .find(|r| r.room_id == rid)
+                .cloned()
+                .ok_or_else(|| CoreError::NotFound(format!("group '{rid}' not found")))?
+        };
+        let event_id = existing
+            .as_ref()
+            .map(|r| r.payload.wire_id.clone())
+            .filter(|id| !id.is_empty())
+            .unwrap_or_else(|| derive_group_event_id(intent_id));
+        let tid = existing
+            .as_ref()
+            .and_then(|r| r.payload.thread_id.clone())
+            .or_else(|| norm_opt(thread_id))
+            .unwrap_or_else(|| format!("thr-{intent_id}"));
 
-        let outcome: CoreResult<()> = async {
-            match item.kind {
-                WaitingItemKind::RoomApproval => {
-                    let source = item
-                        .metadata
-                        .get("source")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default();
-                    if source == "room_copy_approval" {
-                        let http = self.clone_http(&item.gateway_id).await?;
-                        let run_id = item.metadata["run_id"].as_str().unwrap_or_default();
-                        let req_id = item.metadata["request_id"].as_str().unwrap_or_default();
-                        let _ = http.answer_room_approval(run_id, req_id, choice).await?;
-                    } else {
-                        let ws = self.clone_ws(&item.gateway_id).await?;
-                        let rid = item.room_id.as_deref().unwrap_or_default();
-                        let mid = item.metadata["member_id"]
-                            .as_str()
-                            .unwrap_or(&item.agent_label);
-                        let tid = item.metadata["task_id"].as_str().unwrap_or_default();
-                        let gen = item.metadata["execution_generation"].as_i64().unwrap_or(0);
-                        let req_id = item.metadata["request_id"].as_str().unwrap_or_default();
-                        let _ = ws
-                            .groups_approve(rid, mid, tid, gen, choice, req_id, None)
-                            .await?;
-                    }
-                }
-                WaitingItemKind::RoomRetry => {
-                    let ws = self.clone_ws(&item.gateway_id).await?;
-                    let rid = item.room_id.as_deref().unwrap_or_default();
-                    let mid = item.metadata["member_id"]
-                        .as_str()
-                        .unwrap_or(&item.agent_label);
-                    let tid = item.metadata["task_id"].as_str().unwrap_or_default();
-                    let gen = item.metadata["execution_generation"].as_i64().unwrap_or(0);
-                    let _ = ws.groups_retry(rid, mid, tid, gen, None).await?;
-                }
-                WaitingItemKind::RoomDiscard => {
-                    let ws = self.clone_ws(&item.gateway_id).await?;
-                    let rid = item.room_id.as_deref().unwrap_or_default();
-                    let mid = item.metadata["member_id"]
-                        .as_str()
-                        .unwrap_or(&item.agent_label);
-                    let tid = item.metadata["task_id"].as_str().unwrap_or_default();
-                    let gen = item.metadata["execution_generation"].as_i64().unwrap_or(0);
-                    let _ = ws.groups_discard(rid, mid, tid, gen, None).await?;
-                }
-                WaitingItemKind::RoomInvite => {
-                    let link = item.metadata["link"].as_str().unwrap_or_default();
-                    let rid = item.room_id.as_deref().unwrap_or_default();
-                    if choice == "decline" {
-                        return self.decline_group_invite(&item.gateway_id, link, rid).await;
-                    }
-                    return self
-                        .accept_group_invite(&item.gateway_id, link, rid, &[])
-                        .await;
-                }
-                WaitingItemKind::Approval => {
-                    let http = self.clone_http(&item.gateway_id).await?;
-                    let sid = item.session_id.as_deref().unwrap_or_default();
-                    if sid.is_empty() {
-                        return Err(CoreError::InvalidCommand(
-                            "This approval has no chat id yet; refresh to pick it up."
-                                .to_string(),
-                        ));
-                    }
-                    // A desktop client answers its own chat. The calls route is
-                    // not limited to a pushed notification, so an approval that
-                    // was only listed works here too.
-                    let by_chat = http
-                        .answer_call_waiting(sid, Some(choice), None, answer_text)
-                        .await?;
-                    match answer_status(&by_chat) {
-                        "answered" => {}
-                        "too_late" => return Err(answer_error("too_late", None)),
-                        "not_waiting" => {
-                            // Not followed by a call (alert calls off): the
-                            // notification route still takes it, but only for
-                            // the command that notification showed.
-                            let sha = item.metadata.get("command_sha").and_then(Value::as_str);
-                            let Some(sha) = sha else {
-                                return Err(CoreError::InvalidCommand(
-                                    "This approval can't be answered from Homies while alert calls are off in the Conduit plugin. Approve it in Hermes, or turn alert calls on."
-                                        .to_string(),
-                                ));
-                            };
-                            let pushed = http
-                                .answer_waiting_approval(sid, choice, Some(sha))
-                                .await?;
-                            match answer_status(&pushed) {
-                                "answered" => {}
-                                status => {
-                                    return Err(answer_error(status, answer_message(&pushed)))
-                                }
-                            }
-                        }
-                        status => return Err(answer_error(status, answer_message(&by_chat))),
-                    }
-                }
-                WaitingItemKind::Clarify => {
-                    let http = self.clone_http(&item.gateway_id).await?;
-                    let req_id = item
-                        .metadata
-                        .get("request_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default();
-                    let qid = item
-                        .metadata
-                        .get("question_id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("q1");
-                    let ans = answer_text.unwrap_or(choice);
-                    let value = if req_id.is_empty() {
-                        let sid = item.session_id.as_deref().unwrap_or_default();
-                        if sid.is_empty() {
-                            return Err(CoreError::InvalidCommand(
-                                "This question has no chat id yet; refresh to pick it up."
-                                    .to_string(),
-                            ));
-                        }
-                        http.answer_call_waiting(sid, None, Some(ans), None)
-                            .await?
-                    } else {
-                        http.answer_waiting_clarify(req_id, qid, ans).await?
-                    };
-                    match answer_status(&value) {
-                        "answered" => {}
-                        status => return Err(answer_error(status, answer_message(&value))),
-                    }
-                }
-                WaitingItemKind::Sudo | WaitingItemKind::Secret => {
-                    let ws = self.clone_ws(&item.gateway_id).await?;
-                    let ans = answer_text.unwrap_or(choice);
-                    let _ = ws
-                        .respond_server_request(&item.id, json!({ "value": ans }))
-                        .await;
-                }
+        let mut intent = OutboundIntent {
+            intent_id: intent_id.to_string(),
+            kind: OutboundIntentKind::GroupSend,
+            conversation_id: conversation_id.to_string(),
+            payload: OutboundIntentPayload {
+                status: OutboundIntentStatus::Submitting,
+                gateway_id: Some(room.primary_gateway_id.clone()),
+                wire_id: event_id.clone(),
+                text: clean.to_string(),
+                thread_id: Some(tid.clone()),
+                ..Default::default()
+            },
+            updated_at: now_secs(),
+        };
+        // Persist before any group RPC so retries reuse the same `u-{intent_id}` event id.
+        self.persist_intent(&intent).await?;
+
+        let send_res: CoreResult<()> = match room.transport {
+            RoomTransportKind::HostRpc => {
+                let ws = self.clone_ws(&room.primary_gateway_id).await?;
+                ws.groups_send(&room.room_id, Some(&event_id), clean, &tid, None)
+                    .await
+                    .map(|_| ())
+                    .map_err(CoreError::Hermes)
             }
-            Ok(())
+            RoomTransportKind::MemberCopy => {
+                let http = self.clone_http(&room.primary_gateway_id).await?;
+                http.post_room_copy_message(&room.room_id, &event_id, clean)
+                    .await
+                    .map(|_| ())
+                    .map_err(CoreError::Hermes)
+            }
+            _ => {
+                let msg = room
+                    .subject_mismatch_notice
+                    .unwrap_or_else(|| "Group is still starting; cannot send yet".to_string());
+                Err(CoreError::InvalidCommand(msg))
+            }
+        };
+
+        if let Err(err) = send_res {
+            intent.payload.status = OutboundIntentStatus::FailedPreAdmission;
+            intent.payload.failure_reason = Some(err.to_string());
+            intent.payload.failure_retryable = Some(true);
+            intent.updated_at = now_secs();
+            self.persist_intent(&intent).await?;
+            return Err(err);
         }
-        .await;
-        self.waiting_answers
-            .lock()
-            .expect("waiting answers lock")
-            .finish(item_id, outcome.is_ok());
-        outcome?;
-        // Take the answered card off at once: the next snapshot would, and the
-        // click must read as answered before then.
-        {
-            let mut st = self.state.write().await;
-            st.waiting_items.retain(|w| w.id != item_id);
+
+        intent.payload.status = OutboundIntentStatus::Completed;
+        intent.payload.failure_reason = None;
+        intent.payload.failure_retryable = None;
+        intent.updated_at = now_secs();
+        self.persist_intent(&intent).await?;
+        self.set_conversation_draft(conversation_id, "").await?;
+        let _ = self.sync_room_messages(conversation_id).await;
+        Ok(())
+    }
+
+    pub(crate) async fn setup_gateway_multiplayer(
+        &self,
+        gateway_id: &str,
+        profile: Option<&str>,
+        interrupt: bool,
+    ) -> CoreResult<()> {
+        let http = self.clone_http(gateway_id).await?;
+        let setup = http.post_rooms_setup(profile, interrupt).await?;
+        let mut st = self.state.write().await;
+        if let Some(gw) = st.gateways.get_mut(gateway_id) {
+            gw.rooms_setup_ready = setup.ready;
         }
-        self.emit_state().await;
-        let _ = self.sync_one_gateway(&item.gateway_id).await;
+        Ok(())
+    }
+
+    pub(crate) async fn link_gateways(
+        &self,
+        host_gateway_id: &str,
+        target_gateway_id: &str,
+        mark_own: bool,
+    ) -> CoreResult<()> {
+        let (http_a, label_a) = self.clone_http_and_label(host_gateway_id).await?;
+        let (http_b, label_b) = self.clone_http_and_label(target_gateway_id).await?;
+        let _ = ensure_linked_pair(&http_a, &label_a, &http_b, &label_b, mark_own).await?;
+        let _ = self.sync_one_gateway(host_gateway_id).await;
+        let _ = self.sync_one_gateway(target_gateway_id).await;
+        Ok(())
+    }
+
+    pub(crate) async fn set_gateway_link_own(
+        &self,
+        gateway_id: &str,
+        link_id: &str,
+        own: bool,
+    ) -> CoreResult<()> {
+        let http = self.clone_http(gateway_id).await?;
+        let _ = http.set_link_own(link_id, own).await?;
+        let _ = self.sync_one_gateway(gateway_id).await;
+        Ok(())
+    }
+
+    pub(crate) async fn unlink_gateway(&self, gateway_id: &str, link_id: &str) -> CoreResult<()> {
+        let http = self.clone_http(gateway_id).await?;
+        let _ = http.delete_link(link_id).await?;
+        let _ = self.sync_one_gateway(gateway_id).await;
         Ok(())
     }
 

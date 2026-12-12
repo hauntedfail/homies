@@ -60,6 +60,14 @@ pub(crate) fn is_failed_status(status: &str) -> bool {
     )
 }
 
+/// A turn or run status that reports an interruption or cancellation.
+pub(crate) fn is_interrupted_status(status: &str) -> bool {
+    matches!(
+        status.trim().to_ascii_lowercase().as_str(),
+        "interrupted" | "cancelled" | "canceled" | "aborted" | "stopped"
+    )
+}
+
 /// The reason to show for a failed turn: the gateway's own words when it sent any.
 pub(crate) fn failure_reason(detail: Option<String>) -> String {
     detail
@@ -175,10 +183,14 @@ pub(crate) fn seal_open_turn(chat: &mut DirectChatRecord, error: Option<String>,
     true
 }
 
-/// A session row says the session is idle: end the open turn, keeping what it streamed. A
-/// list fetched just before the turn began can arrive after its start, so an idle verdict
-/// that close to the start (or to the send that opened it) is left to the next sync.
+/// A session row says the session is idle: end the open turn, keeping what it streamed.
+///
+/// An idle `session.list` row alone is never enough while an admission is non-terminal; a list
+/// fetched right after turn start is also left to the next sync.
 pub(crate) fn seal_on_idle_row(chat: &mut DirectChatRecord, now: i64) -> bool {
+    if chat.active_admission_id.is_some() {
+        return false;
+    }
     let just_began = chat.running && (0..STALE_ROW_GRACE_SECS).contains(&(now - chat.updated_at));
     !just_began && seal_open_turn(chat, None, now)
 }
@@ -192,6 +204,11 @@ fn finish_turn(chat: &mut DirectChatRecord, outcome: TurnOutcome<'_>, unconfirme
         error,
     } = outcome;
     chat.running = false;
+    if receipt.admission_id.is_none()
+        || chat.active_admission_id.as_deref() == receipt.admission_id.as_deref()
+    {
+        chat.active_admission_id = None;
+    }
     follow_run(chat, None);
     let streamed = std::mem::take(&mut chat.streaming_text);
     let final_text = if text.trim().is_empty() {

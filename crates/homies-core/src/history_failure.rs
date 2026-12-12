@@ -16,8 +16,11 @@ pub(crate) fn is_failed_turn_row(row: &Value) -> bool {
 }
 
 pub(crate) fn parse_turn_failure(row: &Value, text: &str, prior_tools: u32) -> TurnFailureView {
+    // The gateway persists this on the transcript row as `display_metadata`; older rows and
+    // alternate writers use a flat `metadata` object, so all three shapes are honoured.
     let meta = |key: &str| {
         row.get(key)
+            .or_else(|| row.get("display_metadata").and_then(|m| m.get(key)))
             .or_else(|| row.get("metadata").and_then(|m| m.get(key)))
     };
     let meta_str = |key: &str| {

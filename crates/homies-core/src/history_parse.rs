@@ -400,4 +400,27 @@ mod tests {
             .unwrap();
         assert!(spf.partial && spf.failure_reason.is_none());
     }
+
+    #[test]
+    fn gateway_display_metadata_carries_failure_reason_and_retryability() {
+        // The gateway persists structured failure fields under `display_metadata`.
+        let row = json!({
+            "row_id": 61, "role": "assistant", "display_kind": "failed_turn",
+            "text": "Your request was not processed. Send it again if you still want me to carry it out.",
+            "display_metadata": {
+                "failure_reason": "rate_limit",
+                "failure_retryable": true,
+                "partial_side_effects": false,
+                "failure_code": "429"
+            }
+        });
+        let view = parse_history_row("dm:inst:s1", &row)
+            .unwrap()
+            .failure
+            .unwrap();
+        assert_eq!(view.failure_reason.as_deref(), Some("rate_limit"));
+        assert_eq!(view.failure_retryable, Some(true));
+        assert_eq!(view.failure_code.as_deref(), Some("429"));
+        assert!(!view.partial);
+    }
 }

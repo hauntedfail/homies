@@ -2,6 +2,23 @@
 
 All notable changes to Homies are documented in this file.
 
+## [0.2.2] - 2026-12-12
+
+### Added
+- **Honest failed-turn cards:** A failed turn now shows whether it never ran or ran partially, the classified reason, whether a retry is safe, and a retry that reuses the original intent; a partial turn needs an explicit new turn instead of a silent re-run.
+- **Prompt receipts and an intent journal:** Every send carries a client-generated `intent_id`, `prompt.receipt` is polled after a disconnect, and the journal survives a restart, so a resend, a double click or a reconnect cannot execute the same prompt twice.
+- **Cross-surface session discovery:** Stored sessions and live gateway sessions are listed together across profiles, keeping the runtime session id, so a chat staged in Homies promotes to the durable session other surfaces see.
+- **Exit-safe composer:** A rejected send keeps the text and attachments, offline sends queue with a 24h expiry and a cancel, and attachments are refused on non-loopback gateways with a stated reason.
+
+### Changed
+- **Authority-backed turn state:** `Ready`/`ReplayGap` reconcile against the gateway instead of sealing a turn blindly, approvals and clarifications wait on the WS directly, and reconnect resumes with replay instead of resetting the indicator.
+- **One 4pt geometry:** Thinking, working, reasoning, tool and event surfaces share `--chat-gutter-x`, `--surface-pad-*` and `--indicator-*`, and live parts render inside a single streaming turn cluster across `light`, `dark`, `black` and `glass`.
+- **Failure metadata from the gateway:** The parser reads structured failure fields from `display_metadata` as well as flat and nested metadata.
+
+### Fixed
+- A `session.create` without a request id could create two chats; a `prompt.submit` timeout no longer marks the turn as stopped while the gateway is still running it.
+- Working items that arrived over the WS were dropped, starving the approval path.
+
 ## [0.2.1] - 2026-12-11
 
 ### Added

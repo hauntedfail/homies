@@ -1682,7 +1682,7 @@ dependencies = [
 
 [[package]]
 name = "homies-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -1706,7 +1706,7 @@ dependencies = [
 
 [[package]]
 name = "homies-desktop"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "directories",
  "homies-core",
@@ -1729,7 +1729,7 @@ dependencies = [
 
 [[package]]
 name = "homies-hermes"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "futures-util",
  "reqwest 0.12.28",
@@ -1745,7 +1745,7 @@ dependencies = [
 
 [[package]]
 name = "homies-security"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -1763,7 +1763,7 @@ dependencies = [
 
 [[package]]
 name = "homies-tdlib"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "async-trait",
  "libloading 0.8.9",

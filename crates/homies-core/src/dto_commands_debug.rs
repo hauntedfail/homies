@@ -112,6 +112,7 @@ impl fmt::Debug for CoreCommand {
                 title,
                 model,
                 reasoning_effort,
+                intent_id,
             } => f
                 .debug_struct("CreateDirectChat")
                 .field("gateway_id", gateway_id)
@@ -119,6 +120,7 @@ impl fmt::Debug for CoreCommand {
                 .field("title", title)
                 .field("model", model)
                 .field("reasoning_effort", reasoning_effort)
+                .field("intent_id", intent_id)
                 .finish(),
             Self::SendMessage {
                 conversation_id,
@@ -127,6 +129,7 @@ impl fmt::Debug for CoreCommand {
                 model,
                 reasoning_effort,
                 attachments,
+                intent_id,
             } => f
                 .debug_struct("SendMessage")
                 .field("conversation_id", conversation_id)
@@ -135,6 +138,23 @@ impl fmt::Debug for CoreCommand {
                 .field("model", model)
                 .field("reasoning_effort", reasoning_effort)
                 .field("attachment_count", &attachments.len())
+                .field("intent_id", intent_id)
+                .finish(),
+            Self::RetrySubmission {
+                conversation_id,
+                intent_id,
+            } => f
+                .debug_struct("RetrySubmission")
+                .field("conversation_id", conversation_id)
+                .field("intent_id", intent_id)
+                .finish(),
+            Self::CancelQueuedPrompt {
+                conversation_id,
+                admission_id,
+            } => f
+                .debug_struct("CancelQueuedPrompt")
+                .field("conversation_id", conversation_id)
+                .field("admission_id", admission_id)
                 .finish(),
             Self::ReadAttachment { path } => f
                 .debug_struct("ReadAttachment")

@@ -1,8 +1,9 @@
-//! `prompt.submit` request building, admission receipts, and turn-completion receipts.
+//! `prompt.submit` request building, admission receipts, and `prompt.receipt` reconciliation.
 //!
 //! The gateway rejects unknown params keys, so only fields declared by the Hermes wire contract
 //! are sent: the canonical (session-authority) shape carries `submission_id`, `input_id`,
-//! `surface`, and `attachments`; the legacy shape carries `session_id`, `text`, and `profile`.
+//! `surface`, `attachments`, and optional `queued`/`model_override` without an undeclared
+//! `profile` key; the legacy shape carries `session_id`, `text`, and `profile`.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -29,6 +30,10 @@ pub struct PromptSubmitRequest<'a> {
     pub submission_id: Option<&'a str>,
     pub profile: Option<&'a str>,
     pub attachments: &'a [PromptAttachment],
+    /// Enqueue this turn behind an active turn on canonical session-authority gateways.
+    pub queued: bool,
+    /// One-shot model override sent only on canonical session-authority gateways.
+    pub model_override: Option<&'a str>,
 }
 
 /// Build contract-conforming `prompt.submit` params for a canonical or legacy gateway.
@@ -51,13 +56,21 @@ pub fn build_prompt_submit_params(
                 HermesError::Protocol(format!("invalid prompt attachments: {err}"))
             })?;
         }
-    } else if !req.attachments.is_empty() {
-        return Err(HermesError::Protocol(
-            "attachments need a gateway that is the session authority".to_string(),
-        ));
-    }
-    if let Some(profile) = req.profile.map(str::trim).filter(|s| !s.is_empty()) {
-        params["profile"] = Value::String(profile.to_string());
+        if req.queued {
+            params["queued"] = Value::Bool(true);
+        }
+        if let Some(model) = req.model_override.map(str::trim).filter(|s| !s.is_empty()) {
+            params["model_override"] = Value::String(model.to_string());
+        }
+    } else {
+        if !req.attachments.is_empty() {
+            return Err(HermesError::Protocol(
+                "attachments need a gateway that is the session authority".to_string(),
+            ));
+        }
+        if let Some(profile) = req.profile.map(str::trim).filter(|s| !s.is_empty()) {
+            params["profile"] = Value::String(profile.to_string());
+        }
     }
     Ok(params)
 }
@@ -147,6 +160,148 @@ impl TurnReceipt {
     }
 }
 
+/// Authoritative execution outcome returned by `prompt.receipt`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PromptOutcome {
+    /// Prompt is accepted and waiting in the session queue.
+    Queued,
+    /// Prompt is currently running or awaiting interactive input.
+    Running,
+    /// Turn completed and produced a final result.
+    Completed,
+    /// Turn failed before completing.
+    Failed,
+    /// Turn was interrupted or cancelled before completing.
+    Interrupted,
+    /// Any unrecognized status or outcome string from a gateway.
+    Other(String),
+}
+
+impl Default for PromptOutcome {
+    fn default() -> Self {
+        Self::Other(String::new())
+    }
+}
+
+impl PromptOutcome {
+    /// Map a gateway `outcome` or `status` string onto a typed [`PromptOutcome`].
+    pub fn from_status(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "queued" | "pending" => Self::Queued,
+            "running" | "streaming" | "accepted" | "in_progress" | "active" | "waiting" => {
+                Self::Running
+            }
+            "completed" | "complete" | "done" | "succeeded" | "ok" => Self::Completed,
+            "failed" | "error" => Self::Failed,
+            "interrupted" | "cancelled" | "canceled" | "aborted" | "stopped" => Self::Interrupted,
+            _ => Self::Other(raw.trim().to_string()),
+        }
+    }
+
+    /// True when the admission has reached a terminal state.
+    pub fn is_terminal(&self) -> bool {
+        matches!(self, Self::Completed | Self::Failed | Self::Interrupted)
+    }
+}
+
+/// Authoritative status and optional result parsed from `prompt.receipt`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PromptReceipt {
+    /// Gateway admission identifier.
+    pub admission_id: Option<String>,
+    /// Canonical stored session id when reported.
+    pub session_id: Option<String>,
+    /// Client submission id echoed by the gateway.
+    pub submission_id: Option<String>,
+    /// Raw status string reported by the gateway.
+    pub status: Option<String>,
+    /// Normalized lifecycle outcome.
+    pub outcome: PromptOutcome,
+    /// Execution generation of the turn when known.
+    pub execution_generation: Option<i64>,
+    /// Structured failure detail when the turn failed.
+    pub failure_reason: Option<String>,
+    /// Machine-readable failure code when supplied by the gateway.
+    pub failure_code: Option<String>,
+    /// Whether the gateway considers the failure safe to retry.
+    pub failure_retryable: Option<bool>,
+    /// True when tools or other side effects ran before failure.
+    pub partial_side_effects: bool,
+    /// Durable transcript user row id when persisted.
+    pub user_row_id: Option<i64>,
+    /// Durable transcript final assistant row id when persisted.
+    pub assistant_row_id: Option<i64>,
+}
+
+impl PromptReceipt {
+    /// Parse a `prompt.receipt` RPC result, supporting flat or nested `result` shapes.
+    pub fn from_value(value: &Value) -> Self {
+        let result = value.get("result").filter(|v| v.is_object());
+        let turn = result
+            .and_then(|r| r.get("persisted_turn"))
+            .or_else(|| value.get("persisted_turn"));
+        let pick_top = |key: &str| value.get(key).or_else(|| result.and_then(|r| r.get(key)));
+        let pick_res = |key: &str| result.and_then(|r| r.get(key)).or_else(|| value.get(key));
+
+        let status = str_of(pick_top("status"));
+        let outcome_raw = str_of(pick_res("outcome")).or_else(|| status.clone());
+        let outcome = outcome_raw
+            .as_deref()
+            .map(PromptOutcome::from_status)
+            .unwrap_or_default();
+
+        let session_id = str_of(value.get("ref").and_then(|r| r.get("session_id")))
+            .or_else(|| str_of(pick_top("session_id")));
+        let user_row_id = pick_res("user_row_id").and_then(Value::as_i64).or_else(|| {
+            turn.and_then(|t| t.get("user_row_id"))
+                .and_then(Value::as_i64)
+        });
+        let assistant_row_id = pick_res("assistant_row_id")
+            .or_else(|| pick_res("final_assistant_row_id"))
+            .and_then(Value::as_i64)
+            .or_else(|| {
+                turn.and_then(|t| {
+                    t.get("final_assistant_row_id")
+                        .or_else(|| t.get("assistant_row_id"))
+                })
+                .and_then(Value::as_i64)
+            });
+
+        Self {
+            admission_id: str_of(pick_top("admission_id")),
+            session_id,
+            submission_id: str_of(pick_top("submission_id"))
+                .or_else(|| str_of(turn.and_then(|t| t.get("submission_id")))),
+            status,
+            outcome,
+            execution_generation: pick_top("execution_generation").and_then(Value::as_i64),
+            failure_reason: str_of(pick_res("failure_reason"))
+                .or_else(|| str_of(pick_res("error"))),
+            failure_code: str_of(pick_res("failure_code")),
+            failure_retryable: pick_res("failure_retryable")
+                .or_else(|| pick_res("retryable"))
+                .and_then(Value::as_bool),
+            partial_side_effects: pick_res("partial_side_effects")
+                .or_else(|| pick_res("partial"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            user_row_id,
+            assistant_row_id,
+        }
+    }
+
+    /// True when this receipt represents a terminal turn outcome.
+    pub fn is_terminal(&self) -> bool {
+        self.outcome.is_terminal()
+    }
+
+    /// True when the turn failed after producing partial side effects.
+    pub fn is_partial_failure(&self) -> bool {
+        matches!(self.outcome, PromptOutcome::Failed) && self.partial_side_effects
+    }
+}
+
 fn str_of(value: Option<&Value>) -> Option<String> {
     value
         .and_then(Value::as_str)
@@ -165,104 +320,31 @@ impl GatewayConnection {
         let params = build_prompt_submit_params(self.is_session_authority(), req)?;
         self.call_rpc("prompt.submit", Some(params)).await
     }
+
+    /// Query the gateway for the authoritative status and optional result of a prompt admission.
+    pub async fn prompt_receipt(
+        &self,
+        admission_id: &str,
+        include_result: bool,
+    ) -> Result<PromptReceipt> {
+        let params = json!({
+            "admission_id": admission_id,
+            "include_result": include_result,
+        });
+        let value = self.call_rpc("prompt.receipt", Some(params)).await?;
+        Ok(PromptReceipt::from_value(&value))
+    }
+
+    /// Request cancellation of a queued prompt admission.
+    pub async fn prompt_cancel(&self, session_id: &str, admission_id: &str) -> Result<Value> {
+        let params = json!({
+            "session_id": session_id,
+            "admission_id": admission_id,
+        });
+        self.call_rpc("prompt.cancel", Some(params)).await
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn request<'a>(attachments: &'a [PromptAttachment]) -> PromptSubmitRequest<'a> {
-        PromptSubmitRequest {
-            session_id: "s-1",
-            text: "hello",
-            submission_id: Some("sub-1"),
-            profile: Some(" yumeko "),
-            attachments,
-        }
-    }
-
-    #[test]
-    fn canonical_params_carry_idempotency_keys_and_attachments() {
-        let files = [PromptAttachment {
-            path: "/cache/a.png".into(),
-            mime: "image/png".into(),
-        }];
-        let params = build_prompt_submit_params(true, &request(&files)).unwrap();
-        assert_eq!(
-            params,
-            json!({
-                "session_id": "s-1",
-                "text": "hello",
-                "surface": "desktop",
-                "submission_id": "sub-1",
-                "input_id": "sub-1",
-                "attachments": [{"path": "/cache/a.png", "mime": "image/png"}],
-                "profile": "yumeko",
-            })
-        );
-    }
-
-    #[test]
-    fn legacy_params_stay_minimal_and_refuse_attachments() {
-        let params = build_prompt_submit_params(false, &request(&[])).unwrap();
-        assert_eq!(
-            params,
-            json!({"session_id": "s-1", "text": "hello", "profile": "yumeko"})
-        );
-        let files = [PromptAttachment {
-            path: "/cache/a.png".into(),
-            mime: "image/png".into(),
-        }];
-        assert!(build_prompt_submit_params(false, &request(&files)).is_err());
-    }
-
-    #[test]
-    fn admission_parses_canonical_and_legacy_receipts() {
-        let canonical = PromptAdmission::from_value(&json!({
-            "admission_id": "adm-9",
-            "ref": {"profile_id": "default", "session_id": "stored-1"},
-            "sequence": 4,
-            "status": "queued",
-            "outcome": null,
-            "authority_epoch": 2,
-            "execution_generation": 7
-        }));
-        assert_eq!(canonical.admission_id.as_deref(), Some("adm-9"));
-        assert_eq!(canonical.session_id.as_deref(), Some("stored-1"));
-        assert_eq!(canonical.sequence, Some(4));
-        assert_eq!(canonical.execution_generation, Some(7));
-        assert!(canonical.is_acknowledged());
-
-        let legacy =
-            PromptAdmission::from_value(&json!({"status": "streaming", "user_row_id": 31}));
-        assert_eq!(legacy.user_row_id, Some(31));
-        assert!(legacy.is_acknowledged());
-        assert!(!PromptAdmission::from_value(&json!({"voice_stopped": true})).is_acknowledged());
-    }
-
-    #[test]
-    fn turn_receipt_reads_persisted_turn_and_envelope() {
-        let payload = json!({
-            "text": "done",
-            "persisted_turn": {
-                "row_ids": [40, 41, 42],
-                "complete": true,
-                "user_row_id": 40,
-                "final_assistant_row_id": 42,
-                "submission_id": "sub-1"
-            }
-        });
-        let envelope = json!({"type": "message.complete", "seq": 88, "admission_id": "adm-9"});
-        let receipt = TurnReceipt::from_event(&payload, Some(&envelope));
-        assert_eq!(receipt.event_seq, Some(88));
-        assert_eq!(receipt.admission_id.as_deref(), Some("adm-9"));
-        assert_eq!(receipt.submission_id.as_deref(), Some("sub-1"));
-        assert_eq!(receipt.user_row_id, Some(40));
-        assert_eq!(receipt.assistant_row_id, Some(42));
-        assert_eq!(receipt.message_id, None);
-
-        let bare = TurnReceipt::from_event(&json!({"text": "x", "id": 5}), None);
-        assert_eq!(bare.message_id.as_deref(), Some("5"));
-        assert_eq!(bare.event_seq, None);
-    }
-}
+#[path = "prompt_rpc_test.rs"]
+mod tests;

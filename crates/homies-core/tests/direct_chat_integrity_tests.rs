@@ -280,6 +280,7 @@ fn send(conversation_id: &str, text: &str, model: Option<&str>) -> CoreCommand {
         text: text.to_string(),
         thread_id: None,
         model: model.map(str::to_string),
+        intent_id: None,
         reasoning_effort: None,
         attachments: Vec::new(),
     }
@@ -498,6 +499,7 @@ async fn attachments_are_cached_passed_by_path_and_readable_as_data_urls() {
             text: "see image".into(),
             thread_id: None,
             model: None,
+            intent_id: None,
             reasoning_effort: None,
             attachments: vec![AttachmentInput {
                 name: "shot 1.png".into(),
@@ -551,6 +553,7 @@ async fn attachments_are_cached_passed_by_path_and_readable_as_data_urls() {
             text: "nope".into(),
             thread_id: None,
             model: None,
+            intent_id: None,
             reasoning_effort: None,
             attachments: vec![AttachmentInput {
                 name: "../../escape.png".into(),

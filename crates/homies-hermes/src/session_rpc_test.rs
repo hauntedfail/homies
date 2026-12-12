@@ -1,0 +1,313 @@
+//! Unit and loopback WebSocket tests for `session.create` and `session.interrupt`.
+
+use std::sync::{Arc, Mutex};
+
+use futures_util::{SinkExt, StreamExt};
+use serde_json::json;
+use tokio::net::TcpListener;
+use tokio_tungstenite::tungstenite::Message;
+
+use super::*;
+use crate::auth::{GatewayCredentials, GatewayHttpClient, WsAuth};
+use crate::client::GatewayClient;
+use crate::protocol::{IncomingFrame, RpcResponse};
+use crate::registry::AgentEndpoint;
+
+fn runtime_with(sources: Vec<&str>, parameters: Vec<&str>) -> RuntimeDescription {
+    RuntimeDescription {
+        instance_id: "inst-1".into(),
+        session_create: json!({
+            "sources": sources,
+            "parameters": parameters,
+        }),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn session_create_sends_request_id_and_advertised_keys_only() {
+    let rt = runtime_with(vec!["tui", "desktop"], vec!["title", "model"]);
+    let plan = build_session_create_params(
+        Some(&rt),
+        Some(" req-1 "),
+        Some(" My Chat "),
+        Some("yumeko"),
+        Some("gpt-5"),
+        Some("high"),
+    );
+    assert_eq!(
+        plan.params,
+        json!({
+            "source": "desktop",
+            "request_id": "req-1",
+            "title": "My Chat",
+            "model": "gpt-5",
+        })
+    );
+    assert!(plan.params.get("profile").is_none());
+    assert!(plan.params.get("reasoning").is_none());
+    assert_eq!(plan.deferred_reasoning.as_deref(), Some("high"));
+}
+
+#[test]
+fn session_create_omits_unchecked_reasoning_when_runtime_unknown() {
+    let plan = build_session_create_params(
+        None,
+        Some("req-2"),
+        None,
+        Some("yumeko"),
+        Some("gpt-5"),
+        Some("medium"),
+    );
+    assert_eq!(
+        plan.params,
+        json!({
+            "source": "gui",
+            "request_id": "req-2",
+            "profile": "yumeko",
+            "model": "gpt-5",
+        })
+    );
+    assert!(plan.params.get("reasoning").is_none());
+    assert_eq!(plan.deferred_reasoning.as_deref(), Some("medium"));
+}
+
+#[test]
+fn session_create_sends_reasoning_when_explicitly_advertised() {
+    let rt = runtime_with(vec!["gui"], vec!["title", "profile", "model", "reasoning"]);
+    let plan = build_session_create_params(
+        Some(&rt),
+        Some("req-3"),
+        Some("Chat"),
+        Some("work"),
+        Some("gpt-5"),
+        Some("high"),
+    );
+    assert_eq!(
+        plan.params,
+        json!({
+            "source": "gui",
+            "request_id": "req-3",
+            "title": "Chat",
+            "profile": "work",
+            "model": "gpt-5",
+            "reasoning": "high",
+        })
+    );
+    assert_eq!(plan.deferred_reasoning, None);
+}
+
+#[tokio::test]
+async fn session_create_applies_deferred_reasoning_via_config_set_over_ws() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let calls: Arc<Mutex<Vec<(String, Value)>>> = Arc::new(Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&calls);
+
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        // Echo the client's requested subprotocol, as a real Hermes gateway does.
+        let mut ws = tokio_tungstenite::accept_hdr_async(
+            stream,
+            |req: &tokio_tungstenite::tungstenite::handshake::server::Request,
+             mut resp: tokio_tungstenite::tungstenite::handshake::server::Response| {
+                if let Some(proto) = req.headers().get("sec-websocket-protocol") {
+                    if let Ok(value) = proto.to_str() {
+                        let first = value.split(',').next().unwrap_or("").trim();
+                        if !first.is_empty() {
+                            if let Ok(hv) = first.parse() {
+                                resp.headers_mut().insert("sec-websocket-protocol", hv);
+                            }
+                        }
+                    }
+                }
+                Ok(resp)
+            },
+        )
+        .await
+        .unwrap();
+        let ready = json!({
+            "jsonrpc": "2.0",
+            "method": "gateway.ready",
+            "params": {"session_authority": true}
+        });
+        ws.send(Message::Text(format!("{ready}\n").into()))
+            .await
+            .unwrap();
+
+        while let Some(Ok(Message::Text(txt))) = ws.next().await {
+            for frame in crate::protocol::parse_ndjson_frames(&txt).unwrap() {
+                if let IncomingFrame::ServerRequest(req) = frame {
+                    let params = req.params.clone().unwrap_or(Value::Null);
+                    recorded.lock().unwrap().push((req.method.clone(), params));
+                    let result = match req.method.as_str() {
+                        "session.create" => json!({
+                            "session_id": "rt-77",
+                            "stored_session_id": null
+                        }),
+                        "config.set" => json!({"ok": true}),
+                        other => panic!("unexpected rpc {other}"),
+                    };
+                    let resp = RpcResponse::ok(req.id, result).to_ndjson_line().unwrap();
+                    ws.send(Message::Text(resp.into())).await.unwrap();
+                    if req.method == "config.set" {
+                        return;
+                    }
+                }
+            }
+        }
+    });
+
+    let ep = AgentEndpoint::new("gw", "GW", format!("http://{addr}"));
+    let http = GatewayHttpClient::new(ep, GatewayCredentials::default()).unwrap();
+    let client = GatewayClient::new().unwrap();
+    let conn = client
+        .connect_with_http(&http, &WsAuth::Token(String::new()))
+        .await
+        .unwrap();
+    conn.set_runtime_description(runtime_with(
+        vec!["desktop", "gui"],
+        vec!["title", "profile", "model"],
+    ));
+
+    let created = conn
+        .session_create(
+            Some("req-ws-1"),
+            Some("Research"),
+            Some("yumeko"),
+            Some("gpt-5"),
+            Some("high"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(created["session_id"], "rt-77");
+
+    conn.close().await.unwrap();
+    server.await.unwrap();
+
+    let log = calls.lock().unwrap();
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[0].0, "session.create");
+    assert_eq!(
+        log[0].1,
+        json!({
+            "source": "desktop",
+            "request_id": "req-ws-1",
+            "title": "Research",
+            "profile": "yumeko",
+            "model": "gpt-5",
+        })
+    );
+    assert_eq!(log[1].0, "config.set");
+    assert_eq!(
+        log[1].1,
+        json!({
+            "session_id": "rt-77",
+            "key": "reasoning",
+            "value": "high",
+            "profile": "yumeko",
+        })
+    );
+}
+
+#[test]
+fn session_interrupt_passes_profile_on_canonical_and_legacy() {
+    assert_eq!(
+        build_session_interrupt_params(true, "s-1", 4, Some(" yumeko ")),
+        json!({
+            "session_id": "s-1",
+            "execution_generation": 4,
+            "profile": "yumeko",
+        })
+    );
+    assert_eq!(
+        build_session_interrupt_params(false, "s-1", 4, Some("yumeko")),
+        json!({
+            "session_id": "s-1",
+            "profile": "yumeko",
+        })
+    );
+    assert_eq!(
+        build_session_interrupt_params(true, "s-1", 4, Some("  ")),
+        json!({
+            "session_id": "s-1",
+            "execution_generation": 4,
+        })
+    );
+}
+
+#[tokio::test]
+async fn session_interrupt_rpc_sends_profile_over_ws() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        // Echo the client's requested subprotocol, as a real Hermes gateway does.
+        let mut ws = tokio_tungstenite::accept_hdr_async(
+            stream,
+            |req: &tokio_tungstenite::tungstenite::handshake::server::Request,
+             mut resp: tokio_tungstenite::tungstenite::handshake::server::Response| {
+                if let Some(proto) = req.headers().get("sec-websocket-protocol") {
+                    if let Ok(value) = proto.to_str() {
+                        let first = value.split(',').next().unwrap_or("").trim();
+                        if !first.is_empty() {
+                            if let Ok(hv) = first.parse() {
+                                resp.headers_mut().insert("sec-websocket-protocol", hv);
+                            }
+                        }
+                    }
+                }
+                Ok(resp)
+            },
+        )
+        .await
+        .unwrap();
+        let ready = json!({
+            "jsonrpc": "2.0",
+            "method": "gateway.ready",
+            "params": {"session_authority": true}
+        });
+        ws.send(Message::Text(format!("{ready}\n").into()))
+            .await
+            .unwrap();
+
+        while let Some(Ok(Message::Text(txt))) = ws.next().await {
+            for frame in crate::protocol::parse_ndjson_frames(&txt).unwrap() {
+                if let IncomingFrame::ServerRequest(req) = frame {
+                    assert_eq!(req.method, "session.interrupt");
+                    assert_eq!(
+                        req.params,
+                        Some(json!({
+                            "session_id": "s-9",
+                            "execution_generation": 5,
+                            "profile": "work",
+                        }))
+                    );
+                    let resp = RpcResponse::ok(req.id, json!({"ok": true}))
+                        .to_ndjson_line()
+                        .unwrap();
+                    ws.send(Message::Text(resp.into())).await.unwrap();
+                    return;
+                }
+            }
+        }
+    });
+
+    let ep = AgentEndpoint::new("gw", "GW", format!("http://{addr}"));
+    let http = GatewayHttpClient::new(ep, GatewayCredentials::default()).unwrap();
+    let client = GatewayClient::new().unwrap();
+    let conn = client
+        .connect_with_http(&http, &WsAuth::Token(String::new()))
+        .await
+        .unwrap();
+
+    let res = conn
+        .session_interrupt("s-9", 5, Some("work"))
+        .await
+        .unwrap();
+    assert_eq!(res["ok"], true);
+
+    conn.close().await.unwrap();
+    server.await.unwrap();
+}

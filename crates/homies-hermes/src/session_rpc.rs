@@ -1,8 +1,5 @@
 //! Canonical 1:1 session, prompt, approval, clarify, and subagent RPC methods.
 
-use std::collections::HashMap;
-
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::client::GatewayConnection;
@@ -10,78 +7,77 @@ use crate::error::{HermesError, Result};
 use crate::protocol::{
     ProfileInfo, ServerPromptResponse, SubagentInfo, TranscriptPage, MAX_TRANSCRIPT_PAGE_BYTES,
 };
+use crate::runtime_rpc::RuntimeDescription;
+pub use crate::session_types::{
+    GatewayModelOptions, GatewayModelProvider, ModelCapability, SessionListRow,
+};
 
-/// Session list row returned by canonical `session.list`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct SessionListRow {
-    #[serde(default)]
-    pub session_id: String,
-    #[serde(default)]
-    pub id: String,
-    #[serde(default)]
-    pub title: String,
-    #[serde(default)]
-    pub preview: Option<String>,
-    #[serde(default)]
-    pub source: Option<String>,
-    #[serde(default)]
-    pub started_at: Option<f64>,
-    #[serde(default)]
-    pub message_count: u64,
-    #[serde(default)]
-    pub running: bool,
-    #[serde(default)]
-    pub model: Option<String>,
-    #[serde(default)]
-    pub resolved_id: Option<String>,
-    #[serde(default)]
-    pub root_title: Option<String>,
+/// Computed `session.create` parameters and optional deferred `config.set` reasoning effort.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionCreatePlan {
+    /// JSON-RPC parameters object for `session.create`.
+    pub params: Value,
+    /// Reasoning effort to apply via `config.set` when `session.create` does not advertise `reasoning`.
+    pub deferred_reasoning: Option<String>,
 }
 
-impl SessionListRow {
-    /// Returns the non-empty stored or runtime identifier returned by either canonical or legacy gateways.
-    pub fn effective_id(&self) -> &str {
-        if !self.session_id.is_empty() {
-            &self.session_id
-        } else {
-            &self.id
+/// Build contract-conforming `session.create` parameters filtered against optional runtime metadata.
+pub fn build_session_create_params(
+    runtime: Option<&RuntimeDescription>,
+    request_id: Option<&str>,
+    title: Option<&str>,
+    profile: Option<&str>,
+    model: Option<&str>,
+    reasoning_effort: Option<&str>,
+) -> SessionCreatePlan {
+    let source = runtime
+        .and_then(RuntimeDescription::preferred_session_source)
+        .unwrap_or("gui");
+    let mut params = json!({ "source": source });
+    if let Some(req_id) = request_id.map(str::trim).filter(|s| !s.is_empty()) {
+        params["request_id"] = Value::String(req_id.to_string());
+    }
+    let advertised = runtime.and_then(RuntimeDescription::session_create_parameters);
+    let allows = |key: &str| match advertised.as_deref() {
+        Some(list) => list.contains(&key),
+        None => matches!(key, "title" | "profile" | "model"),
+    };
+    for (key, value) in [("title", title), ("profile", profile), ("model", model)] {
+        if allows(key) {
+            if let Some(clean) = value.map(str::trim).filter(|s| !s.is_empty()) {
+                params[key] = Value::String(clean.to_string());
+            }
         }
+    }
+    let mut deferred_reasoning = None;
+    if let Some(r) = reasoning_effort.map(str::trim).filter(|s| !s.is_empty()) {
+        if allows("reasoning") {
+            params["reasoning"] = Value::String(r.to_string());
+        } else {
+            deferred_reasoning = Some(r.to_string());
+        }
+    }
+    SessionCreatePlan {
+        params,
+        deferred_reasoning,
     }
 }
 
-/// Model capability flags exposed by Hermes `model.options`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ModelCapability {
-    #[serde(default)]
-    pub reasoning: bool,
-    #[serde(default)]
-    pub fast: bool,
-}
-
-/// Provider catalog row returned by Hermes `model.options`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GatewayModelProvider {
-    #[serde(default)]
-    pub slug: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub is_current: bool,
-    #[serde(default)]
-    pub models: Vec<String>,
-    #[serde(default)]
-    pub capabilities: HashMap<String, ModelCapability>,
-}
-
-/// Live model & provider catalog returned by Hermes `model.options`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GatewayModelOptions {
-    #[serde(default)]
-    pub model: Option<String>,
-    #[serde(default)]
-    pub provider: Option<String>,
-    #[serde(default)]
-    pub providers: Vec<GatewayModelProvider>,
+/// Build contract-conforming `session.interrupt` parameters for canonical or legacy gateways.
+pub fn build_session_interrupt_params(
+    session_authority: bool,
+    session_id: &str,
+    execution_generation: i64,
+    profile: Option<&str>,
+) -> Value {
+    let mut params = json!({ "session_id": session_id });
+    if session_authority {
+        params["execution_generation"] = Value::from(execution_generation);
+    }
+    if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
+        params["profile"] = Value::String(p.to_string());
+    }
+    params
 }
 
 impl GatewayConnection {
@@ -179,27 +175,49 @@ impl GatewayConnection {
             .map_err(|err| HermesError::Protocol(format!("invalid session.list result: {err}")))
     }
 
+    /// Create a 1:1 session with idempotent `request_id`, sending only advertised parameters
+    /// and applying reasoning via `config.set` when `reasoning` is not advertised.
     pub async fn session_create(
         &self,
+        request_id: Option<&str>,
         title: Option<&str>,
         profile: Option<&str>,
         model: Option<&str>,
         reasoning_effort: Option<&str>,
     ) -> Result<Value> {
-        let mut params = json!({ "source": "gui" });
-        if let Some(t) = title.map(str::trim).filter(|s| !s.is_empty()) {
-            params["title"] = Value::String(t.to_string());
+        let runtime = self.runtime_description();
+        let plan = build_session_create_params(
+            runtime.as_ref(),
+            request_id,
+            title,
+            profile,
+            model,
+            reasoning_effort,
+        );
+        let result = self.call_rpc("session.create", Some(plan.params)).await?;
+        if let Some(effort) = plan.deferred_reasoning {
+            let sid = result
+                .get("session_id")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .or_else(|| {
+                    result
+                        .get("stored_session_id")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                });
+            if let Some(sid) = sid {
+                if let Err(err) = self
+                    .config_set(Some(sid), "reasoning", &effort, profile)
+                    .await
+                {
+                    tracing::warn!(session_id = sid, error = %err, "failed applying deferred reasoning via config.set");
+                }
+            }
         }
-        if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
-            params["profile"] = Value::String(p.to_string());
-        }
-        if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty()) {
-            params["model"] = Value::String(m.to_string());
-        }
-        if let Some(r) = reasoning_effort.map(str::trim).filter(|s| !s.is_empty()) {
-            params["reasoning"] = Value::String(r.to_string());
-        }
-        self.call_rpc("session.create", Some(params)).await
+        Ok(result)
     }
 
     pub async fn session_resume(&self, session_id: &str, profile: Option<&str>) -> Result<Value> {
@@ -230,19 +248,19 @@ impl GatewayConnection {
         self.call_rpc("session.events.since", Some(params)).await
     }
 
+    /// Interrupt a running turn for `session_id`, passing `profile` when provided.
     pub async fn session_interrupt(
         &self,
         session_id: &str,
         execution_generation: i64,
         profile: Option<&str>,
     ) -> Result<Value> {
-        let mut params = json!({ "session_id": session_id });
-        if self.is_session_authority() {
-            params["execution_generation"] = Value::from(execution_generation);
-        }
-        if let Some(p) = profile.map(str::trim).filter(|s| !s.is_empty()) {
-            params["profile"] = Value::String(p.to_string());
-        }
+        let params = build_session_interrupt_params(
+            self.is_session_authority(),
+            session_id,
+            execution_generation,
+            profile,
+        );
         self.call_rpc("session.interrupt", Some(params)).await
     }
 
@@ -379,3 +397,7 @@ impl GatewayConnection {
         .await
     }
 }
+
+#[cfg(test)]
+#[path = "session_rpc_test.rs"]
+mod tests;

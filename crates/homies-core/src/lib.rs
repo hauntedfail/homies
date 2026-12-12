@@ -15,6 +15,8 @@ mod engine_groups;
 mod engine_history;
 pub mod engine_identity;
 mod engine_messaging;
+mod engine_messaging_intents;
+mod engine_messaging_reconcile;
 mod engine_sync;
 mod engine_ws_events;
 pub mod error;
@@ -27,6 +29,7 @@ mod room_waiting;
 pub mod state;
 mod state_views;
 pub mod store;
+pub mod store_intents;
 mod turn_complete;
 mod waiting_answers;
 
@@ -45,3 +48,6 @@ pub use error::{CoreError, CoreResult};
 pub use room_aggregator::{aggregate_rooms, GatewayRawSnapshot, UnifiedRoomState};
 pub use state::{AppState, DirectChatRecord, GatewayRuntimeState};
 pub use store::{ConversationPref, LocalIndexStore};
+pub use store_intents::{
+    OutboundIntent, OutboundIntentKind, OutboundIntentPayload, OutboundIntentStatus,
+};

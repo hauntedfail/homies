@@ -46,6 +46,42 @@ impl RuntimeDescription {
     pub fn has_capability(&self, name: &str) -> bool {
         self.capabilities.iter().any(|cap| cap == name)
     }
+
+    /// Return the preferred `session.create` source advertised by the runtime, preferring
+    /// `"desktop"`, then `"gui"`, then the first non-empty advertised entry.
+    pub fn preferred_session_source(&self) -> Option<&str> {
+        let sources: Vec<&str> = self
+            .session_create
+            .get("sources")
+            .and_then(Value::as_array)?
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        sources
+            .iter()
+            .copied()
+            .find(|s| *s == "desktop")
+            .or_else(|| sources.iter().copied().find(|s| *s == "gui"))
+            .or_else(|| sources.first().copied())
+    }
+
+    /// Return the parameter names advertised for `session.create`, or `None` if undeclared.
+    pub fn session_create_parameters(&self) -> Option<Vec<&str>> {
+        let items = self
+            .session_create
+            .get("parameters")
+            .and_then(Value::as_array)?;
+        Some(
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .collect(),
+        )
+    }
 }
 
 /// Treat an explicit JSON `null` like a missing field.
@@ -62,7 +98,9 @@ impl GatewayConnection {
     /// treat as "identity unknown".
     pub async fn runtime_describe(&self) -> Result<RuntimeDescription> {
         let value = self.call_rpc("runtime.describe", Some(json!({}))).await?;
-        RuntimeDescription::from_value(value)
+        let desc = RuntimeDescription::from_value(value)?;
+        self.set_runtime_description(desc.clone());
+        Ok(desc)
     }
 }
 

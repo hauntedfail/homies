@@ -16,6 +16,7 @@ use crate::dto_views::{
 use crate::room_aggregator::{aggregate_rooms, GatewayRawSnapshot, UnifiedRoomState};
 pub(crate) use crate::state_views::build_gateway_view;
 use crate::store::ConversationPref;
+use crate::store_intents::OutboundIntent;
 
 #[derive(Debug, Clone)]
 pub struct DirectChatRecord {
@@ -152,6 +153,8 @@ pub struct AppState {
     pub room_cursors: HashMap<String, i64>,
     pub prefs: HashMap<String, ConversationPref>,
     pub drafts_text: HashMap<String, String>,
+    /// Non-terminal outbound intents hydrated from `LocalIndexStore`.
+    pub open_intents: HashMap<String, OutboundIntent>,
     pub open_conversation_id: Option<String>,
     pub waiting_items: Vec<WaitingItemView>,
     pub group_creation: GroupCreationProgress,
@@ -170,6 +173,7 @@ impl AppState {
             room_cursors: HashMap::new(),
             prefs: HashMap::new(),
             drafts_text: HashMap::new(),
+            open_intents: HashMap::new(),
             open_conversation_id: None,
             waiting_items: Vec::new(),
             group_creation: GroupCreationProgress::default(),
